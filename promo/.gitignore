@@ -1,5 +1,5 @@
 node_modules/
+frames/
 out/*
-!out/shipshape-reel.mp4
-!out/shipshape-reel-silent.mp4
-!out/shipshape-reel-cover.jpg
+!out/*.mp4
+!out/*.jpg

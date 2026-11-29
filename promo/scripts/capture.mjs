@@ -27,7 +27,7 @@ const ctx = await browser.newContext({ viewport: { width: 540, height: 960 }, de
 await ctx.addInitScript(() => { try { localStorage.setItem('azb-gate', '1'); localStorage.setItem('azb-ios-hint', '1'); } catch {} });
 for (const s of shots.filter(s => !only.length || only.includes(s.name))) {
   const page = await ctx.newPage();
-  page.on('pageerror', e => console.log('pageerror', s.name, e.message));
+  page.on('console', m => process.env.PROBE && console.log('console', m.text())); page.on('pageerror', e => console.log('pageerror', s.name, e.message));
   await page.goto(`${base}/?capture&${s.q}`); await page.waitForTimeout(4000);
   if (s.clean !== false) await page.evaluate(() => {
     const st = document.createElement('style');

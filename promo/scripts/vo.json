@@ -1,0 +1,74 @@
+{
+  "reel": {
+    "voice": "am_michael",
+    "speed": 1.08,
+    "lines": [
+      {
+        "at": 0.15,
+        "max": 2.3,
+        "text": "You have one job. Park this."
+      },
+      {
+        "at": 2.6,
+        "max": 4.3,
+        "text": "No brakes. Pods that spin all the way around. And four hundred metres of ship."
+      },
+      {
+        "at": 7.1,
+        "max": 5.8,
+        "text": "Real ports, real charts. Break ice, push with tugs, or fly at thirty-six knots."
+      },
+      {
+        "at": 13.1,
+        "max": 2.8,
+        "text": "Real controls. Real physics."
+      },
+      {
+        "at": 16.1,
+        "max": 2.8,
+        "text": "Twenty-five ships. Thirty scenarios."
+      },
+      {
+        "at": 19.1,
+        "max": 3.7,
+        "text": "And it's free, in your browser. Think you can dock it first try?"
+      }
+    ]
+  },
+  "yacht": {
+    "voice": "bm_george",
+    "speed": 1.0,
+    "lines": [
+      {
+        "at": 0.15,
+        "max": 2.8,
+        "text": "Ninety metres. Stern-to. And the owner is watching."
+      },
+      {
+        "at": 3.1,
+        "max": 4.8,
+        "text": "Let go both anchors, walk back on the chain, and lay her stern on the quay."
+      },
+      {
+        "at": 8.1,
+        "max": 1.9,
+        "text": "Split harbour, by day or night."
+      },
+      {
+        "at": 10.1,
+        "max": 3.9,
+        "text": "Or take an expedition yacht out to anchor. Twin screws, wind on the beam."
+      },
+      {
+        "at": 14.1,
+        "max": 2.8,
+        "text": "Real yacht controls. Real physics."
+      },
+      {
+        "at": 17.1,
+        "max": 5.6,
+        "text": "It's free, in your browser. Practise your Med moor before the season. And tag a captain who needs it."
+      }
+    ]
+  }
+}

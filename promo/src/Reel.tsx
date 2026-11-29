@@ -1,11 +1,13 @@
 import React from 'react';
-import { AbsoluteFill, Audio, Img, interpolate, Sequence, spring, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
+import { AbsoluteFill, Img, interpolate, Sequence, spring, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
 import { ACCENT, CTA, GRID, HOOK, SHOTS, UI, URL } from './timeline';
 import { FONT } from './font';
 import { Anchor, Clip, Flash, Kicker, Lines, Shade } from './parts';
+import { Mix, Soundtrack } from './audio';
+import timing from '../public/vo/timing.json';
 
-const SAFE_X = 84;          // keep clear of the Reels side buttons
-const CAP_TOP = 300;        // below the Reels header
+export const SAFE_X = 84;          // keep clear of the Reels side buttons
+export const CAP_TOP = 300;        // below the Reels header
 
 // ---------------------------------------------------------------- 0-2.5 s: the hook (text on frame 0, horn under it)
 const Hook: React.FC = () => {
@@ -34,7 +36,7 @@ const Hook: React.FC = () => {
 };
 
 // ---------------------------------------------------------------- 2.5-13 s: the montage
-const Montage: React.FC<{ s: (typeof SHOTS)[number] }> = ({ s }) => (
+export const Montage: React.FC<{ s: Pick<(typeof SHOTS)[number], 'clip' | 'kicker' | 'lines'> }> = ({ s }) => (
   <AbsoluteFill>
     <Clip name={s.clip} />
     <Shade />
@@ -47,15 +49,16 @@ const Montage: React.FC<{ s: (typeof SHOTS)[number] }> = ({ s }) => (
 );
 
 // ---------------------------------------------------------------- 13-16 s: the real app on a phone
-const Phone: React.FC = () => {
+type CapLine = { text: string; accent?: string };
+export const Phone: React.FC<{ lines?: CapLine[]; bg?: string }> = ({ lines = [{ text: 'Real controls.' }, { text: 'Real physics.', accent: 'Real physics.' }], bg = 's07-night' }) => {
   const f = useCurrentFrame(), { fps } = useVideoConfig();
   const k = spring({ frame: f, fps, config: { damping: 16, stiffness: 120 } });
   const w = 760, h = Math.round(w * 16 / 9);
   return (
     <AbsoluteFill style={{ background: '#05090e' }}>
-      <Clip name="s07-night" punch={false} rate={0.5} style={{ filter: 'blur(28px) brightness(.55) saturate(1.3)', transform: 'scale(1.2)' }} />
+      <Clip name={bg} punch={false} rate={0.5} style={{ filter: 'blur(28px) brightness(.55) saturate(1.3)', transform: 'scale(1.2)' }} />
       <div style={{ position: 'absolute', top: CAP_TOP - 40, left: 0, right: 0, textAlign: 'center' }}>
-        <Lines lines={[{ text: 'Real controls.' }, { text: 'Real physics.', accent: 'Real physics.' }]} size={104} align="center" delay={4} />
+        <Lines lines={lines} size={104} align="center" delay={4} />
       </div>
       <div style={{ position: 'absolute', left: (1080 - w) / 2, top: 560, width: w, height: h, borderRadius: 64, overflow: 'hidden',
         border: '10px solid #1c232c', boxShadow: '0 40px 120px rgba(0,0,0,.7), 0 0 0 2px #3a4553',
@@ -98,7 +101,7 @@ const Grid: React.FC = () => {
 };
 
 // ---------------------------------------------------------------- 19-23 s: call to action
-const Cta: React.FC = () => {
+export const Cta: React.FC<{ bg?: string; tagline?: string; prompt?: React.ReactNode }> = ({ bg = 's01-hero', tagline = 'Free ship simulator', prompt }) => {
   const f = useCurrentFrame(), { fps } = useVideoConfig();
   const sp = (d: number, s = 180) => spring({ frame: f - d, fps, config: { damping: 13, stiffness: s } });
   const pulse = 1 + 0.035 * Math.sin(Math.max(0, f - 40) / 5);
@@ -108,13 +111,13 @@ const Cta: React.FC = () => {
   );
   return (
     <AbsoluteFill style={{ background: '#05090e', fontFamily: FONT, color: '#fff' }}>
-      <Clip name="s01-hero" punch={false} rate={0.6} style={{ filter: 'brightness(.42) saturate(1.2)' }} />
+      <Clip name={bg} punch={false} rate={0.6} style={{ filter: 'brightness(.42) saturate(1.2)' }} />
       <AbsoluteFill style={{ background: 'radial-gradient(ellipse at 50% 42%, rgba(0,0,0,0) 0%, rgba(0,6,12,.75) 75%)' }} />
       <div style={{ position: 'absolute', top: 290, left: 0, right: 0, textAlign: 'center' }}>
         <Img src={staticFile('icon.png')} style={{ width: 200, height: 200, borderRadius: 46, boxShadow: '0 20px 60px rgba(0,0,0,.6)', transform: `scale(${sp(0, 220)})` }} />
         <div style={{ height: 34 }} />
         <div style={{ fontWeight: 900, fontSize: 132, letterSpacing: -2, transform: `scale(${sp(4)})` }}>SHIPSHAPE</div>
-        <div style={{ fontWeight: 700, fontSize: 60, color: ACCENT, marginTop: 6, opacity: sp(9) }}>Free ship simulator</div>
+        <div style={{ fontWeight: 700, fontSize: 60, color: ACCENT, marginTop: 6, opacity: sp(9) }}>{tagline}</div>
         <div style={{ height: 44 }} />
         <div style={{ padding: '0 80px' }}>{chip('Plays in your browser', 14)}{chip('No download', 17)}{chip('Works offline', 20)}{chip('Phone · Tablet · PC', 23)}</div>
         <div style={{ height: 40 }} />
@@ -124,14 +127,14 @@ const Cta: React.FC = () => {
       </div>
       <div style={{ position: 'absolute', bottom: 430, left: 0, right: 0, textAlign: 'center', opacity: sp(50), transform: `translateY(${(1 - sp(50)) * 40}px)` }}>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 18, fontWeight: 700, fontSize: 44, background: 'rgba(0,0,0,.45)', padding: '18px 34px', borderRadius: 18 }}>
-          Comment <Anchor size={48} color={ACCENT} /> if you'd dock it first try
+          {prompt ?? <>Comment <Anchor size={48} color={ACCENT} /> if you'd dock it first try</>}
         </span>
       </div>
     </AbsoluteFill>
   );
 };
 
-export const Reel: React.FC<{ music: boolean }> = ({ music }) => {
+export const Reel: React.FC<Mix> = (mix) => {
   const cuts = [...SHOTS.map(s => s.from), UI.from, GRID.from, CTA.from];
   return (
     <AbsoluteFill style={{ background: '#000', fontFamily: FONT }}>
@@ -141,7 +144,7 @@ export const Reel: React.FC<{ music: boolean }> = ({ music }) => {
       <Sequence from={GRID.from} durationInFrames={GRID.len}><Grid /></Sequence>
       <Sequence from={CTA.from} durationInFrames={CTA.len}><Cta /></Sequence>
       {cuts.map(c => <Sequence key={c} from={c} durationInFrames={6}><Flash /></Sequence>)}
-      {music && <Audio src={staticFile('music.wav')} />}
+      <Soundtrack reel="reel" music="music.wav" lines={timing.reel} mix={mix} />
     </AbsoluteFill>
   );
 };
