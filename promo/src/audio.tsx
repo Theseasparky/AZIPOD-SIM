@@ -11,7 +11,7 @@ export const Soundtrack: React.FC<{ reel: string; music: string; lines: VoLine[]
     if (!mix.voice) return 1;
     const t = f / FPS;
     const d = Math.min(...lines.map(l => t < l.at ? l.at - t : t > l.at + l.dur ? t - l.at - l.dur : 0));
-    return interpolate(d, [0, 0.25], [0.26, 1], { extrapolateRight: 'clamp' });
+    return interpolate(d, [0, 0.25], [0.16, 1], { extrapolateRight: 'clamp' });
   };
   return (
     <>

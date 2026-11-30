@@ -40,9 +40,9 @@
     "speed": 1.0,
     "lines": [
       {
-        "at": 0.15,
-        "max": 2.8,
-        "text": "Ninety metres. Stern-to. And the owner is watching."
+        "at": 0.1,
+        "max": 2.85,
+        "text": "Ninety metres. Stern-to. The owner's watching."
       },
       {
         "at": 3.1,
@@ -52,12 +52,12 @@
       {
         "at": 8.1,
         "max": 1.9,
-        "text": "Split harbour, by day or night."
+        "text": "Split, by day or night."
       },
       {
         "at": 10.1,
         "max": 3.9,
-        "text": "Or take an expedition yacht out to anchor. Twin screws, wind on the beam."
+        "text": "Or take an expedition yacht out to anchor."
       },
       {
         "at": 14.1,
@@ -67,7 +67,7 @@
       {
         "at": 17.1,
         "max": 5.6,
-        "text": "It's free, in your browser. Practise your Med moor before the season. And tag a captain who needs it."
+        "text": "It's free, in your browser. Practise your Med moor before the season, and tag a captain who needs it."
       }
     ]
   }
