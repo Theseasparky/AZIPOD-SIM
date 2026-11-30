@@ -62,5 +62,47 @@
    "dur": 5.586,
    "text": "It's free, in your browser. Practise your Med moor before the season, and tag a captain who needs it."
   }
+ ],
+ "chart": [
+  {
+   "at": 0.1,
+   "dur": 2.89,
+   "text": "See this magenta line? It's where you'll be in three minutes."
+  },
+  {
+   "at": 3.1,
+   "dur": 1.983,
+   "text": "Tap what-if, and see every way out."
+  },
+  {
+   "at": 6.1,
+   "dur": 2.616,
+   "text": "Real charts. Real depths. Every sounding."
+  },
+  {
+   "at": 9.1,
+   "dur": 1.766,
+   "text": "At night, the lights flash for real."
+  },
+  {
+   "at": 11.6,
+   "dur": 2.278,
+   "text": "Live AIS, with close-quarters warnings."
+  },
+  {
+   "at": 14.1,
+   "dur": 2.712,
+   "text": "Bow and stern speeds, to the centimetre a second."
+  },
+  {
+   "at": 17.1,
+   "dur": 1.444,
+   "text": "From the sea buoy to the berth."
+  },
+  {
+   "at": 19.1,
+   "dur": 2.435,
+   "text": "Free, in your browser. Can you read the future?"
+  }
  ]
 }

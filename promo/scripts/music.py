@@ -1,7 +1,8 @@
 """Soundtracks for the reels, pure numpy synthesis (scripts/synth.py), so there is no licensing question.
-usage: python scripts/music.py [reel] [yacht]   ->  public/music.wav, public/music-yacht.wav (44.1 kHz stereo)
+usage: python scripts/music.py [reel] [yacht] [chart]  ->  public/music.wav, music-yacht.wav, music-chart.wav (44.1 kHz stereo)
 
 reel:  120 BPM drive. Ship's horn for the hook (0-2.5 s), drop at 2.5 s, breakdown at 19 s, end 23 s.
+chart: 120 BPM, sonar pings and a 16th arpeggio (radar-room techno), cuts at 3, 6, 9, 11.5, 14, 17, 19 s, end 23 s.
 yacht: 120 BPM lounge (half-time feel). Soft chords from frame 0, groove under the voice-over, end 23 s.
 Every cut of src/timeline.ts lands on a beat (15 frames at 30 fps), and each gets a whoosh."""
 import sys
@@ -73,4 +74,38 @@ def yacht():
     m.add(horn(int(1.0 * SR)), 17.05, 0.18)                   # a far-off horn as the CTA lands
     m.write('music-yacht.wav', drive=1.1, fade=1.2)
 
-for name in sys.argv[1:] or ['reel', 'yacht']: {'reel': reel, 'yacht': yacht}[name]()
+def ping(f=1180, n=int(1.6 * SR)):
+    """Sonar ping: a pure tone with a fast attack, long decay and a soft echo."""
+    t = np.arange(n) / SR; x = np.sin(2 * np.pi * f * t) * np.exp(-t * 3.2) * np.minimum(1, t / 0.004)
+    e = np.zeros(n); d = int(0.32 * SR); e[d:] = x[:-d] * 0.35
+    return x + e
+
+def pluck(f, n=int(0.22 * SR)):
+    t = np.arange(n) / SR; x = saw(f, n) * 0.6 + np.sin(2 * np.pi * f * t)
+    return lp(x, 2600) * np.exp(-t * 16)
+
+def chart():
+    m = Bus(23.0)
+    m.add(ping(), 0.02, 0.5, -0.2); m.add(ping(), 1.5, 0.35, 0.2)          # hook: two pings, nothing else
+    cuts = [3.0, 6.0, 9.0, 11.5, 14.0, 17.0, 19.0]
+    for c in cuts: m.add(ping(1180 if c < 19 else 880, int(1.2 * SR)), c, 0.16, 0.3); m.add(whoosh(), c - 0.35, 0.14)
+    # arpeggio Am - F - C - G, 16ths, from the hook's second ping
+    arp = [[220, 261.6, 329.6, 440], [174.6, 220, 261.6, 349.2], [130.8, 196, 261.6, 329.6], [196, 246.9, 293.7, 392]]
+    bass = [55, 43.65, 65.4, 49]
+    s16 = B / 4
+    for k in range(int((19.0 - 1.5) / s16)):
+        t0 = 1.5 + k * s16; bar = int((t0 - 1.5) / (4 * B)) % 4; ns = arp[bar]
+        m.add(pluck(ns[[0, 1, 2, 3, 2, 1, 3, 2][k % 8]] * (2 if k % 16 >= 8 else 1)), t0, 0.07 * min(1, (t0 - 1.5) / 1.5 + 0.2), 0.25 * (-1) ** k)
+    for k in range(int((19.0 - 3.0) / B)):                                    # the groove from the first cut
+        t0 = 3.0 + k * B; bar = int((t0 - 1.5) / (4 * B)) % 4
+        m.add(kick(), t0, 0.7)
+        if k % 2: m.add(snare() * 0.7, t0, 0.25, 0.1)
+        m.add(hat(), t0 + B / 2, 0.14, -0.3)
+        nn = int(B * SR * 0.85)
+        m.add(np.tanh(2 * lp(saw(bass[bar], nn), 300) * env(nn, 0.005, 0.2)), t0 + B / 2, 0.32)
+    m.add(kick(), 19.0, 0.9); m.add(ping(880, int(2.5 * SR)), 19.02, 0.4)   # CTA: hit and a lower ping
+    nn = int(3.9 * SR); pad = sum(saw(110 * r, nn) for r in (1, 1.19, 1.5))
+    m.add(lp(pad, 800) * np.exp(-np.arange(nn) / SR / 1.8), 19.0, 0.1)
+    m.write('music-chart.wav', drive=1.2, fade=0.8)
+
+for name in sys.argv[1:] or ['reel', 'yacht', 'chart']: {'reel': reel, 'yacht': yacht, 'chart': chart}[name]()
