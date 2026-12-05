@@ -1,0 +1,65 @@
+[
+ {
+  "name": "c01-pred",
+  "clean": false,
+  "q": "scenario=miami-approach&ship=spirit&view=2d&tod=day",
+  "frames": 90,
+  "warm": 3,
+  "setup": "A.S.pred.mode=1;A.S.pred.count=3;A.S.pred.intervalIdx=6;A.S.pred.tracks=[];A.s0=A.S.view.scale;A.S.view.headUp=true;A.S.view.rot=A.S.rt.state.psi;",
+  "per": "A.S.view.scale=A.s0*(1.0+0.2*p);A.S.cmd.pods.forEach(q=>q.alpha=-Math.min(1,Math.max(0,(p-0.1)*4))*0.6);for(let i=0;i<9;i++)A.tick(33.333);"
+ },
+ {
+  "name": "c02-predif",
+  "clean": false,
+  "q": "scenario=miami-approach&ship=spirit&view=2d&tod=day",
+  "frames": 90,
+  "warm": 3,
+  "setup": "A.S.pred.mode=2;A.S.pred.count=3;A.S.pred.intervalIdx=6;A.S.pred.tracks=[];A.s0=A.S.view.scale;A.S.view.headUp=true;A.S.view.rot=A.S.rt.state.psi;",
+  "per": "A.S.view.scale=A.s0*1.1;A.S.cmd.pods.forEach(q=>q.alpha=Math.sin(p*Math.PI*1.5)*0.6);for(let i=0;i<4;i++)A.tick(33.333);"
+ },
+ {
+  "name": "c03-enc",
+  "clean": false,
+  "q": "scenario=ijm-approach&view=2d&tod=day",
+  "frames": 90,
+  "warm": 3,
+  "setup": "A.S.pred.mode=1;A.S.pred.tracks=[];A.s0=A.S.view.scale;",
+  "per": "A.S.view.scale=A.s0*(1.6-1.1*p*p*(3-2*p));"
+ },
+ {
+  "name": "c04-night",
+  "clean": false,
+  "q": "scenario=miami-approach&ship=spirit&view=2d&tod=night",
+  "frames": 75,
+  "warm": 3,
+  "setup": "A.S.pred.mode=1;A.S.pred.tracks=[];A.s0=A.S.view.scale;A.S.view.headUp=true;A.S.view.rot=A.S.rt.state.psi;",
+  "per": "A.S.view.scale=A.s0*(0.8+0.2*p);"
+ },
+ {
+  "name": "c05-ais",
+  "clean": false,
+  "q": "scenario=lalb-gates&view=2d&tod=dusk",
+  "frames": 75,
+  "warm": 25,
+  "setup": "A.S.pred.mode=1;A.S.pred.tracks=[];A.S.view.scale*=1.4;",
+  "per": "for(let i=0;i<2;i++)A.tick(33.333);"
+ },
+ {
+  "name": "c06-dock",
+  "clean": false,
+  "q": "scenario=amsterdam-pta&view=2d&tod=day",
+  "frames": 90,
+  "warm": 3,
+  "setup": "A.S.pred.mode=1;A.S.pred.tracks=[];A.s0=A.S.view.scale;",
+  "per": "A.S.view.scale=A.s0*(2.0+0.4*p);for(let i=0;i<2;i++)A.tick(33.333);"
+ },
+ {
+  "name": "c07-wide",
+  "clean": false,
+  "q": "scenario=lb-ulcv&ship=ulcv&view=2d&tod=dusk",
+  "frames": 60,
+  "warm": 3,
+  "setup": "A.S.pred.mode=1;A.S.pred.tracks=[];A.s0=A.S.view.scale;",
+  "per": "const e=p*p*(3-2*p);A.S.view.scale=A.s0*(1.6*Math.pow(0.15/1.6,e));"
+ }
+]

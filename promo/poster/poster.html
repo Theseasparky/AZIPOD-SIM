@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SHIPSHAPE poster</title>
+<!-- A3 portrait ad poster. Render: node poster/render.mjs  ->  out/shipshape-poster-a3.pdf (print) + .png (300 dpi) -->
+<style>
+  @font-face { font-family: 'Geologica'; src: url(img/geologica-latin-full-normal.woff2) format('woff2'); font-weight: 100 900; }
+  @page { size: 297mm 420mm; margin: 0; }
+  :root { --navy: #05090e; --ink: #071019; --orange: #ff9a1f; --text: #f3f6f9; --muted: #a9b6c4; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 297mm; height: 420mm; background: var(--navy); }
+  body { font-family: 'Geologica', system-ui, sans-serif; color: var(--text); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .poster { position: relative; width: 297mm; height: 420mm; overflow: hidden; background: var(--navy); }
+
+  /* hero: the app's own 3D view, a 293 m cruise ship at dusk off PortMiami */
+  .hero { position: absolute; left: 0; top: 0; width: 100%; height: 250mm; background: url(img/hero.jpg) center 34% / cover no-repeat; }
+  .hero::after { content: ''; position: absolute; inset: 0;
+    background: linear-gradient(180deg, rgba(5,9,14,.55) 0%, rgba(5,9,14,0) 22%, rgba(5,9,14,0) 52%, rgba(5,9,14,.85) 84%, var(--navy) 100%); }
+
+  .brand { position: absolute; top: 16mm; left: 16mm; display: flex; align-items: center; gap: 5mm; z-index: 2; }
+  .brand img { width: 17mm; height: 17mm; border-radius: 4mm; box-shadow: 0 2mm 6mm rgba(0,0,0,.5); }
+  .brand span { font-weight: 900; font-size: 13mm; letter-spacing: -.3mm; }
+  .tag { position: absolute; top: 19mm; right: 16mm; z-index: 2; background: var(--orange); color: var(--ink); font-weight: 800; font-size: 5.2mm;
+    letter-spacing: 1.2mm; padding: 2.6mm 5mm 2.2mm; border-radius: 2.5mm; }
+
+  .headline { position: absolute; left: 16mm; right: 16mm; top: 158mm; z-index: 2; }
+  .headline h1 { font-weight: 900; font-size: 36mm; line-height: .9; letter-spacing: -1.6mm; text-shadow: 0 2mm 8mm rgba(0,0,0,.55); }
+  .headline h1 em { font-style: normal; color: var(--orange); display: block; }
+  .headline p { margin-top: 6mm; font-weight: 500; font-size: 7mm; line-height: 1.25; max-width: 170mm; color: var(--text); }
+
+  /* features (left) and the 2D chart on a phone (right) */
+  .features { position: absolute; left: 16mm; top: 256mm; width: 170mm; z-index: 2; list-style: none; }
+  .features li { display: flex; align-items: baseline; gap: 4mm; padding: 2.4mm 0; border-top: .35mm solid rgba(255,255,255,.12); }
+  .features li:first-child { border-top: 0; }
+  .features b { flex: 0 0 19mm; font-weight: 900; font-size: 10mm; color: var(--orange); letter-spacing: -.4mm; }
+  .features span { font-size: 5.2mm; line-height: 1.3; color: var(--text); }
+  .features span small { display: block; font-size: 4.2mm; color: var(--muted); margin-top: .6mm; }
+
+  .phone { position: absolute; right: 18mm; top: 200mm; width: 72mm; height: 128mm; border-radius: 10mm; overflow: hidden; z-index: 3;
+    border: 2.2mm solid #1c232c; box-shadow: 0 6mm 18mm rgba(0,0,0,.65), 0 0 0 .4mm #3a4553; transform: rotate(4deg);
+    background: url(img/chart.jpg) top center / cover no-repeat; }
+  .phone-cap { position: absolute; right: 12mm; top: 331mm; width: 84mm; z-index: 3; text-align: center; font-size: 4.2mm; line-height: 1.3; color: var(--muted); }
+  .phone-cap b { color: #e040fb; font-weight: 700; }
+
+  /* call to action */
+  .cta { position: absolute; left: 0; right: 0; bottom: 0; height: 76mm; background: #0c141e; border-top: .5mm solid rgba(255,154,31,.5);
+    display: flex; align-items: center; gap: 10mm; padding: 0 16mm; z-index: 4; }
+  .qr { flex: 0 0 auto; width: 60mm; height: 60mm; background: #fff; border-radius: 5mm; padding: 4.5mm;
+    box-shadow: 0 0 0 1.6mm var(--orange), 0 6mm 20mm rgba(0,0,0,.6); }
+  .qr img { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+  .cta-text h2 { font-weight: 900; font-size: 15mm; letter-spacing: -.5mm; line-height: 1; }
+  .cta-text h2 em { font-style: normal; color: var(--orange); }
+  .cta-text .sub { margin-top: 3mm; font-size: 5.6mm; color: var(--text); }
+  .cta-text .url { margin-top: 4mm; font-weight: 700; font-size: 8.5mm; color: var(--orange); letter-spacing: .1mm; }
+  .fine { position: absolute; right: 16mm; bottom: 5mm; z-index: 5; font-size: 3mm; color: #6d7b8a; }
+</style>
+</head>
+<body>
+<div class="poster">
+  <div class="hero"></div>
+  <div class="brand"><img src="img/icon.png" alt=""><span>SHIPSHAPE</span></div>
+  <div class="tag">FREE · IN YOUR BROWSER</div>
+
+  <div class="headline">
+    <h1>CAN YOU<em>PARK THIS?</em></h1>
+    <p>A real ship-handling simulator. No brakes, wind on the beam, and the quay coming up fast.</p>
+  </div>
+
+  <ul class="features">
+    <li><b>25</b><span>ships to command<small>Cruise ships, superyachts, tankers, tugs, an icebreaker</small></span></li>
+    <li><b>30</b><span>scenarios in real ports<small>Miami · Los Angeles · Long Beach · IJmuiden · Split</small></span></li>
+    <li><b>3D</b><span>bridge, wing and chase views<small>Day, dusk and night, with real ship lights</small></span></li>
+    <li><b>2D</b><span>nautical charts with a forecast line<small>See where she'll be in three minutes</small></span></li>
+  </ul>
+
+  <div class="phone"></div>
+  <div class="phone-cap">The <b>magenta line</b> shows where your ship will be.</div>
+
+  <div class="cta">
+    <div class="qr"><img src="img/qr.svg" alt="QR code: shipshape.skipjack.app"></div>
+    <div class="cta-text">
+      <h2>Scan &amp; <em>take the helm</em></h2>
+      <div class="sub">No download · no account · works offline · phone, tablet or PC</div>
+      <div class="url">shipshape.skipjack.app</div>
+    </div>
+  </div>
+  <div class="fine">For training and fun only. Not for real navigation.</div>
+</div>
+</body>
+</html>
