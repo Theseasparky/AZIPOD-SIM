@@ -1,7 +1,7 @@
 // Capture the reel's 3D clips from the real app, frame by frame (?capture + __azb.tick), at 1080 x 1920.
 // Run 'npm run build' in the repo root first, then: node scripts/capture.mjs scripts/shots.json [shot ...]
 // Frames land in OUT/<shot>/NNNN.jpg (default ./frames); scripts/encode.sh turns them into public/clips/*.mp4.
-// PROBE=1 takes one low-res frame per shot, to frame the camera.
+// PROBE=1 takes one low-res frame per shot, to frame the camera. VW/VH/DSF override the 540 x 960 @2x viewport (poster stills).
 import { createServer } from 'node:http';
 import { existsSync, readFileSync, statSync, mkdirSync } from 'node:fs';
 import { extname, join } from 'node:path';
@@ -23,7 +23,7 @@ const OUT = process.env.OUT || './frames';
 const shots = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const only = process.argv.slice(3);
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-const ctx = await browser.newContext({ viewport: { width: 540, height: 960 }, deviceScaleFactor: PROBE ? 1 : 2, serviceWorkers: 'block' });
+const ctx = await browser.newContext({ viewport: { width: +(process.env.VW || 540), height: +(process.env.VH || 960) }, deviceScaleFactor: PROBE ? 1 : +(process.env.DSF || 2), serviceWorkers: 'block' });
 await ctx.addInitScript(() => { try { localStorage.setItem('azb-gate', '1'); localStorage.setItem('azb-ios-hint', '1'); } catch {} });
 for (const s of shots.filter(s => !only.length || only.includes(s.name))) {
   const page = await ctx.newPage();
