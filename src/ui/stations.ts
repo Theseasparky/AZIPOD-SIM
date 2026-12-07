@@ -106,9 +106,27 @@ class Telegraph extends Canvas {
 let combinator = false;
 const combinatorRpm = (pitch: number) => (combinator ? 0.72 + 0.28 * Math.min(1, Math.abs(pitch)) : 1);
 /** Vertical lever: CPP pitch (shaft at constant speed) or, for electric drive, shaft rpm through zero. */
+// Shift/throttle (a diesel on a reversing gearbox): NEUTRAL in the middle, the gear detents at ±SHIFT_IN
+// (clutch in, engine at idle), throttle from there to the ends. The order sent is the shaft speed.
+const SHIFT_IN = 0.2;
+const idleOf = (i: number) => SHIP.pods[i].shaft!.engine.nMin;
+/** Lever position → shaft-speed order. */
+export function shiftToRpm(lev: number, nMin: number) {
+  const a = Math.abs(lev);
+  if (a < 0.005) return 0;
+  return Math.sign(lev) * (a <= SHIFT_IN ? nMin : nMin + (a - SHIFT_IN) / (1 - SHIFT_IN) * (1 - nMin));
+}
+/** Shaft-speed order → lever position. */
+export function rpmToShift(rpm: number, nMin: number) {
+  const a = Math.abs(rpm);
+  if (a < 0.005) return 0;
+  return Math.sign(rpm) * (a <= nMin + 1e-6 ? SHIFT_IN : SHIFT_IN + (a - nMin) / (1 - nMin) * (1 - SHIFT_IN));
+}
+/** Vertical lever: CPP pitch (shaft at constant speed), for electric drive shaft rpm through zero, or a
+ *  motor yacht's shift/throttle. */
 class PitchLever extends Canvas {
-  constructor(public units: number[], public astern: number, public mode: 'pitch' | 'rpm' = 'pitch') {
-    super('lev', mode === 'pitch' ? 'Pitch lever: ahead up, astern down' : 'Propulsion lever: ahead up, astern down');
+  constructor(public units: number[], public astern: number, public mode: 'pitch' | 'rpm' | 'shift' = 'pitch') {
+    super('lev', mode === 'pitch' ? 'Pitch lever: ahead up, astern down' : mode === 'shift' ? 'Shift and throttle: neutral in the middle, forward up, reverse down' : 'Propulsion lever: ahead up, astern down');
     const lin = new LinearDetent({ min: astern });
     let raw = 0;
     const ptr = (e: PointerEvent) => {
@@ -121,12 +139,21 @@ class PitchLever extends Canvas {
     const end = (e: PointerEvent) => { if (this.c.hasPointerCapture(e.pointerId)) this.set(lin.release(raw)); };
     this.c.addEventListener('pointerup', end); this.c.addEventListener('pointercancel', end);
   }
-  get() { const c = S.cmd.pods[this.units[0]]; return this.mode === 'pitch' ? c.pitch ?? 0 : c.rpm; }
+  get() { const c = S.cmd.pods[this.units[0]]; return this.mode === 'pitch' ? c.pitch ?? 0 : this.mode === 'shift' ? rpmToShift(c.rpm, idleOf(this.units[0])) : c.rpm; }
   /** The ship's own bridge programme: the lever is the order (pitch and rpm follow it). */
   get program() { return this.mode === 'pitch' ? SHIP.pods[this.units[0]].shaft?.prop.cpp?.program : undefined; }
-  set(v: number) { for (const i of this.units) { const c = S.cmd.pods[i]; if (this.mode === 'pitch') { c.pitch = v; c.rpm = combinatorRpm(v); } else c.rpm = v; } }
+  set(v: number) {
+    if (this.mode === 'shift' && (Math.abs(v) > 0.005) !== (Math.abs(this.get()) > 0.005)) uiTick('detent');   // the gear goes in or out
+    for (const i of this.units) { const c = S.cmd.pods[i]; if (this.mode === 'pitch') { c.pitch = v; c.rpm = combinatorRpm(v); } else c.rpm = this.mode === 'shift' ? shiftToRpm(v, idleOf(i)) : v; }
+  }
   /** A fine-control press: 2 % of travel, or the next order on a ship with her own bridge programme. */
   nudge(dir: number) {
+    if (this.mode === 'shift') {
+      // from neutral the first press puts her in gear at idle; back through idle to neutral; throttle in 5 % steps
+      const cur = this.get(), a = Math.abs(cur), s = Math.sign(cur);
+      this.set(a < 0.005 ? dir * SHIFT_IN : a <= SHIFT_IN + 1e-6 && s !== dir ? 0 : nudgeLinear(cur, dir, -1, 1, 0.05));
+      return;
+    }
     const orders = [1, 0.8, 0.6, 0.4, 0.2, 0, -0.2, -0.4, -0.6, -0.8, -1].filter(o => o >= -this.astern - 1e-9);
     this.set(this.program ? nudgeOrder(orders, this.get(), dir) : nudgeLinear(this.get(), dir, -this.astern, 1));
   }
@@ -142,7 +169,7 @@ class PitchLever extends Canvas {
       g.beginPath(); g.moveTo(x + 7, yy); g.lineTo(x + (big ? 16 : 12), yy); g.stroke();
     }
     this.font(9); g.fillStyle = D.K.muted; g.textAlign = 'left'; g.textBaseline = 'middle';
-    const marks: [number, string][] = this.program ? [[1, 'NAV'], [0.8, 'FULL'], [0.6, 'HALF'], [0.4, 'SLOW'], [0.2, 'D.SL'], [-0.2, 'D.SL'], [-0.4, 'SLOW'], [-0.6, 'HALF'], [-0.8, 'FULL'], [-1, 'EMCY']]
+    const marks: [number, string][] = this.mode === 'shift' ? [[1, 'FULL'], [SHIFT_IN, 'FWD'], [0, 'N'], [-SHIFT_IN, 'REV'], [-1, 'FULL']] : this.program ? [[1, 'NAV'], [0.8, 'FULL'], [0.6, 'HALF'], [0.4, 'SLOW'], [0.2, 'D.SL'], [-0.2, 'D.SL'], [-0.4, 'SLOW'], [-0.6, 'HALF'], [-0.8, 'FULL'], [-1, 'EMCY']]
       : [[1, '100'], [0.5, '50'], [-0.5, '50'], [-1, '100']];
     if (this.program) this.font(8);
     for (const [v, t] of marks) g.fillText(t, x + 19, this.y(v));
@@ -153,7 +180,7 @@ class PitchLever extends Canvas {
     for (const v of [-this.astern, S.rt.status.rpmLimit[i] < 0.999 ? S.rt.status.rpmLimit[i] : NaN]) if (isFinite(v) && v > -1) { const yy = this.y(v); g.beginPath(); g.moveTo(x - 10, yy); g.lineTo(x + 10, yy); g.stroke(); }
     g.setLineDash([]);
     // the bar is the pitch the blades have (with a programme, it lags and differs from the order)
-    const a = this.mode === 'pitch' ? ps.pitch ?? 0 : ps.rpm, y0 = this.y(0);
+    const a = this.mode === 'pitch' ? ps.pitch ?? 0 : this.mode === 'shift' ? rpmToShift(ps.rpm, idleOf(i)) : ps.rpm, y0 = this.y(0);
     g.fillStyle = col; g.globalAlpha = 0.85; g.fillRect(x - 3, Math.min(y0, this.y(a)), 6, Math.abs(this.y(a) - y0)); g.globalAlpha = 1;
     const o = this.get(), yo = this.y(o);
     g.fillStyle = D.K['panel-solid']; g.strokeStyle = o < 0 ? D.K.warn : D.K.own; g.lineWidth = 2.5;
@@ -263,6 +290,7 @@ export function buildStation(host: HTMLElement): Station {
   const cpp = units.some(([p]) => p.shaft!.prop.cpp);
   const telegraph = !cpp && units.some(([p]) => p.shaft!.engine.type === 'direct2s');
   const elec = !cpp && !telegraph;
+  const shift = SHIP.station === 'yacht';
   const ruddered = units.filter(([p]) => p.shaft!.rudder).map(([, i]) => i);
   const canvases: Canvas[] = [];
   const cell = (title: string, right = '', cls = '') => {
@@ -273,11 +301,11 @@ export function buildStation(host: HTMLElement): Station {
   let linked = true;
   const levers: (Telegraph | PitchLever)[] = [];
   // engines: telegraph (direct) or pitch lever (CPP) per shaft, linked by default
-  const engCell = cell(cpp ? (units.some(([p]) => p.shaft!.prop.cpp?.program) ? 'Bridge control' : 'Pitch') : telegraph ? 'Telegraph' : 'Propulsion', units.length > 1 ? 'LINKED' : telegraph ? 'BRIDGE CONTROL' : '', 'eng');
+  const engCell = cell(cpp ? (units.some(([p]) => p.shaft!.prop.cpp?.program) ? 'Bridge control' : 'Pitch') : telegraph ? 'Telegraph' : shift ? 'Shift · throttle' : 'Propulsion', units.length > 1 ? 'LINKED' : telegraph ? 'BRIDGE CONTROL' : '', 'eng');
   const engRow = document.createElement('div'); engRow.className = 'row'; engCell.appendChild(engRow);
   const linkB = engCell.querySelector('b')!;
   for (const [p, i] of units) {
-    const w = cpp ? new PitchLever([i], p.shaft!.prop.cpp!.asternPitch) : elec ? new PitchLever([i], 1, 'rpm') : new Telegraph([i], p.shaft!.telegraph);
+    const w = cpp ? new PitchLever([i], p.shaft!.prop.cpp!.asternPitch) : shift ? new PitchLever([i], 1, 'shift') : elec ? new PitchLever([i], 1, 'rpm') : new Telegraph([i], p.shaft!.telegraph);
     if (units.length > 1) { const t = document.createElement('span'); t.className = 'unit-tag'; t.textContent = sideTag(p); t.style.color = sideCol(p); engRow.appendChild(t); }
     engRow.appendChild(nudged(w.c, 'side', `${sideTag(p) || 'Engine'} order`, () => w.nudge(-1), () => w.nudge(1))); levers.push(w); canvases.push(w);
   }
@@ -311,8 +339,12 @@ export function buildStation(host: HTMLElement): Station {
     w.innerHTML = `<label class="tag">${label} <span class="mono" data-k="${key}">0</span></label><input type="range" min="-100" max="100" step="1" value="0" aria-label="${label}" /><div class="btscale"><span>PORT</span><span>STBD</span></div>`;
     tCell!.appendChild(w);
     const el = w.querySelector('input')!;
-    detentSlider(el, v => { S.cmd[key] = v; }, () => S.cmd[key] ?? 0);
-    nudgeSlider(el, `${label} thruster`, v => { S.cmd[key] = v; }, () => S.cmd[key] ?? 0);
+    // a contactor-switched thruster gives full thrust or none: the slider is a three-way switch
+    const onOff = key === 'bt' ? SHIP.bowThruster.onOff : SHIP.sternThruster?.onOff;
+    const put = (v: number) => { S.cmd[key] = onOff ? (v > 0.3 ? 1 : v < -0.3 ? -1 : 0) : v; };
+    if (onOff) w.querySelector('.tag')!.insertAdjacentHTML('beforeend', ' <small>ON/OFF</small>');
+    detentSlider(el, put, () => S.cmd[key] ?? 0);
+    nudgeSlider(el, `${label} thruster`, put, () => S.cmd[key] ?? 0, onOff ? 1 : 0.02);
     thr.push({ el, key });
   };
   if (SHIP.bowThruster.Tmax > 0) addThr('bt', 'BOW');

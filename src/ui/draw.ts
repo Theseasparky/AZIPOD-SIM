@@ -516,6 +516,7 @@ export function drawTraffic() {
       ctx.fillStyle = C.hull; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = px(a.danger ? 2.4 : 1.6); ctx.stroke();
       ctx.restore();
     }
+    if (tr.setup.moored) continue;                  // a boat in her berth: the hull only, no AIS label or vector
     ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     const [sx, sy] = toScr(st.n, st.e);
     // course and speed over the ground, as long as the own ship's vector setting

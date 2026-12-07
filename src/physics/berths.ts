@@ -8,7 +8,7 @@
 //  - equipment the scenario already has is kept, in its place and first in the lists; the rules only fill
 //    the gaps.
 import type { Fender, Obstacle, Pt } from './contact';
-import { fenderReaction } from './contact';
+import { fenderReaction, hullOverhang } from './contact';
 import type { DepthField } from './harbour';
 import type { ShipSpec } from './ship';
 import { BoxIndex } from './spatial';
@@ -438,7 +438,7 @@ export function berthHeading(b: Pick<Berth, 'nrm'>, side: -1 | 1) {
   return ((psi * 180 / Math.PI) + 360) % 360;
 }
 /** Hull extent ahead of and abaft midship (the outline contact.ts builds: overhang mostly forward). */
-export const hullEnds = (sp: { L: number; LOA: number }) => { const over = Math.max(5, sp.LOA - sp.L); return { fwd: sp.L / 2 + 0.8 * over, aft: sp.L / 2 + 0.2 * over }; };
+export const hullEnds = (sp: { L: number; LOA: number }) => { const over = hullOverhang(sp.L, sp.LOA); return { fwd: sp.L / 2 + 0.8 * over, aft: sp.L / 2 + 0.2 * over }; };
 /** CG pose [n, e, psi deg] of a ship alongside: side to the face, on the fenders (plus standoff), her midship
  *  `along` m from the start of the face (default: in the middle, moved along so she does not stick out past
  *  either end further than the open water there allows). */

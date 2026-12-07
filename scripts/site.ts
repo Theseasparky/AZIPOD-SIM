@@ -162,6 +162,7 @@ const STATION: Record<StationKind, string> = {
   vsp: 'Voith Schneider levers: pitch set anywhere around the circle, so thrust can point in any direction',
   waterjet: 'Waterjet levers: bucket for ahead and astern, nozzles for steering',
   dp: 'Dynamic positioning console: joystick, auto heading and auto position, with the manual levers behind it',
+  yacht: 'Shift and throttle levers and helm: one lever per engine with neutral in the middle, twin rudders, bow and stern thrusters',
 };
 const TYPE: Record<string, string> = {
   cruise: 'Cruise ship', tanker: 'Tanker', container: 'Container ship', bulk: 'Bulk carrier', gas: 'LNG carrier', ropax: 'Ro-Pax ferry',

@@ -189,7 +189,10 @@ export function stepEngine(e: EngineSpec, es: EngineState, rpm: number, demand: 
     // The setpoint ramps at the drive's rate: loadTime from zero to full.
     es.mode = Math.abs(demand) > 0.005 || Math.abs(n) > 0.005 ? 'run' : 'stop';
     // speeding up at the drive's rate; easing down half as fast again (load-down programme, shaft inertia)
-    const goal = Math.max(-limit, Math.min(limit, demand)), rate = dt / e.loadTime;
+    let goal = Math.max(-limit, Math.min(limit, demand));
+    // a diesel on a reversing gearbox: any order puts the clutch in, and the engine never runs below idle
+    if (e.type === 'geared' && e.clutch && Math.abs(demand) > 0.005) goal = Math.sign(demand) * Math.max(e.nMin, Math.abs(goal));
+    const rate = dt / e.loadTime;
     const easing = Math.abs(goal) < Math.abs(es.target) && goal * es.target >= 0;
     es.target += Math.max(-rate / (easing ? 1.5 : 1), Math.min(rate / (easing ? 1.5 : 1), goal - es.target));
     const err = es.target - n;

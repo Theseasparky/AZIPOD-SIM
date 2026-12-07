@@ -27,7 +27,7 @@ import { Wake } from './wake';
 import { SPEEDS } from '../ui/state';
 import type { PodSpec, ShipSpec } from '../physics/ship';
 import { SHIP } from '../physics/ship';
-import { HULL, setHull } from '../physics/contact';
+import { HULL, hullOverhang, setHull } from '../physics/contact';
 import { setShip } from '../physics/ship';
 import { LINE, tugEngaged } from '../physics/mooring';
 import { S } from '../ui/state';
@@ -791,23 +791,25 @@ export class View3D {
     const fh = Math.min(18, f.h - fb + 0.5);              // from the deck up (low craft have short funnels)
     const fun = new THREE.Mesh(new THREE.BoxGeometry(f.w, fh, f.l), this.mat(L.super, { rough: 0.5 }));
     fun.position.set(0, f.h - fh / 2, -f.x); g.add(fun);
-    const band = new THREE.Mesh(new THREE.BoxGeometry(f.w + 0.2, 3, f.l + 0.2), capM);
-    band.position.set(0, f.h - 1.5, -f.x); g.add(band);
+    const small = Math.min(1, SHIP.L / 80), bandH = Math.min(3, 0.4 * fh);   // small craft: a stub mast, a thin band
+    const band = new THREE.Mesh(new THREE.BoxGeometry(f.w + 0.2, bandH, f.l + 0.2), capM);
+    band.position.set(0, f.h - bandH / 2, -f.x); g.add(band);
     // mast + navigation lights (COLREG: masthead, sidelights, stern)
-    const mastH = Math.max(topH, L.bridgeH) + 9;
+    const mastH = Math.max(topH, L.bridgeH) + 9 * small;
     const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.35, mastH - L.bridgeH, 6), roofM);
-    mast.position.set(0, (mastH + L.bridgeH) / 2, -(bx - 3)); g.add(mast);
+    mast.position.set(0, (mastH + L.bridgeH) / 2, -(bx - 3 * small)); g.add(mast);
     const lamp = (c: number, x: number, y: number, z: number) => {
       const m = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 6), new THREE.MeshBasicNodeMaterial({ color: c }));
       m.position.set(y, z, -x); g.add(m); this.navLights.push(m);
     };
     const [hxa, hxb] = hullX();
-    lamp(0xfff6e0, bx - 3, 0, mastH + 0.5);
+    lamp(0xfff6e0, bx - 3 * small, 0, mastH + 0.5);
     lamp(0xfff6e0, hxb - 8, 0, fb + 12);
     lamp(0xff2a2a, bx, -wingW / 2 - 0.2, L.bridgeH - 1);
     lamp(0x22ff66, bx, wingW / 2 + 0.2, L.bridgeH - 1);
     lamp(0xfff6e0, hxa + 1, 0, fb + 2);
-    if (own) { this.ship.userData.eyeH = L.bridgeH - 1.4; this.ship.userData.eyeX = undefined; }
+    // a yacht is conned from the flybridge, standing above the wheelhouse roof
+    if (own) { this.ship.userData.eyeH = SHIP.station === 'yacht' ? L.bridgeH + 1.6 : L.bridgeH - 1.4; this.ship.userData.eyeX = undefined; }
     this.loadShipModel(g, own, gen);
   }
   private modelFailed = new Set<string>();
@@ -837,7 +839,7 @@ export class View3D {
       if (g.userData.gen !== gen) return;                         // ship changed while loading
       const obj = scene.clone();
       // the model is fitted to its reference ship: stretch it to this one (length, beam, draught)
-      const f = m.fit, over = Math.max(5, spec.LOA - spec.L);
+      const f = m.fit, over = hullOverhang(spec.L, spec.LOA);
       const stem = spec.L / 2 + over * 0.8 - spec.xg, stern = -spec.L / 2 - over * 0.2 - spec.xg;
       const kx = (stem - stern) / (f.stem - f.stern), kb = spec.B / f.beam;
       // a model built long and low for its length can be stretched in height (keel kept at the draught)

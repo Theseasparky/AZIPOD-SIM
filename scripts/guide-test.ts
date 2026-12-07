@@ -80,6 +80,7 @@ console.log('families');
     'asd-tug': 'asd', 'rotor-tug': 'rotor', 'vsp-tug': 'vsp',
     kvlcc2: 'twostroke', 'kvlcc2-ballast': 'twostroke', kcs: 'twostroke', panamax: 'twostroke', 'panamax-rotor': 'twostroke', ulcv: 'twostroke', lng: 'twostroke',
     ropax: 'cpp', 'cruise-shaft': 'cpp', frigate: 'cpp', superyacht: 'cpp', 'push-convoy': 'cpp', 'cb-baltic': 'cpp', 'cb-baltic-ballast': 'cpp',
+    my40: 'cpp', my50: 'cpp', my90: 'cpp',
     'hsc-cat': 'jet', psv: 'dp', ahts: 'dp',
   };
   test('every ship in the fleet belongs to the family her bridge station and units give her', () => {

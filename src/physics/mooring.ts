@@ -16,6 +16,8 @@ export interface MooringLine {
   mode: WinchMode;
   T: number;                       // tension [N]
   peakT: number;
+  /** Farthest a line from this fairlead reaches [m] (a small craft's dock lines; default LINE.reach). */
+  reach?: number;
 }
 export const LINE = {
   EA: 1.1e7,         // axial stiffness [N], HMPE with nylon tail
@@ -29,12 +31,15 @@ export const LINE = {
 
 /** The six lines on one side. With `named`, each name carries its side (both sides rigged at once). */
 export function makeLines(L: number, B: number, xg: number, side: -1 | 1, named = false): MooringLine[] {
-  const y = side * (B / 2 - 0.5), pre = named ? (side < 0 ? 'PORT ' : 'STBD ') : '';
+  const y = side * (B / 2 - Math.min(0.5, 0.06 * B)), pre = named ? (side < 0 ? 'PORT ' : 'STBD ') : '';
+  // a small craft (under 80 m) has her cleats close to the ends, leads in proportion and lines that reach a dock,
+  // not a quay 60 m off; a ship's are as they always were
+  const k = Math.min(1, L / 80), reach = k < 1 ? Math.max(12, 1.6 * L) : undefined;
   const mk = (kind: LineKind, name: string, x: number, lead: number): MooringLine =>
-    ({ kind, name: pre + name, fair: [x - xg, y], lead, state: 'stowed', bollard: -1, L0: 0, mode: 'brake', T: 0, peakT: 0 });
+    ({ kind, name: pre + name, fair: [x - xg, y], lead: lead * k, state: 'stowed', bollard: -1, L0: 0, mode: 'brake', T: 0, peakT: 0, ...(reach ? { reach } : {}) });
   return [
-    mk('head', 'HEAD', L / 2 - 4, 35), mk('fwdBreast', 'FWD BREAST', L * 0.4, 0), mk('fwdSpring', 'FWD SPRING', L * 0.33, -40),
-    mk('aftSpring', 'AFT SPRING', -L * 0.33, 40), mk('aftBreast', 'AFT BREAST', -L * 0.4, 0), mk('stern', 'STERN', -L / 2 + 2, -35),
+    mk('head', 'HEAD', L / 2 - 4 * k, 35), mk('fwdBreast', 'FWD BREAST', L * 0.4, 0), mk('fwdSpring', 'FWD SPRING', L * 0.33, -40),
+    mk('aftSpring', 'AFT SPRING', -L * 0.33, 40), mk('aftBreast', 'AFT BREAST', -L * 0.4, 0), mk('stern', 'STERN', -L / 2 + 2 * k, -35),
   ];
 }
 
@@ -52,14 +57,15 @@ export function pickBollard(st: ShipState, line: MooringLine, bollards: Pt[], id
   const [fn, fe] = fairWorld(st, line.fair);
   const tn = fn + line.lead * c, te = fe + line.lead * s;
   let best = -1, bd = Infinity;
+  const R = line.reach ?? LINE.reach;
   const visit = (i: number) => {
     const [bn, be] = bollards[i];
     const d = Math.hypot(bn - fn, be - fe);
-    if (d > LINE.reach) return;
+    if (d > R) return;
     const score = Math.hypot(bn - tn, be - te);
     if (score < bd) { bd = score; best = i; }
   };
-  if (bolIndexed(idx, bollards)) for (const i of idx.bol.query(fn - LINE.reach - 1, fe - LINE.reach - 1, fn + LINE.reach + 1, fe + LINE.reach + 1)) visit(i);
+  if (bolIndexed(idx, bollards)) for (const i of idx.bol.query(fn - R - 1, fe - R - 1, fn + R + 1, fe + R + 1)) visit(i);
   else for (let i = 0; i < bollards.length; i++) visit(i);
   return best;
 }

@@ -62,6 +62,7 @@ function loadScenario(sc: Scenario, at?: { n: number; e: number; psi: number; kn
   setEdit(null); closeStartPick();
   const shipChanged = setShip(S.shipId ?? sc.ship ?? 'becancour') !== S.rt?.spec;
   if (sc.berthFace) sc.berth = berthFor(sc, SHIP.B, 0);
+  else if (sc.pose) { const p = sc.pose(SHIP); sc.berth = { n: p.n, e: p.e, psi: p.psi }; sc.mooringSide = p.side; }
   S.berth.target = targetFor(sc);
   if (shipChanged) {
     setHull(buildHull(SHIP.L, SHIP.B, SHIP.xg, SHIP.LOA));
@@ -97,6 +98,7 @@ function loadScenario(sc: Scenario, at?: { n: number; e: number; psi: number; kn
       // lines on the side she lies to at the berth she makes for; any berth with bollards can take them
       mooringSide: S.berth.target?.side ?? sc.mooringSide ?? (sc.bollards.length ? -1 : undefined),
       tugSide: SHIP.towPoints || !sc.tugSide ? undefined : S.berth.pick?.sc === sc.id ? (-S.berth.pick.side as -1 | 1) : sc.tugSide });
+  if (sc.linesBoth) S.rt.setMooringSide(0);
   S.rt.sensors.mode = S.sensMode;
   loadShipFenders();                                      // the fenders this device hangs over her side
   if (sc.escort) S.rt.attachEscort(sc.escort, SHIPS[sc.escort.ship]);
@@ -810,7 +812,7 @@ function setRandomTraffic(rebuild3d = true) {
   if (rebuild3d) v3?.build();
 }
 function syncAis() {
-  const any = S.rt.traffic.length > 0;
+  const any = S.rt.traffic.some(t => !t.setup.moored);
   $('b-ais').hidden = !any;
   $('b-ais').classList.toggle('on', S.traffic.open);
   $('ais').hidden = !any || !S.traffic.open;
@@ -957,7 +959,8 @@ const up = (e: PointerEvent) => {
 };
 D.cv.addEventListener('pointerup', up); D.cv.addEventListener('pointercancel', up);
 D.cv.addEventListener('wheel', e => { e.preventDefault(); zoomTo(S.view.scale * Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
-function zoomTo(s: number) { S.view.scale = Math.max(0.1, Math.min(8, s)); }
+// a small craft in a marina is worked at a few pixels to the decimetre
+function zoomTo(s: number) { S.view.scale = Math.max(0.1, Math.min(SHIP.L < 40 ? 30 : 8, s)); }
 
 // ---------------------------------------------------------------- buttons & keys
 function syncButtons() {

@@ -1152,7 +1152,7 @@ import { LINE as LN } from '../src/physics/mooring';
     for (const sc of SCENARIOS) assert.equal(sc.bollardInfo!.length, sc.bollards.length, `${sc.id}: bollard info in step`);
   });
   // lie each fitting ship alongside: clear of everything, afloat, and all six lines reach a bollard
-  const fleet = Object.values(FLEET);
+  const fleet = Object.values(FLEET).filter(sp => !(sp.type === 'yacht' && sp.LOA < 40));   // small craft lie in marinas
   const withHull = <T>(sp: SSpec, fn: () => T): T => { const h0 = HULL0; setHull(buildHull(sp.L, sp.B, sp.xg, sp.LOA)); try { return fn(); } finally { setHull(h0); } };
   test('every berth: the smallest, design and largest ship that fit lie alongside clear of the quay, afloat, and all six lines reach', () => {
     let n = 0;
@@ -1630,7 +1630,7 @@ test('usage counts: coming back is counted in coarse bands, and a count carries 
 
 console.log('Port of Split (open data)');
 {
-  const split = SCENARIOS.filter(s => s.area === 'split');
+  const split = SCENARIOS.filter(s => s.area === 'split' && s.id.startsWith('split-'));
   test('Split: four scenarios, each starting afloat in deep enough water with its ship fitting its berth', () => {
     assert.equal(split.length, 4);
     for (const sc of split) {
