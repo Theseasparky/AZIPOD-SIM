@@ -161,7 +161,7 @@ export function drawStructures() {
   // the chart draws the land; structures the berth rules put up (a jetty's dolphins and platform) are drawn here
   const charted = !!chartOf(S.sc);
   for (const o of S.sc.obstacles) {
-    if (charted && o.name !== 'dolphin' && o.name !== 'lock gate') continue;
+    if (charted && o.name !== 'dolphin' && o.name !== 'lock gate' && o.name !== 'pontoon') continue;
     polyPath(o.poly); ctx.fillStyle = C.land; ctx.fill();
     ctx.strokeStyle = C['land-edge']; ctx.lineWidth = px(1.5); ctx.stroke();
   }

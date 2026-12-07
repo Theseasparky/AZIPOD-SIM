@@ -536,9 +536,19 @@ function areaGrids(id: string, pack: AreaPack): PackGrid[] {
   let g = patched.get(pack.grids);
   if (g) return g;
   const m = marinaGear(id);
-  g = m && m.depths.length ? [...pack.grids, depthPatch(pack.grids, m.depths)] : pack.grids;
+  g = m && m.depths.length ? [...pack.grids, ...clusters(m.depths).map(c => depthPatch(pack.grids, c))] : pack.grids;
   patched.set(pack.grids, g);
   return g;
+}
+/** Patches in groups that lie together (within 300 m), each group to a grid of its own: one grid over patches
+ *  kilometres apart would be mostly empty. */
+function clusters(ps: { poly: Pt[]; depth: number }[]) {
+  const out: { ps: typeof ps; bb: number[] }[] = [];
+  for (const p of ps) {
+    const bb = bboxOf(p.poly), near = out.find(c => bb[0] < c.bb[2] + 300 && bb[2] > c.bb[0] - 300 && bb[1] < c.bb[3] + 300 && bb[3] > c.bb[1] - 300);
+    if (near) { near.ps.push(p); near.bb = bboxOf([...near.ps.flatMap(q => q.poly)]); } else out.push({ ps: [p], bb });
+  }
+  return out.map(c => c.ps);
 }
 /** A 4 m grid over the patches: inside one, at least its depth; elsewhere the chart's (so it joins seamlessly). */
 function depthPatch(grids: PackGrid[], ps: { poly: Pt[]; depth: number }[]): PackGrid {
@@ -581,6 +591,7 @@ export function installArea(id: string, pack: AreaPack, final?: BerthSpec[]) {
     for (const poly of pack.tiles) sc.obstacles.push({ poly, ...CONCRETE, kind: 'quay', bbox: bboxOf(poly) });
     // a marina's structures the chart leaves out (piers it shows in part, pilings)
     for (const poly of marina?.solids ?? []) sc.obstacles.push({ poly, ...CONCRETE, kind: 'pier', bbox: bboxOf(poly) });
+    for (const poly of marina?.pontoons ?? []) sc.obstacles.push({ poly, ...CONCRETE, kind: 'pier', bbox: bboxOf(poly), name: 'pontoon' });
     for (const poly of sc.extraSolids ?? []) sc.obstacles.push({ poly, ...CONCRETE, kind: 'pier', bbox: bboxOf(poly), name: 'lock gate' });
     // the charted bollards are the area's own (first, kept by the berth editor's reset); the rules fill the gaps
     // …and its cleats, pilings and lazy-line pick-ups, kept with them

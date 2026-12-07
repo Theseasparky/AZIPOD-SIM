@@ -2,10 +2,11 @@
 // mooring at ACI Marina Split; slips with finger piers at Miami Beach Marina and pile slips at Dinner Key,
 // the North American way of tying up. Neighbours lie in the other slots; the scenario's own is left empty.
 import { MY50, MY90 } from '../ships/motoryacht';
-import { ACI, DK, MBM, aciMoored, aciPose, dkMoored, dkPose, mbmMoored, mbmPose, ACI_TARGET, DK_TARGET, MBM_TARGET } from './marinas';
+import { ACI, DK, MBM, aciMoored, aciPose, dkMoored, dkPose, mbmMoored, mbmPose, ftlMoored, ftlPose, ACI_TARGET, DK_TARGET, MBM_TARGET, FTL_TARGET } from './marinas';
 
 const at = (p: [number, number], psi: number, kn: number) => ({ n: +p[0].toFixed(1), e: +p[1].toFixed(1), psi: Math.round(psi), kn });
 const split = { shoals: [], obstacles: [], fenders: [], bollards: [], landHeight: 1.2, chart: 'split', area: 'split', tide: 0, needsData: true as const, depth: 30, linesBoth: true };
+const ftl = { shoals: [], obstacles: [], fenders: [], bollards: [], landHeight: 2.0, chart: 'ftl', area: 'ftl', tide: 0.3, needsData: true as const, depth: 12 };
 const miami = { shoals: [], obstacles: [], fenders: [], bollards: [], landHeight: 1.2, chart: 'miami', area: 'miami', tide: 0.3, needsData: true as const, depth: 12 };
 
 // ---------------------------------------------------------------- ACI Marina Split: Mediterranean moor
@@ -125,4 +126,66 @@ export const DK_PRACTICE = {
   traffic: dkMoored({ p: DK_TARGET.p, q: DK_TARGET.q }),
 };
 
-export const MARINA_SCENARIOS = [ACI_STERNTO, ACI_BOWTO, ACI_PIER, ACI_PRACTICE, MBM_BOWIN, MBM_STERNIN, MBM_THEAD, MBM_PRACTICE, DK_PILE, DK_SHIFT, DK_PRACTICE];
+// ---------------------------------------------------------------- Fort Lauderdale: the Intracoastal, its marinas and the New River
+const ICW_N = at([1350, 2110], 190, 3);                                // in the Intracoastal north of Bahia Mar, heading south
+export const FTL_WHARF = {
+  ...ftl,
+  id: 'ftl-bahia-wharf', name: 'Bahia Mar · alongside the outer wharf',
+  brief: 'Real chart: NOAA ENC. The superyachts at Bahia Mar lie along the outer wharf, its face on the Intracoastal Waterway itself. Come down the waterway with the 90 ft yacht and lay her port side to the gap between two others, 0.4 m off. The flood runs 0.6 kn against you up the waterway and a 12 kn easterly blows her off the wharf: stem the current, crab in on the engines and the thrusters, and get a spring on first. 7–14 ft (2–4 m) along the wharf face (Coast Pilot); wakes from passing boats on a weekend.',
+  ship: 'my90', berthName: 'Bahia Mar · outer wharf, port side to',
+  pose: (sp: typeof MY90) => ftlPose.wharf(sp),
+  start: ICW_N, windKn: 12, windFrom: 90, gusts: true, currentKn: 0.6, currentSet: 10,
+  mooringSide: -1 as const, zoom: 7,
+  traffic: ftlMoored({ wharf: FTL_TARGET.wharf }),
+};
+export const FTL_BASIN = {
+  ...ftl,
+  id: 'ftl-bahia-basin', name: 'Bahia Mar · side-to in the north basin',
+  brief: 'Real chart: NOAA ENC; piers from OpenStreetMap. Leave the Intracoastal by the gap at the north end of the wharf, turn east along the basin and then south down the fairway between the floating piers. Lay the 50 ft yacht port side to the west face of the second pier, between two boats, 0.4 m off. A 14 kn south-easterly on the bow down the fairway. 11 to 5½ ft (3.4–1.7 m) at the finger piers (Coast Pilot): watch the depth near the mole.',
+  ship: 'my50', berthName: 'Bahia Mar · north basin, pier 2',
+  pose: (sp: typeof MY50) => ftlPose.p2(sp),
+  start: at([1250, 2120], 175, 2), windKn: 14, windFrom: 140, gusts: true, currentKn: 0.3, currentSet: 10,
+  mooringSide: -1 as const, zoom: 9,
+  traffic: ftlMoored({ p2: FTL_TARGET.p2 }),
+};
+export const FTL_NEWRIVER = {
+  ...ftl,
+  id: 'ftl-newriver', name: 'New River · up to the downtown docks',
+  brief: 'Real chart: NOAA ENC. Take the 50 ft yacht up the New River from below Tarpon Bend, where it is narrow and the current runs hard (Coast Pilot), to the city docks along the Riverwalk downtown, and parallel-park her port side to the south bank between the trawler and the yacht already there: about two lengths between them. The ebb sets 0.8 kn down the river against you; no wake all the way. The river\'s bridges are on the chart but do not open or stop you here.',
+  ship: 'my50', berthName: 'New River · Riverwalk, port side to',
+  pose: (sp: typeof MY50) => ftlPose.river(sp),
+  start: at([1205, 300], 300, 3), windKn: 8, windFrom: 120, gusts: true, currentKn: 0.8, currentSet: 100,
+  mooringSide: -1 as const, zoom: 9,
+  traffic: ftlMoored({ river: true }),
+};
+export const FTL_MARINABAY = {
+  ...ftl,
+  id: 'ftl-marinabay', name: 'Marina Bay Marina · 90 ft side-to between the piers',
+  brief: 'Real chart: NOAA ENC. Marina Bay, up the South Fork of the New River: a walled basin open to the river, rows of fixed piers either side of a 45 m fairway. Turn the 90 ft yacht in off the river, come down the fairway and swing her into the slip between the second and third piers on the east side, starboard side to the third, 0.4 m off. The slip is 64 m across and the pier 49 m long: room enough, if she turns where she should. 10 ft (3 m) at the docks (marinas.com). A 10 kn south-easterly across the basin.',
+  ship: 'my90', berthName: 'Marina Bay · east row, starboard side to',
+  pose: (sp: typeof MY90) => ftlPose.marinaBay(sp),
+  start: at([-1080, -4060], 210, 2), windKn: 10, windFrom: 130, gusts: true, currentKn: 0, currentSet: 0,
+  mooringSide: 1 as const, zoom: 8,
+  traffic: ftlMoored({ marinaBay: true }),
+};
+export const FTL_CANAL = {
+  ...ftl,
+  id: 'ftl-canals', name: 'Las Olas Isles · into a canal to a seawall',
+  brief: 'Real chart: NOAA ENC. The residential canals off the Intracoastal: 27 m between the seawalls, boats lying at the owners\' docks on both sides, 7 ft (2.1 m) of water. Turn the 50 ft yacht in off the waterway, down the second canal north of the New River, and lay her port side to the south seawall in the gap 250 m in. No room to turn round in here: line her up before you go in.',
+  ship: 'my50', berthName: 'Las Olas Isles · canal seawall, port side to',
+  pose: (sp: typeof MY50) => ftlPose.canal(sp),
+  start: at([1870, 2080], 270, 2), windKn: 10, windFrom: 30, gusts: true, currentKn: 0, currentSet: 0,
+  mooringSide: -1 as const, zoom: 10,
+  traffic: ftlMoored({ canal: true }),
+};
+export const FTL_PRACTICE = {
+  ...ftl,
+  id: 'ftl-practice', name: 'Fort Lauderdale · free practice',
+  brief: 'Real chart: NOAA ENC. Port Everglades, the Intracoastal Waterway from Bahia Mar to the Las Olas canals, and the New River up through downtown to the South Fork and Marina Bay. Choose the yacht, the wind and the berth (Berth menu).',
+  ship: 'my50',
+  start: ICW_N, windKn: 10, windFrom: 110, gusts: true, currentKn: 0.4, currentSet: 10,
+  mooringSide: -1 as const, zoom: 8,
+  traffic: ftlMoored({}),
+};
+
+export const MARINA_SCENARIOS = [ACI_STERNTO, ACI_BOWTO, ACI_PIER, ACI_PRACTICE, MBM_BOWIN, MBM_STERNIN, MBM_THEAD, MBM_PRACTICE, DK_PILE, DK_SHIFT, DK_PRACTICE, FTL_WHARF, FTL_BASIN, FTL_NEWRIVER, FTL_MARINABAY, FTL_CANAL, FTL_PRACTICE];

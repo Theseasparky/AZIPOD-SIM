@@ -422,6 +422,15 @@ export class View3D {
         const geo = new THREE.ExtrudeGeometry(new THREE.Shape(ob.poly.map(([n, e]) => new THREE.Vector2(e, n))), { depth: LH + 4, bevelEnabled: false });
         geo.rotateX(-Math.PI / 2); geo.translate(0, -4, 0); geos.push(geo);
       }
+      // pontoons the chart leaves out (a marina's floating piers): a deck just above the water
+      const pons = sc.obstacles.filter(ob => ob.name === 'pontoon').map(ob => {
+        const geo = new THREE.ExtrudeGeometry(new THREE.Shape(ob.poly.map(([n, e]) => new THREE.Vector2(e, n))), { depth: PONTOON_DECK + 0.4, bevelEnabled: false });
+        geo.rotateX(-Math.PI / 2); geo.translate(0, -0.4, 0); return geo;
+      });
+      if (pons.length) {
+        const m = new THREE.Mesh(mergeGeometries(pons), this.mat(0xc9c1ae, { rough: 0.9 }));
+        m.userData.noShadow = true; g.add(m);
+      }
       if (geos.length) {
         // kilometres of land: no shadows on it (the shadow map covers only the ship's surroundings)
         const m = new THREE.Mesh(mergeGeometries(geos.map(x => x.index ? x.toNonIndexed() : x)), quayM);

@@ -44,7 +44,7 @@ for (const L of LOCALES) {
   const miss = [
     ...SKILLS.filter(k => !L.skills.items[k.id]).map(k => `skill ${k.id}`),
     ...GLOSSARY.filter(t => !L.glossary.items[t.id]).map(t => `term ${t.id}`),
-    ...['miami', 'split', 'lalb', 'ijmuiden', 'practice', 'open-water'].filter(id => !L.places.items[id]).map(id => `place ${id}`),
+    ...['miami', 'ftl', 'split', 'lalb', 'ijmuiden', 'practice', 'open-water'].filter(id => !L.places.items[id]).map(id => `place ${id}`),
     ...(L.code !== 'en' && !L.home ? ['home page'] : []),
   ];
   if (miss.length) { console.error(`${L.code}: missing ${miss.join(', ')}`); process.exit(1); }
@@ -184,7 +184,7 @@ for (const s of SCENARIOS) {
   let p = places.find(x => x.id === id);
   if (!p) {
     const name = s.area ? AREAS[s.area].meta.name : id === 'open-water' ? 'Open water and special operations' : 'Practice harbours and channels';
-    const short = ({ miami: 'PortMiami', split: 'Split', lalb: 'Los Angeles & Long Beach', ijmuiden: 'IJmuiden & Amsterdam' } as Record<string, string>)[s.area ?? ''] ?? name;
+    const short = ({ miami: 'PortMiami', ftl: 'Fort Lauderdale', split: 'Split', lalb: 'Los Angeles & Long Beach', ijmuiden: 'IJmuiden & Amsterdam' } as Record<string, string>)[s.area ?? ''] ?? name;
     p = { ...PLACE_TEXT[id], id, name, short, scenarios: [] };
     places.push(p);
   }

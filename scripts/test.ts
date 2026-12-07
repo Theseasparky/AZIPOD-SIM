@@ -472,12 +472,14 @@ console.log('real chart: PortMiami (NOAA ENC)');
 import { fetchAreaPack, fetchAreaChart } from '../src/scenes/areafetch';
 import { parsePack } from '../src/scenes/pack';
 import { installArea } from '../src/scenarios';
+import { MARINA_SCENARIOS } from '../src/scenes/marinascenes';
 import type { ChartModel as CM } from '../src/ui/chart/model';
 const MIA_PACK = parsePack(await fetchAreaPack('miami'));
 installArea('miami', MIA_PACK);
 installArea('lalb', parsePack(await fetchAreaPack('lalb')));
 installArea('ijmuiden', parsePack(await fetchAreaPack('ijmuiden')));
 installArea('split', parsePack(await fetchAreaPack('split')));
+installArea('ftl', parsePack(await fetchAreaPack('ftl')));
 const MIAMI_CHART = await fetchAreaChart('miami') as CM;
 test('PortMiami chart: depth grid honours the charted soundings (within 0.6 m at 90 % of them)', () => {
   const mia = SCENARIOS.find(s => s.id === 'miami-terminal-v')!;
@@ -1670,6 +1672,36 @@ console.log('Port of Split (open data)');
     assert.ok(turned < 12 * DEG, `turned ${(turned / DEG).toFixed(1)}°`);
     assert.ok(rt.lines.every(l => l.state !== 'parted') && rt.anchors.every(a => a.state !== 'lost'), 'nothing parted');
     assert.ok(rt.anchors.slice(0, 2).every(a => a.dragV < 0.05), 'neither anchor drags');
+  });
+}
+
+console.log('marinas');
+{
+  const MS = SCENARIOS.filter(s => MARINA_SCENARIOS.some(m => m.id === s.id));
+  const clearOf = (sc: Scenario, id: string, p: { n: number; e: number; psi: number }, what: string) => {
+    const sp = SHIPS[id]; setHull(buildHull(sp.L, sp.B, sp.xg, sp.LOA));
+    const st = makeState(sp, p.n, p.e, p.psi, 0), ci = { active: false, points: [] as { with?: string }[], fenders: [] };
+    cF(st, sc.obstacles, null, ci as never);
+    assert.ok(!ci.active, `${sc.id}: ${what} touches ${ci.points.map(q => q.with).join(', ')}`);
+    const d = depthAt(sc), least = Math.min(...hullWorld(st).map(([n, e]) => d(n, e)));
+    assert.ok(least >= 1.05 * sp.T, `${sc.id}: ${what} in ${least.toFixed(1)} m (T ${sp.T})`);
+  };
+  test('marina scenarios: the start, the berth and every moored neighbour clear of the structures and afloat; no two boats overlap', () => {
+    assert.equal(MS.length, MARINA_SCENARIOS.length);
+    for (const sc of MS) {
+      const own = sc.ship!, sp = SHIPS[own];
+      clearOf(sc, own, sc.start, 'the start');
+      const b = sc.pose?.(sp);
+      if (b) clearOf(sc, own, b, 'the berth');
+      const boats = [...(b ? [{ id: own, p: b }] : []), ...(sc.traffic ?? []).filter(t => t.moored).map(t => ({ id: t.ship, p: t.start }))];
+      boats.slice(1).forEach((x, k) => clearOf(sc, x.id, x.p, `moored yacht ${k + 1}`));
+      for (let i = 0; i < boats.length; i++) for (let j = i + 1; j < boats.length; j++) {
+        const A = SHIPS[boats[i].id], B = SHIPS[boats[j].id], rad = (p: { n: number; e: number; psi: number }) => ({ ...p, psi: p.psi * DEG });
+        const touch = hullsTouch(buildHull(A.L, A.B, A.xg, A.LOA), rad(boats[i].p), B, rad(boats[j].p)) || hullsTouch(buildHull(B.L, B.B, B.xg, B.LOA), rad(boats[j].p), A, rad(boats[i].p));
+        assert.ok(!touch, `${sc.id}: boats ${i} and ${j} overlap`);
+      }
+    }
+    setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
   });
 }
 
