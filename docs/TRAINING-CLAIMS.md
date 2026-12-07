@@ -332,7 +332,7 @@ spirit in `quai27` · measured from the start until she has landed, at most 1500
 
 ### `thruster-speed` · Thrusters fade as she moves · draft
 
-Applies to: pod, twostroke, cpp, jet, dp (becancour, lady, spirit, kcs, ulcv, lng, ropax, cruise-shaft, hsc-cat, psv, ahts, push-convoy, superyacht, paspaley-pearl, cb-baltic, cb-baltic-ballast, my40, my50, my90)
+Applies to: pod, twostroke, cpp, jet, dp (becancour, lady, spirit, kcs, ulcv, lng, ropax, cruise-shaft, hsc-cat, psv, ahts, push-convoy, superyacht, paspaley-pearl, cb-baltic, cb-baltic-ballast, my40, my50, my90, gb42)
 
 - **Brief:** A bow thruster is for low speed: under way it loses about half its push.
 - **Why:** The oncoming flow bends the thruster's jet, which changes the side force and the yawing moment on the hull.

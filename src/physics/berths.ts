@@ -51,7 +51,9 @@ export interface Berth extends BerthSpec {
 }
 
 /** What a bollard is: its height above the water, the kind of fitting, safe working load [t]. */
-export interface BollardInfo { berth: string; z: number; kind: 'bollard' | 'hook' | 'floating'; swl: number }
+/** A line point: z its height above still water (above the water where it floats: a lock's floating bollard, a
+ *  marina's pontoon cleat or lazy-line pick-up). */
+export interface BollardInfo { berth: string; z: number; kind: 'bollard' | 'hook' | 'floating' | 'cleat' | 'piling' | 'lazy'; swl: number; float?: boolean }
 
 /** Per kind of berth: fender spacing, smallest fender, bollard spacing, bollard setback from the edge,
  *  abnormal-impact factor (PIANC 2002 table 4.2.5), and the seaward reach of the bollard line past the ends. */

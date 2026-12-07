@@ -72,7 +72,8 @@ const moored = (ship: string, p: Pose, k: number): TrafficSetup => ({ ship, labe
 const SMALL = { L: 10.6, LOA: 12.2, xg: -0.3, B: 4.0 };              // MY40, for placing neighbours
 const MID = { L: 13.2, LOA: 15.4, xg: -0.4, B: 4.6 };                // MY50
 const BIG = { L: 23.5, LOA: 27.4, xg: -0.8, B: 6.6 };                // MY90
-const idOf = (sp: Sp) => (sp === SMALL ? 'my40' : sp === MID ? 'my50' : 'my90');
+const TRAWLER = { L: 11.6, LOA: 12.8, xg: -0.2, B: 4.4 };          // GB42, a trawler among the US boats
+const idOf = (sp: Sp) => (sp === SMALL ? 'my40' : sp === MID ? 'my50' : sp === TRAWLER ? 'gb42' : 'my90');
 /** Deterministic mix of neighbours, so a scenario looks the same every time. */
 const pick = (k: number, opts: Sp[]) => opts[(k * 7 + 3) % opts.length];
 
@@ -92,22 +93,28 @@ const slots = (s0: number, W: number, n: number) => Array.from({ length: n }, (_
 const D_SE = slots(8, 5.6, 16), C_NW = slots(10, 5.0, 20), PIER_IN = slots(14, 8.0, 19);
 export const ACI_TARGET = { dSE: 8, cNW: 11, pier: 9 };
 
+/** A floating pontoon's deck above the water [m]. */
+export const PONTOON_DECK = 0.5;
+
+/** What each marina line point is: a cleat on a floating pontoon, a cleat on a fixed pier, a piling, a lazy-line pick-up. */
+export type GearKind = 'cleat' | 'pierCleat' | 'piling' | 'lazy';
+
 export function aciLayout() {
-  const { C, D, PIER } = ACI, bollards: Pt[] = [];
+  const { C, D, PIER } = ACI, bollards: Pt[] = [], kinds: GearKind[] = [];
   // cleats each side of every slot on the pontoon edge; lazy-line pick-ups out on the ground chain
   const row = (f: Frame, sd: -1 | 1, w0: number, ss: number[], W: number, lazyOff: number) => {
     for (const s of ss) {
       bollards.push(f.at(s - W / 2 + 0.6, w0 - sd * 0.3), f.at(s + W / 2 - 0.6, w0 - sd * 0.3));
-      bollards.push(f.at(s, w0 + sd * lazyOff));
+      bollards.push(f.at(s, w0 + sd * lazyOff)); kinds.push('cleat', 'cleat', 'lazy');
     }
   };
   row(D, -1, -1.0, D_SE, 5.6, 19);
   row(C, 1, 1.0, C_NW, 5.0, 18);
   for (const s of PIER_IN) {
     const w0 = PIER_W(s);
-    bollards.push(PIER.at(s - 3.4, w0 + 0.4), PIER.at(s + 3.4, w0 + 0.4), PIER.at(s, w0 - 30));
+    bollards.push(PIER.at(s - 3.4, w0 + 0.4), PIER.at(s + 3.4, w0 + 0.4), PIER.at(s, w0 - 30)); kinds.push('pierCleat', 'pierCleat', 'lazy');
   }
-  return { solids: [] as Pt[][], bollards };
+  return { solids: [] as Pt[][], bollards, kinds };
 }
 /** Who lies in the C–D fairway and along the pier, the scenario's own slot left empty. */
 export function aciMoored(free: { dSE?: number; cNW?: number; pier?: number }): TrafficSetup[] {
@@ -129,6 +136,8 @@ export const ACI_DEPTHS = [
   { poly: [[-222, -845], [-96, -840], [-82, -886], [-70, -893], [77, -821], [137, -775], [158, -748], [-29, -610], [-58, -620], [-91, -643], [-143, -661], [-185, -720], [-229, -790]] as Pt[], depth: 3.0 },
   { poly: ACI.PIER.box(0, 187, -6, -40), depth: 4.5 },
 ];
+/** Where the chart's narrow structures are floating pontoons (drawn low, riding the water): the inner basin. */
+export const ACI_FLOATS = [ACI_DEPTHS[0].poly];
 
 // ---------------------------------------------------------------- Miami Beach Marina
 // Two docks from the NOAA cell (OSM ways 258423149 'A' and 258423152 'B' on their centre lines), 74 m apart:
@@ -145,9 +154,12 @@ const B_SLIPS: [number, number][] = [[2.3, 15.8], [17.8, 30.0], [32.0, 44.1], [4
 export const MBM_TARGET = { a: 3, b: 3 };
 /** A's T-head outer face as a frame of its own: s along it (A's +w), water to its right (A's −s). */
 const TH = new Frame(MBM.A.at(-2.1, -19), MBM.A.at(-2.1, 17));
+/** The floating docks A and B with their fingers and T-heads. */
+export const MBM_FLOATS = [MBM.A.box(-6, 98, -22, 14), MBM.B.box(-4, 108, -16, 4)];
 
 export function mbmLayout() {
   const bollards: Pt[] = [];
+  // all on floating docks: cleats
   // cleats on each finger (root, middle, end, both faces) and on the dock edge abreast each half slip
   const fingers = (f: Frame, fs: number[], sd: -1 | 1, w0: number, reach: number) => {
     for (const s of fs) for (const ds of [-0.2, 2.2]) for (const w of [1.5, reach / 2, reach - 0.5]) bollards.push(f.at(s + ds, w0 + sd * w));
@@ -158,7 +170,7 @@ export function mbmLayout() {
   for (const [s0, s1] of B_SLIPS) for (const s of [s0 + 3, s1 - 3]) bollards.push(MBM.B.at(s, -1.4));
   // the T-head of A: its outer face (s −2.1), cleats every 6 m
   for (let w = -18; w <= 16; w += 6) bollards.push(MBM.A.at(-1.8, w));
-  return { solids: [] as Pt[][], bollards };
+  return { solids: [] as Pt[][], bollards, kinds: bollards.map((): GearKind => 'cleat') };
 }
 /** A boat in half slip `half` (0: against the low finger, 1: against the high one). */
 function mbmSlot(which: 'a' | 'b', k: number, half: 0 | 1, end: 'bow' | 'stern', sp: Sp) {
@@ -182,7 +194,7 @@ export function mbmMoored(free: { a?: [number, 0 | 1]; b?: [number, 0 | 1] }): T
       if (fr && fr[0] === k && fr[1] === half) continue;
       if ((k * 2 + half) % 7 === 5) continue;                       // an empty berth here and there
       // the slip next to the scenario's own: a smaller boat, so the target leaves room to get in
-      const sp = fr && fr[0] === k ? SMALL : pick(k + half, [MID, SMALL, MID]);
+      const sp = fr && fr[0] === k ? SMALL : pick(k + half, [MID, SMALL, TRAWLER, MID]);
       out.push(moored(idOf(sp), mbmSlot(which, k, half, (k + half) % 3 ? 'stern' : 'bow', sp), out.length + 1));
     }
   };
@@ -204,10 +216,10 @@ const P_SLIPS = slots(22, SLIP_W, 32), Q_SLIPS = slots(22, SLIP_W, 32);
 export const DK_TARGET = { p: 14, q: 17 };
 
 export function dkLayout() {
-  const { P, Q } = DK, solids: Pt[][] = [], bollards: Pt[] = [];
+  const { P, Q } = DK, solids: Pt[][] = [], bollards: Pt[] = [], kinds: GearKind[] = [];
   // the piers (OSM deck and NOAA pier together) and their pilings, 0.35 m square
   solids.push(P.box(0, P.len, P_EDGE, 0.2), Q.box(0, Q.len, -6.0, 0.2));
-  const pile = (f: Frame, s: number, w: number) => { const [n, e] = f.at(s, w), r = 0.18; solids.push([[n - r, e - r], [n - r, e + r], [n + r, e + r], [n + r, e - r]]); bollards.push([n, e]); };
+  const pile = (f: Frame, s: number, w: number) => { const [n, e] = f.at(s, w), r = 0.18; solids.push([[n - r, e - r], [n - r, e + r], [n + r, e + r], [n + r, e - r]]); bollards.push([n, e]); kinds.push('piling'); };
   for (const s of P_SLIPS) pile(P, s - SLIP_W / 2, P_EDGE - SLIP_D);
   pile(P, P_SLIPS[P_SLIPS.length - 1] + SLIP_W / 2, P_EDGE - SLIP_D);
   for (const s of Q_SLIPS) pile(Q, s - SLIP_W / 2, Q_EDGE + SLIP_D);
@@ -215,7 +227,8 @@ export function dkLayout() {
   // cleats on the pier abreast each slip's corners
   for (const s of P_SLIPS) bollards.push(P.at(s - SLIP_W / 2 + 0.5, P_EDGE + 0.3), P.at(s + SLIP_W / 2 - 0.5, P_EDGE + 0.3));
   for (const s of Q_SLIPS) bollards.push(Q.at(s - SLIP_W / 2 + 0.5, Q_EDGE - 0.3), Q.at(s + SLIP_W / 2 - 0.5, Q_EDGE - 0.3));
-  return { solids, bollards };
+  while (kinds.length < bollards.length) kinds.push('pierCleat');
+  return { solids, bollards, kinds };
 }
 export const dkPose = {
   /** P's row, backed in, stern 1 m off the pier. */
@@ -225,14 +238,15 @@ export const dkPose = {
 };
 export function dkMoored(free: { p?: number; q?: number }): TrafficSetup[] {
   const out: TrafficSetup[] = [];
-  P_SLIPS.forEach((s, k) => { if (k !== free.p && k % 6 !== 3) { const sp = k === (free.p ?? -9) - 1 || k === (free.p ?? -9) + 1 ? SMALL : pick(k, [MID, SMALL]); out.push(moored(idOf(sp), slotPose(DK.P, -1, P_EDGE, s, k % 3 ? 'stern' : 'bow', 1.0, sp), out.length + 1)); } });
-  Q_SLIPS.forEach((s, k) => { if (k !== free.q && k % 5 !== 1) { const sp = pick(k, [SMALL, MID]); out.push(moored(idOf(sp), slotPose(DK.Q, 1, Q_EDGE, s, k % 2 ? 'stern' : 'bow', 1.0, sp), out.length + 1)); } });
+  P_SLIPS.forEach((s, k) => { if (k !== free.p && k % 6 !== 3) { const sp = k === (free.p ?? -9) - 1 || k === (free.p ?? -9) + 1 ? SMALL : pick(k, [MID, TRAWLER, SMALL]); out.push(moored(idOf(sp), slotPose(DK.P, -1, P_EDGE, s, k % 3 ? 'stern' : 'bow', 1.0, sp), out.length + 1)); } });
+  Q_SLIPS.forEach((s, k) => { if (k !== free.q && k % 5 !== 1) { const sp = pick(k, [SMALL, TRAWLER, MID]); out.push(moored(idOf(sp), slotPose(DK.Q, 1, Q_EDGE, s, k % 2 ? 'stern' : 'bow', 1.0, sp), out.length + 1)); } });
   return out;
 }
 
 /** Marina structures and gear per area (laid in when the area is installed), and the depths the charts lack. */
-export function marinaGear(area: string): { solids: Pt[][]; bollards: Pt[]; depths: { poly: Pt[]; depth: number }[] } | null {
-  if (area === 'split') { const g = aciLayout(); return { ...g, depths: ACI_DEPTHS }; }
-  if (area === 'miami') { const a = mbmLayout(), b = dkLayout(); return { solids: [...a.solids, ...b.solids], bollards: [...a.bollards, ...b.bollards], depths: [] }; }
+export interface MarinaGear { solids: Pt[][]; bollards: Pt[]; kinds: GearKind[]; depths: { poly: Pt[]; depth: number }[]; floats: Pt[][] }
+export function marinaGear(area: string): MarinaGear | null {
+  if (area === 'split') { const g = aciLayout(); return { ...g, depths: ACI_DEPTHS, floats: ACI_FLOATS }; }
+  if (area === 'miami') { const a = mbmLayout(), b = dkLayout(); return { solids: [...a.solids, ...b.solids], bollards: [...a.bollards, ...b.bollards], kinds: [...a.kinds, ...b.kinds], depths: [], floats: MBM_FLOATS }; }
   return null;
 }

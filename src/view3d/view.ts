@@ -27,7 +27,8 @@ import { Wake } from './wake';
 import { SPEEDS } from '../ui/state';
 import type { PodSpec, ShipSpec } from '../physics/ship';
 import { SHIP } from '../physics/ship';
-import { HULL, hullOverhang, setHull } from '../physics/contact';
+import { HULL, hullOverhang, setHull, type Pt } from '../physics/contact';
+import { marinaGear, PONTOON_DECK } from '../scenes/marinas';
 import { setShip } from '../physics/ship';
 import { LINE, tugEngaged } from '../physics/mooring';
 import { S } from '../ui/state';
@@ -402,10 +403,20 @@ export class View3D {
         return sh;
       };
       const geos: THREE.BufferGeometry[] = [];
+      // a marina's floating zones: the chart's structures there are pontoons, their deck just above the water
+      const zones = marinaGear(sc.area ?? '')?.floats ?? [];
+      const inRing = (r: Pt[], n: number, e: number) => { let k = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > e) !== (r[j][1] > e) && n < (r[j][0] - r[i][0]) * (e - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) k = !k; return k; };
+      const lowered = (geo: THREE.BufferGeometry) => {
+        const pos = geo.getAttribute('position'); let any = false;
+        for (let i = 0; i < pos.count; i++) if (pos.getY(i) > PONTOON_DECK && zones.some(z => inRing(z, -pos.getZ(i), pos.getX(i)))) { pos.setY(i, PONTOON_DECK); any = true; }
+        if (any) { pos.needsUpdate = true; geo.computeVertexNormals(); }
+      };
       for (const poly of chartLand) {
         if (poly[0].length < 3) continue;
         const geo = new THREE.ExtrudeGeometry(shape(poly as [number, number][][]), { depth: LH + 4, bevelEnabled: false, curveSegments: 1 });
-        geo.rotateX(-Math.PI / 2); geo.translate(0, -4, 0); geos.push(geo);
+        geo.rotateX(-Math.PI / 2); geo.translate(0, -4, 0);
+        if (zones.length) lowered(geo);
+        geos.push(geo);
       }
       for (const ob of sc.obstacles) if (ob.name === 'dolphin') {
         const geo = new THREE.ExtrudeGeometry(new THREE.Shape(ob.poly.map(([n, e]) => new THREE.Vector2(e, n))), { depth: LH + 4, bevelEnabled: false });
@@ -437,6 +448,7 @@ export class View3D {
       fender: this.mat(0x1d1d1f, { rough: 0.7 }), bollard: this.mat(0x24272a, { rough: 0.5, metal: 0.4 }),
       pole: this.mat(0x4a4d50, { rough: 0.6, metal: 0.3 }), lamp: new THREE.MeshBasicNodeMaterial({ color: 0xffd9a0 }),
       floating: this.mat(0xd8b23a, { rough: 0.6, metal: 0.2 }),
+      piling: this.mat(0x6b5843, { rough: 0.95 }), cap: this.mat(0xf2f2ee, { rough: 0.6 }), buoy: this.mat(0xf4f4f0, { rough: 0.4 }),
     });
     g.add(kit.group); this.kit = kit;
     // a worked lock: its gates, lights and the chamber's own water

@@ -15,7 +15,7 @@ import { type TideDef, tideAt } from './physics/levels';
 import { LockSim, type LockDef } from './physics/lock';
 import { HULL, buildHull, contactForces, setHull, type ContactInfo } from './physics/contact';
 import { AREAS, areaBerths } from './scenes/areas';
-import { marinaGear } from './scenes/marinas';
+import { marinaGear, PONTOON_DECK } from './scenes/marinas';
 import { type AreaPack, type PackGrid, multiGridField } from './scenes/pack';
 import { cardinal, lateral, pierLight, platformLight, safeWater } from './ui/chart/marks';
 import { AMSTERDAM, Building } from './scenes/amsterdam';
@@ -603,6 +603,17 @@ export function installArea(id: string, pack: AreaPack, final?: BerthSpec[]) {
       const moved = sc.berthSpecs.filter(b => lim.has(b.id)).map(b => bboxOf([b.a, b.b]));
       near = b => moved.some(m => b.a[0] > m[0] - 600 && b.a[0] < m[2] + 600 && b.a[1] > m[1] - 600 && b.a[1] < m[3] + 600);
       sc.berthSpecs = sc.berthSpecs.flatMap(b => !lim.has(b.id) ? [b] : lim.get(b.id)! > 0 ? [{ ...b, maxLOA: lim.get(b.id)! }] : []);
+    }
+    // the marina's own gear: cleats on the pontoons (floating) and piers, pilings, lazy-line pick-ups on the water
+    if (marina) {
+      const top = sc.landHeight ?? 2, k0 = pack.bollards.length;
+      marina.kinds.forEach((k, j) => {
+        const old = sc.bollardInfo![k0 + j];
+        sc.bollardInfo![k0 + j] = k === 'cleat' ? { berth: old.berth, kind: 'cleat', z: PONTOON_DECK + 0.1, swl: 10, float: true }
+          : k === 'lazy' ? { berth: old.berth, kind: 'lazy', z: 0.1, swl: 10, float: true }
+          : k === 'piling' ? { berth: old.berth, kind: 'piling', z: top + 0.3, swl: 20 }
+          : { berth: old.berth, kind: 'cleat', z: top + 0.1, swl: 10 };
+      });
     }
     aimAtBerth(sc);
   }

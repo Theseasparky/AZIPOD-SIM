@@ -138,6 +138,10 @@ On a phone or tablet, just use the levers and wheels on screen. On a computer yo
   - Supply ship and anchor-handling tug: “[Multi Purpose Offshore Vessel](https://sketchfab.com/3d-models/none-c604045da67a4a0b93d8ce4dc8db3e56)” by agt14032013
   - Icebreaker: “[Icebreaker](https://sketchfab.com/3d-models/none-1ed361672e6e42298fa5b92dd61127bd)” by agt14032013
   - Superyacht: “[Frickie's Yacht](https://sketchfab.com/3d-models/frickies-yacht-a5b72f2a23cd4e1f9eaf49059606c7a3)” by rubenn, used under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) (non-commercial use only)
+  - Motor yacht 50 ft: “[Yatch I (second edition)](https://sketchfab.com/3d-models/b826e1c52d604c599b893967bed8a254)” by dannzjs
+  - Motor yacht 90 ft: “[Yacht](https://sketchfab.com/3d-models/0dd451f295d049cea20c17d3ffa87ee3)” by sergeif
+  - Motor yacht 40 ft: “[motoryacht 35](https://sketchfab.com/3d-models/0bdd7a0de7254426890bb5745bb7da6d)” by angeloraffaelecatalano
+  - Trawler yacht (marina neighbour): “[2002 Grand Banks](https://sketchfab.com/3d-models/14564c5ec6ee4f11a3ea8e213b981cb1)” by boatusfoundation
   - Oil supertanker: “[Oil tanker](https://sketchfab.com/3d-models/none-63339c2e2f274672a9bdcf924864ae62)” by factorydottcat
   - Gas carrier: “[Gas Carrier Ship](https://sketchfab.com/3d-models/none-0fe1b96ac2754fb59e0745443294eb50)” by medialog
   - Bulk carriers: “[Bulk Carrier](https://sketchfab.com/3d-models/none-93c076900f004102b78dfac989efae1d)” by medialog

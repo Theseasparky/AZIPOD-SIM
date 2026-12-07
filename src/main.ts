@@ -143,7 +143,7 @@ function lineHeights(sc: Scenario, w: Water, sp: ShipSpec) {
     bol: (i: number) => {
       const inf = sc.bollardInfo?.[i], p = sc.bollards[i];
       if (!inf || !p) return still + (sc.landHeight ?? 2) + 0.5;
-      return inf.kind === 'floating' ? levelBy(p[0], p[1]) + inf.z : still + inf.z;
+      return inf.kind === 'floating' || inf.float ? levelBy(p[0], p[1]) + inf.z : still + inf.z;
     },
   });
 }

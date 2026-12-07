@@ -88,3 +88,20 @@ export const MY40: ShipSpec = {
     hull: '#f6f7f5', topsides: '#f6f7f5', super: '#f6f7f5', glass: '#1b232d', accent: '#7a2a2a',
   },
 };
+
+/** Grand Banks 42 trawler, 12.8 m: a displacement cruiser on two small diesels; here as a moored neighbour in the US marinas. */
+const GB_L = 11.6, GB_XG = -0.2;
+export const GB42: ShipSpec = {
+  ...MY40,
+  id: 'gb42', name: 'Trawler 42 ft · twin shaft', load: 'half load, 16 t',
+  note: 'Typical 42 ft (12.8 m) displacement trawler yacht (Grand Banks 42 type): two 135 kW diesels on shafts, a full keel, a bow thruster. Used as a moored neighbour; hull forces from Clarke\'s regression.',
+  LOA: 12.8, vmaxKn: 9,
+  L: GB_L, B: 4.4, T: 1.3, hullT: 1.2, Cb: 0.5, xg: GB_XG,
+  pods: (['PORT', 'STBD'] as const).map((side, k) => shaftUnit(side, k ? 0.8 : -0.8, {
+    D: 0.66, k0: 0.5, k1: -0.4, k2: -0.1, KQ0: 0.075, asternFrac: 0.62,
+    tP: 0.1, wP0: 0.12, xP: -0.32 * GB_L - GB_XG, hand: k ? 1 : -1, kTTah: 0.02, kTTas: 0.09,
+  }, { type: 'geared', P: 135e3, n: 2600 / 60 / 2.5, nMin: 0.3, loadTime: 5, I: 2, clutch: true },
+  rudder({ A: 0.3, H: 0.6, xR: -0.43 * GB_L - GB_XG, max: 35 * DEG, rate: 8 * DEG }), SHIFT)),
+  sternThruster: undefined,
+  look: { ...MY40.look, freeboard: 1.6, hull: '#f2f0ea', topsides: '#f2f0ea', accent: '#1d3557' },
+};

@@ -30,6 +30,14 @@ a = ap.parse_args()
 AUTO_DROP = re.compile(r'(water|ocean|sea_?plane|^sea$|ground|floor|backdrop|shadow|wave|splash|foam)', re.I)
 user_drop = re.compile(a.drop, re.I) if a.drop else None
 g = json.load(open(os.path.join(a.dir, 'scene.gltf')))
+# older exports (FBX via Sketchfab) carry their colours as specular-glossiness: take the diffuse as the base colour
+for m in g.get('materials', []):
+    sg = m.get('extensions', {}).get('KHR_materials_pbrSpecularGlossiness')
+    if sg and 'baseColorFactor' not in m.get('pbrMetallicRoughness', {}) and 'baseColorTexture' not in m.get('pbrMetallicRoughness', {}):
+        pbr = m.setdefault('pbrMetallicRoughness', {})
+        pbr['baseColorFactor'] = sg.get('diffuseFactor', [1, 1, 1, 1])
+        if 'diffuseTexture' in sg: pbr['baseColorTexture'] = sg['diffuseTexture']
+        if pbr['baseColorFactor'][3] < 0.99: m.setdefault('alphaMode', 'BLEND')
 bufs = [open(os.path.join(a.dir, b['uri']), 'rb').read() for b in g['buffers']]
 CT = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 NC = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
