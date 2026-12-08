@@ -1,5 +1,6 @@
 // Chart rendering: ECDIS-style harbour, own ship at the sensed position, predictions,
 // docking aids (quay distance lines), mooring lines, tugs.
+import { tideAt } from '../physics/levels';
 import { DEG, KN, SHIP } from '../physics/ship';
 import type { PodSpec } from '../physics/ship';
 import { HULL } from '../physics/contact';
@@ -132,7 +133,11 @@ export function drawChartMarks() {
   // provenance, always on screen
   ctx.font = `500 10px ${C.fontNum}`; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.fillStyle = C.muted;
   const m = model.meta;
-  const note = `${m.synthetic ? 'SCHEMATIC CHART' : `CHART ${m.source.toUpperCase()}`} · DEPTHS m ${m.datum.toUpperCase()}${S.sc.tide ? ` · TIDE +${S.sc.tide.toFixed(1)} m` : ''} · IALA ${m.iala} · NOT FOR NAVIGATION`;
+  // a tide that runs through the scenario (one water, no lock): the height now, and whether it is falling
+  const live = S.water && S.sc.levels?.tide && !S.sc.lockDef ? S.water.level('outer') : null;
+  const fall = live !== null && S.sc.levels!.tide ? tideAt(S.sc.levels!.tide, S.rt.state.t + (S.sc.levels!.tideT0 ?? 0) + 60) < live : false;
+  const tide = live !== null ? ` · TIDE +${live.toFixed(2)} m ${fall ? 'FALLING' : 'RISING'}` : S.sc.tide ? ` · TIDE +${S.sc.tide.toFixed(1)} m` : '';
+  const note = `${m.synthetic ? 'SCHEMATIC CHART' : `CHART ${m.source.toUpperCase()}`} · DEPTHS m ${m.datum.toUpperCase()}${tide} · IALA ${m.iala} · NOT FOR NAVIGATION`;
   const nx0 = LAY.split === 'left' ? LAY.splitAt + 12 : LAY.padL, ny0 = LAY.trayTop - 36;
   ctx.fillStyle = C['panel-solid']; ctx.globalAlpha = 0.8; ctx.fillRect(nx0 - 3, ny0 - 13, ctx.measureText(note).width + 6, 15); ctx.globalAlpha = 1;
   ctx.fillStyle = C.muted; ctx.fillText(note, nx0, ny0);

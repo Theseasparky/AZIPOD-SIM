@@ -198,6 +198,26 @@ export class Runtime {
     else if (order === 'go' && n) this.alert(`All lines let go, ${where}`, '');
     return n;
   }
+  /** Lift her out and put her down somewhere else, as an instructor would: every line let go, the anchors back
+   *  in their pipes, the tugs back on station, and her heading and speed ahead [m/s] as given. The clock, the
+   *  wind, the tide and the traffic carry on. False for a tug working a ship on her towline. */
+  placeAt(n: number, e: number, psi: number, u: number) {
+    if (this.escort) return false;
+    const st = this.state;
+    this.lines.forEach((l, i) => { if (l.state !== 'stowed') this.letGo(i); });
+    this.world.lineT = this.lines.map(() => 0);
+    this.anchors = this.world.anchors = anchorGear(this.spec);
+    if (this.harbour.tugSide) this.tugs = makeTugs(this.spec.L, this.spec.xg, this.harbour.tugSide, this.harbour.tugBP);
+    Object.assign(st, { n, e, psi, u, v: 0, r: 0 });
+    if (this.roll) this.roll = rollInit();
+    this.capsized = false; this.trail = []; this.trailT = 0; this.hydroT = 0; this.hydroDepth = NaN;
+    this.wasAground = this.wasInContact = false; this.world.aground = 0; this.touching.clear();
+    this.sensors.reset(); this.sensors.step(st, 0, this.env.current(n, e), this.wind());
+    if (this.dp.posHold) this.setPosHold(true);
+    if (this.dp.hdgHold) this.setHdgHold(true);
+    this.dps?.hold(this.sensors.out.est);
+    return true;
+  }
   /** Send the tugs round to the other side (only while none is working). */
   setTugSide(side: -1 | 1) {
     if (!this.tugs.length || this.tugs.some(tugEngaged)) return false;

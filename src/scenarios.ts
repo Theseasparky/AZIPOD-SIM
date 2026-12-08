@@ -536,7 +536,7 @@ function areaGrids(id: string, pack: AreaPack): PackGrid[] {
   let g = patched.get(pack.grids);
   if (g) return g;
   const m = marinaGear(id);
-  g = m && m.depths.length ? [...pack.grids, ...clusters(m.depths).map(c => depthPatch(pack.grids, c))] : pack.grids;
+  g = m && m.depths.length ? [...pack.grids, ...clusters(m.depths).map(c => depthPatch(pack.grids, c, m.depths))] : pack.grids;
   patched.set(pack.grids, g);
   return g;
 }
@@ -550,17 +550,19 @@ function clusters(ps: { poly: Pt[]; depth: number }[]) {
   }
   return out.map(c => c.ps);
 }
-/** A 4 m grid over the patches: inside one, at least its depth; elsewhere the chart's (so it joins seamlessly). */
-function depthPatch(grids: PackGrid[], ps: { poly: Pt[]; depth: number }[]): PackGrid {
+/** A 4 m grid over a cluster of patches: inside any patch (the cluster's or another's that overlaps it), at least
+ *  its depth; elsewhere the chart's (so it joins seamlessly). */
+function depthPatch(grids: PackGrid[], ps: { poly: Pt[]; depth: number }[], all = ps): PackGrid {
   const base = multiGridField(grids, 0), cell = 4;
   const bb = bboxOf(ps.flatMap(p => p.poly));
   const n0 = bb[0] - 2 * cell, e0 = bb[1] - 2 * cell, ny = Math.ceil((bb[2] - n0) / cell) + 3, nx = Math.ceil((bb[3] - e0) / cell) + 3;
   const inPoly = (r: Pt[], n: number, e: number) => { let k = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > e) !== (r[j][1] > e) && n < (r[j][0] - r[i][0]) * (e - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) k = !k; return k; };
-  const data = new Int16Array(nx * ny);
+  const data = new Int16Array(nx * ny), n1 = n0 + ny * cell, e1 = e0 + nx * cell;
+  const near = all.map(p => ({ ...p, bb: bboxOf(p.poly) })).filter(p => p.bb[0] < n1 && p.bb[2] > n0 && p.bb[1] < e1 && p.bb[3] > e0);
   for (let i = 0; i < ny; i++) for (let j = 0; j < nx; j++) {
     const n = n0 + (i + 0.5) * cell, e = e0 + (j + 0.5) * cell;
     let d = base(n, e);
-    for (const p of ps) if (inPoly(p.poly, n, e)) d = Math.max(d, p.depth);
+    for (const p of near) if (n >= p.bb[0] && n <= p.bb[2] && e >= p.bb[1] && e <= p.bb[3] && inPoly(p.poly, n, e)) d = Math.max(d, p.depth);
     data[i * nx + j] = Math.round(d * 100);
   }
   return { e0, n0, cell, nx, ny, data };

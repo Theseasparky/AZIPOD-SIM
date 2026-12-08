@@ -2,12 +2,15 @@
 // mooring at ACI Marina Split; slips with finger piers at Miami Beach Marina and pile slips at Dinner Key,
 // the North American way of tying up. Neighbours lie in the other slots; the scenario's own is left empty.
 import { MY50, MY90 } from '../ships/motoryacht';
+import { FLORIDA_HW, FLORIDA_TIDE } from '../physics/levels';
 import { ACI, DK, MBM, aciMoored, aciPose, dkMoored, dkPose, mbmMoored, mbmPose, ftlMoored, ftlPose, ACI_TARGET, DK_TARGET, MBM_TARGET, FTL_TARGET } from './marinas';
 
 const at = (p: [number, number], psi: number, kn: number) => ({ n: +p[0].toFixed(1), e: +p[1].toFixed(1), psi: Math.round(psi), kn });
 const split = { shoals: [], obstacles: [], fenders: [], bollards: [], landHeight: 1.2, chart: 'split', area: 'split', tide: 0, needsData: true as const, depth: 30, linesBoth: true };
-const ftl = { shoals: [], obstacles: [], fenders: [], bollards: [], landHeight: 2.0, chart: 'ftl', area: 'ftl', tide: 0.3, needsData: true as const, depth: 12 };
-const miami = { shoals: [], obstacles: [], fenders: [], bollards: [], landHeight: 1.2, chart: 'miami', area: 'miami', tide: 0.3, needsData: true as const, depth: 12 };
+// Florida: the runs start at high water (2.4 ft range) and the tide falls through them; one water everywhere.
+const florida = { tide: FLORIDA_HW, levels: { tide: FLORIDA_TIDE, tideT0: 0, inner: FLORIDA_HW, zoneAt: () => 'outer' } };
+const ftl = { shoals: [], obstacles: [], fenders: [], bollards: [], landHeight: 2.0, chart: 'ftl', area: 'ftl', ...florida, needsData: true as const, depth: 12 };
+const miami = { shoals: [], obstacles: [], fenders: [], bollards: [], landHeight: 1.2, chart: 'miami', area: 'miami', ...florida, needsData: true as const, depth: 12 };
 
 // ---------------------------------------------------------------- ACI Marina Split: Mediterranean moor
 const ACI_IN = at(ACI.D.at(102, -20), ACI.D.psi(-1, 0), 1);           // in the mouth of the C–D fairway
@@ -56,20 +59,20 @@ const MBM_IN = at(MBM.A.at(-22, 37), MBM.A.psi(1, 0), 1.5);           // off the
 export const MBM_BOWIN = {
   ...miami,
   id: 'mbm-bowin', name: 'Miami Beach Marina · bow-in to a slip',
-  brief: 'Real chart: NOAA ENC. Two boats to a double slip, each tied to a finger pier: the North American way. Bring the 50 ft yacht in between the docks, turn to port and go in bow first to the empty half of the slip, port side to the finger, 1 m short of the dock. The flood sets 0.4 kn across the fairway and the 12 kn trade wind blows from the south-east: hold up to the finger with the stern thruster, spring line on the midships cleat first. About 12 ft (3.7 m) dockside.',
+  brief: 'Real chart: NOAA ENC. Two boats to a double slip, each tied to a finger pier: the North American way. Bring the 50 ft yacht in between the docks, turn to port and go in bow first to the empty half of the slip, port side to the finger, 1 m short of the dock. The ebb (the tide is just past high water) sets 0.4 kn across the fairway and the 12 kn trade wind blows from the south-east: hold up to the finger with the stern thruster, spring line on the midships cleat first. About 12 ft (3.7 m) dockside.',
   ship: 'my50', berthName: 'Dock A · slip, port side to the finger',
   pose: (sp: typeof MY50) => mbmPose.bowIn(sp),
-  start: MBM_IN, windKn: 12, windFrom: 130, gusts: true, currentKn: 0.4, currentSet: 330,
+  start: MBM_IN, windKn: 12, windFrom: 130, gusts: true, currentKn: 0.4, currentSet: 150,
   mooringSide: -1 as const, zoom: 10,
   traffic: mbmMoored({ a: [MBM_TARGET.a, 1] }),
 };
 export const MBM_STERNIN = {
   ...miami,
   id: 'mbm-sternin', name: 'Miami Beach Marina · back into a slip',
-  brief: 'Real chart: NOAA ENC. Backing in, the way a sport-fisherman or convertible lies so her cockpit is at the dock. Go up between the docks past the slip, stop, and back her in to the empty half on dock B, port side to the finger: twin screws only, no thrusters (switch them off in your head), the prop walk astern helping or fighting you. 12 kn south-easterly, flood 0.4 kn across the fairway.',
+  brief: 'Real chart: NOAA ENC. Backing in, the way a sport-fisherman or convertible lies so her cockpit is at the dock. Go up between the docks past the slip, stop, and back her in to the empty half on dock B, port side to the finger: twin screws only, no thrusters (switch them off in your head), the prop walk astern helping or fighting you. 12 kn south-easterly, the ebb 0.4 kn across the fairway.',
   ship: 'my50', berthName: 'Dock B · slip, stern-in',
   pose: (sp: typeof MY50) => mbmPose.sternIn(sp),
-  start: MBM_IN, windKn: 12, windFrom: 130, gusts: true, currentKn: 0.4, currentSet: 330,
+  start: MBM_IN, windKn: 12, windFrom: 130, gusts: true, currentKn: 0.4, currentSet: 150,
   mooringSide: -1 as const, zoom: 10,
   traffic: mbmMoored({ b: [MBM_TARGET.b, 1] }),
 };
@@ -79,7 +82,7 @@ export const MBM_THEAD = {
   brief: 'Real chart: NOAA ENC. The 90 ft yacht alongside the T-head at the end of dock A: too long for the slips. Come up the fairway inside the marina wall, stop abreast the T-head and walk her sideways onto it: outboard engine ahead, inboard astern, rudders over, bow thruster to match. The 15 kn trade wind blows her off the face. Spring first, then bow and stern lines.',
   ship: 'my90', berthName: 'Dock A · T-head',
   pose: (sp: typeof MY90) => mbmPose.tHead(sp),
-  start: at(MBM.A.at(-15, -58), MBM.A.psi(0, 1), 1.5), windKn: 15, windFrom: 100, gusts: true, currentKn: 0.3, currentSet: 330,
+  start: at(MBM.A.at(-15, -58), MBM.A.psi(0, 1), 1.5), windKn: 15, windFrom: 100, gusts: true, currentKn: 0.3, currentSet: 150,
   mooringSide: 1 as const, zoom: 7,
   traffic: mbmMoored({}),
 };
@@ -88,7 +91,7 @@ export const MBM_PRACTICE = {
   id: 'mbm-practice', name: 'Miami Beach Marina · free practice',
   brief: 'Real chart: NOAA ENC. The docks, slips and T-heads of the marina, boats in most of the slips. Choose the yacht, the wind and the berth, and practise in a real US marina.',
   ship: 'my50',
-  start: MBM_IN, windKn: 10, windFrom: 110, gusts: true, currentKn: 0.2, currentSet: 330,
+  start: MBM_IN, windKn: 10, windFrom: 110, gusts: true, currentKn: 0.2, currentSet: 150,
   mooringSide: -1 as const, zoom: 9,
   traffic: mbmMoored({ a: [MBM_TARGET.a, 1], b: [MBM_TARGET.b, 1] }),
 };
@@ -131,10 +134,10 @@ const ICW_N = at([1350, 2110], 190, 3);                                // in the
 export const FTL_WHARF = {
   ...ftl,
   id: 'ftl-bahia-wharf', name: 'Bahia Mar · alongside the outer wharf',
-  brief: 'Real chart: NOAA ENC. The superyachts at Bahia Mar lie along the outer wharf, its face on the Intracoastal Waterway itself. Come down the waterway with the 90 ft yacht and lay her port side to the gap between two others, 0.4 m off. The flood runs 0.6 kn against you up the waterway and a 12 kn easterly blows her off the wharf: stem the current, crab in on the engines and the thrusters, and get a spring on first. 7–14 ft (2–4 m) along the wharf face (Coast Pilot); wakes from passing boats on a weekend.',
+  brief: 'Real chart: NOAA ENC. The superyachts at Bahia Mar lie along the outer wharf, its face on the Intracoastal Waterway itself. Come down the waterway with the 90 ft yacht and lay her port side to the gap between two others, 0.4 m off. The tide has just turned: the ebb runs 0.6 kn down the waterway with you, toward the inlet, and a 12 kn easterly blows her off the wharf. Turn and stem it before you close the gap, crab in on the engines and the thrusters, and get a spring on first. 7–14 ft (2–4 m) along the wharf face (Coast Pilot); wakes from passing boats on a weekend.',
   ship: 'my90', berthName: 'Bahia Mar · outer wharf, port side to',
   pose: (sp: typeof MY90) => ftlPose.wharf(sp),
-  start: ICW_N, windKn: 12, windFrom: 90, gusts: true, currentKn: 0.6, currentSet: 10,
+  start: ICW_N, windKn: 12, windFrom: 90, gusts: true, currentKn: 0.6, currentSet: 190,
   mooringSide: -1 as const, zoom: 7,
   traffic: ftlMoored({ wharf: FTL_TARGET.wharf }),
 };
@@ -144,7 +147,7 @@ export const FTL_BASIN = {
   brief: 'Real chart: NOAA ENC; piers from OpenStreetMap. Leave the Intracoastal by the gap at the north end of the wharf, turn east along the basin and then south down the fairway between the floating piers. The slips on the west face of the second pier lie between floating fingers 36 ft (11 m) long, 22 ft (6.8 m) apart: turn the 50 ft yacht short of the empty one, between two 40-footers, and back her in, 1 m off the pier. Fenders on both sides, stern lines to the pier, then breast lines and springs to the fingers. A 14 kn south-easterly across the slips. 11 to 5½ ft (3.4–1.7 m) at the finger piers (Coast Pilot): watch the depth near the mole.',
   ship: 'my50', berthName: 'Bahia Mar · north basin, pier 2 slip, stern-in', linesBoth: true,
   pose: (sp: typeof MY50) => ftlPose.p2(sp),
-  start: at([1250, 2120], 175, 2), windKn: 14, windFrom: 140, gusts: true, currentKn: 0.3, currentSet: 10,
+  start: at([1250, 2120], 175, 2), windKn: 14, windFrom: 140, gusts: true, currentKn: 0.3, currentSet: 190,
   mooringSide: 1 as const, zoom: 9,
   traffic: ftlMoored({ p2: FTL_TARGET.p2 }),
 };
@@ -193,9 +196,12 @@ export const FTL_PRACTICE = {
   id: 'ftl-practice', name: 'Fort Lauderdale · free practice',
   brief: 'Real chart: NOAA ENC. Port Everglades, the Intracoastal Waterway from Bahia Mar to the Las Olas canals, and the New River up through downtown to the South Fork and Marina Bay. Choose the yacht, the wind and the berth (Berth menu).',
   ship: 'my50',
-  start: ICW_N, windKn: 10, windFrom: 110, gusts: true, currentKn: 0.4, currentSet: 10,
+  start: ICW_N, windKn: 10, windFrom: 110, gusts: true, currentKn: 0.4, currentSet: 190,
   mooringSide: -1 as const, zoom: 8,
   traffic: ftlMoored({}),
 };
 
+// the Florida runs: say what the water does
+for (const s of [MBM_BOWIN, MBM_STERNIN, MBM_THEAD, MBM_PRACTICE, DK_PILE, DK_SHIFT, DK_PRACTICE, FTL_WHARF, FTL_BASIN, FTL_NEWRIVER, FTL_MARINABAY, FTL_MBSLIP, FTL_CANAL, FTL_PRACTICE])
+  s.brief += ' High water at the start (depths on the chart are below MLLW, 2.4 ft range): the tide falls through the run, about 2 in (0.05 m) in the first hour.';
 export const MARINA_SCENARIOS = [ACI_STERNTO, ACI_BOWTO, ACI_PIER, ACI_PRACTICE, MBM_BOWIN, MBM_STERNIN, MBM_THEAD, MBM_PRACTICE, DK_PILE, DK_SHIFT, DK_PRACTICE, FTL_WHARF, FTL_BASIN, FTL_NEWRIVER, FTL_MARINABAY, FTL_MBSLIP, FTL_CANAL, FTL_PRACTICE];

@@ -859,18 +859,25 @@ function startHint() {
   startPick.ok = w.ok; startPick.least = w.least;
   $('st-speed').textContent = `${p.kn} kn`;
   $('st-hint').textContent = !isFinite(w.least) && w.least < 0 ? 'She would lie in a quay there: tap open water.'
-    : `Heading ${pad3(p.psi)}°, ${p.kn} kn. Least water under her ${isFinite(w.least) ? `${w.least.toFixed(1)} m` : 'deep'} for a ${SHIP.T} m draught${w.ok ? '.' : ': she would take the ground here.'} Tap to move her.`;
+    : `Heading ${pad3(p.psi)}°, ${p.kn} kn. Least water under her ${isFinite(w.least) ? `${w.least.toFixed(1)} m` : 'deep'} for a ${SHIP.T} m draught${w.ok ? '.' : ': she would take the ground here.'} Tap anywhere on the chart to move her; drag to pan.`;
 }
+/** Paused while she is being placed (and as it was before, after). */
+let pausedBeforePick: boolean | null = null;
 function openStartPick() {
   setEdit(null);
   const st = S.rt.state;
   startPick.on = true;
   startPick.pose = { n: st.n, e: st.e, psi: Math.round(((st.psi / DEG) % 360 + 360) % 360), kn: 0 };
   $('start-bar').hidden = false;
+  if (S.disp.view === '3d') set3d('split');               // the chart, to tap on
+  pausedBeforePick ??= S.paused; S.paused = true; S.view.follow = false; syncButtons();
   $('p-lines').hidden = $('p-tugs').hidden = $('p-dmg').hidden = $('p-lock').hidden = $('p-coach').hidden = $('p-anchor').hidden = true;
   startHint();
 }
-function closeStartPick() { startPick.on = false; startPick.pose = null; $('start-bar').hidden = true; }
+function closeStartPick() {
+  startPick.on = false; startPick.pose = null; $('start-bar').hidden = true;
+  if (pausedBeforePick !== null) { S.paused = pausedBeforePick; pausedBeforePick = null; syncButtons(); }
+}
 const turnStart = (d: number) => { const p = startPick.pose; if (!p) return; p.psi = ((p.psi + d) % 360 + 360) % 360; startHint(); };
 $('st-left').onclick = () => turnStart(-10);
 $('st-right').onclick = () => turnStart(10);
@@ -880,6 +887,24 @@ $('st-go').onclick = () => {
   saveStart(S.sc, { ...p }); closeStartPick();
   loadScenario(S.sc);                                   // takes the saved start, and says if it is shallow
 };
+// put her there now: the run carries on (clock, tide, wind and traffic), her lines and anchors in
+$('st-now').onclick = () => {
+  const p = startPick.pose; if (!p) return;
+  const w = startDepthOk(S.sc, p, SHIP.LOA, SHIP.B, SHIP.T);
+  if (!isFinite(w.least) && w.least < 0) { toast('She would lie in a quay there: tap open water.'); return; }
+  if (!S.rt.placeAt(p.n, p.e, p.psi * DEG, p.kn * 0.514444)) { toast('A tug on her towline cannot be lifted out: use Start here every time.'); return; }
+  // the orders she would start a run on at that speed: engines running, on the nearest telegraph step
+  const st = S.rt.state, rpm0 = Math.min(1, p.kn / SHIP.vmaxKn);
+  st.pods.forEach((q, i) => { q.rpm = rpm0; S.cmd.pods[i].rpm = rpm0; S.cmd.pods[i].alpha = q.alpha = 0; });
+  initialOrders(SHIP, p.kn).forEach((o, i) => {
+    if (!o) return;
+    Object.assign(S.cmd.pods[i], o); st.pods[i].rpm = o.rpm; if (o.pitch !== undefined) st.pods[i].pitch = o.pitch; if (o.bucket !== undefined) st.pods[i].bucket = o.bucket;
+  });
+  S.pred.tracks = []; S.view.cN = p.n; S.view.cE = p.e;
+  closeStartPick(); S.view.follow = true; syncButtons();
+  toast(w.ok ? 'She is where you put her.' : `She is where you put her, but ${w.least.toFixed(1)} m is not enough for her ${SHIP.T} m draught.`);
+};
+$('b-place').onclick = () => (startPick.on ? closeStartPick() : openStartPick());
 $('st-clear').onclick = () => { saveStart(S.sc, null); closeStartPick(); loadScenario(S.sc); toast(`Back to the scenario's own start.`); };
 $('st-cancel').onclick = closeStartPick;
 $('b-startpick').onclick = () => { $('b-close').click(); openStartPick(); };

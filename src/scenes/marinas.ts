@@ -396,6 +396,20 @@ export const FTL_DEPTHS = [
   { poly: [[1060, 2185], [1215, 2185], [1215, 2420], [1060, 2420]] as Pt[], depth: 2.5 },
   { poly: [[660, 2135], [860, 2135], [860, 2445], [660, 2445]] as Pt[], depth: 2.5 },
   { poly: [[960, 700], [1440, 700], [1440, -330], [960, -330]] as Pt[], depth: 2.5 },
+  // The New River and the canals off it, which the cell leaves uncharted (it interpolates their depths from the
+  // banks, a false shoal in every one of them). Floors, not soundings: the main stem to the forks and the South
+  // Fork down to the yacht yards and Marina Bay at 10 ft (3.0 m), the approach depth the marinas there publish
+  // and the water the yachts that use them draw to; the North Fork, the Tarpon River and the residential canals
+  // (Las Olas Isles, Rio Vista and the rest) at 7 ft (2.1 m), as the canal docks are advertised.
+  { poly: [[1050, -2600], [1050, 900], [1700, 900], [1700, -2600]] as Pt[], depth: 3.0 },              // main stem, the Intracoastal to the forks
+  { poly: [[-600, -3100], [-600, -2150], [1250, -2150], [1250, -3100]] as Pt[], depth: 3.0 },            // South Fork, the forks to State Road 84
+  { poly: [[-1200, -4200], [-1200, -2850], [-350, -2850], [-350, -4200]] as Pt[], depth: 3.0 },           // South Fork, down to Marina Bay
+  { poly: [[1080, -3800], [1080, -2400], [2150, -2400], [2150, -3800]] as Pt[], depth: 2.1 },            // North Fork and its canals
+  { poly: [[-600, -3450], [-600, -2300], [700, -2300], [700, -3450]] as Pt[], depth: 2.1 },             // the canals off the South Fork
+  { poly: [[300, -2300], [300, 250], [1150, 250], [1150, -2300]] as Pt[], depth: 2.1 },               // Tarpon River
+  { poly: [[1550, -800], [1550, 0], [2150, 0], [2150, -800]] as Pt[], depth: 2.1 },                 // canals north of downtown
+  { poly: [[250, 850], [250, 2150], [2250, 2150], [2250, 850]] as Pt[], depth: 2.1 },                // the canals either side of the Intracoastal
+  { poly: [[-100, -50], [-100, 1000], [950, 1000], [950, -50]] as Pt[], depth: 2.1 },                 // …and south of the river's mouth
 ];
 
 /** Marina structures and gear per area (laid in when the area is installed), and the depths the charts lack.

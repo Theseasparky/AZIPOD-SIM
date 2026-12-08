@@ -82,6 +82,7 @@
     <button id="b-lines" class="mb" hidden>LINES</button>
     <button id="b-tugs" class="mb" hidden>TUGS</button>
     <button id="b-anchor" class="mb" aria-label="Anchors and windlass">ANCHOR</button>
+    <button id="b-place" class="mb" aria-label="Place her anywhere on the chart">PLACE</button>
     <button id="b-lock" class="mb" hidden aria-label="The lock: call the lock master, levels and signals">LOCK</button>
     <button id="b-ais" class="mb" hidden aria-label="AIS targets">AIS</button>
     <button id="b-dmg" class="mb" hidden aria-label="Damage control">DAMAGE</button>
@@ -98,12 +99,12 @@
     <button class="cb" id="edit-reset">Reset</button><button class="cb" id="edit-sfclear">Clear ship fenders</button><button class="cb" id="edit-done">Done</button>
     <span class="hint" id="edit-hint">Tap near a quay edge.</span>
   </div>
-  <div class="edit-bar" id="start-bar" hidden role="toolbar" aria-label="Choose where she starts">
-    <span class="tag">Choose start</span>
+  <div class="edit-bar" id="start-bar" hidden role="toolbar" aria-label="Place her on the chart">
+    <span class="tag">Place her</span>
     <button class="cb" id="st-left" aria-label="Turn 10 degrees to port">⟲ 10°</button><button class="cb" id="st-right" aria-label="Turn 10 degrees to starboard">10° ⟳</button>
     <button class="cb" id="st-speed">0 kn</button>
-    <button class="cb" id="st-go">Start here</button><button class="cb" id="st-clear">Use scenario start</button><button class="cb" id="st-cancel">Cancel</button>
-    <span class="hint" id="st-hint">Tap the chart where she should start.</span>
+    <button class="cb" id="st-now">Put her here</button><button class="cb" id="st-go">Start here every time</button><button class="cb" id="st-clear">Use scenario start</button><button class="cb" id="st-cancel">Cancel</button>
+    <span class="hint" id="st-hint">Tap the chart where she should be.</span>
   </div>
 
   <aside class="ais" id="ais" hidden aria-label="AIS targets">

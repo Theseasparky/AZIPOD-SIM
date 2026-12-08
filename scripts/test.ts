@@ -1724,6 +1724,46 @@ console.log('marinas');
       assert.ok(found, `${sc.id}: no water ${need.toFixed(2)} m deep from the start to the berth`);
     }
   });
+  test('Fort Lauderdale: every yacht reaches the canals and the New River, its forks and Marina Bay, two hours after high water', () => {
+    const sc = MS.find(s => s.id === 'ftl-practice')!, d = depthAt(sc), L = sc.levels!;
+    const lvl = tideAt(L.tide!, 2 * 3600 + (L.tideT0 ?? 0)), bed = (n: number, e: number) => d(n, e) - (sc.tide ?? 0);
+    assert.ok(Math.abs(tideAt(L.tide!, L.tideT0 ?? 0) - (sc.tide ?? 0)) < 0.01 && lvl < sc.tide! - 0.1, 'high water at the start, falling');
+    const cell = 5, n0 = -1300, n1 = 2200, e0 = -4250, e1 = 2300;
+    const ny = Math.ceil((n1 - n0) / cell), nx = Math.ceil((e1 - e0) / cell), D = new Float32Array(nx * ny);
+    const inPoly = (r: P2[], n: number, e: number) => { let k = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > e) !== (r[j][1] > e) && n < (r[j][0] - r[i][0]) * (e - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) k = !k; return k; };
+    for (let i = 0; i < ny; i++) for (let j = 0; j < nx; j++) D[i * nx + j] = bed(n0 + (i + 0.5) * cell, e0 + (j + 0.5) * cell) + lvl;
+    for (const o of sc.obstacles) {
+      const b = o.bbox!;
+      for (let i = Math.max(0, Math.floor((b[0] - n0) / cell)); i <= Math.min(ny - 1, Math.floor((b[2] - n0) / cell)); i++)
+        for (let j = Math.max(0, Math.floor((b[1] - e0) / cell)); j <= Math.min(nx - 1, Math.floor((b[3] - e0) / cell)); j++)
+          if (inPoly(o.poly, n0 + (i + 0.5) * cell, e0 + (j + 0.5) * cell)) D[i * nx + j] = -9;
+    }
+    const at = (n: number, e: number) => Math.floor((n - n0) / cell) * nx + Math.floor((e - e0) / cell);
+    const pose = (id: string, sp: typeof ACTIVE) => { const s = MS.find(x => x.id === id)!, p = s.pose!(sp); return [p.n, p.e] as [number, number]; };
+    for (const id of ['my40', 'my50', 'gb42', 'my90']) {
+      const sp = SHIPS[id], need = sp.T * 1.05 + 0.1, r = Math.round(sp.B / 2 / cell);
+      // water enough under the whole of her beam
+      const ok = new Uint8Array(nx * ny);
+      for (let i = r; i < ny - r; i++) for (let j = r; j < nx - r; j++) {
+        let good = true;
+        for (let a = -r; a <= r && good; a++) for (let b = -r; b <= r; b++) if (a * a + b * b <= r * r && D[(i + a) * nx + j + b] < need) { good = false; break; }
+        ok[i * nx + j] = good ? 1 : 0;
+      }
+      const seen = new Uint8Array(nx * ny), s0 = at(1350, 2110), q = [s0]; seen[s0] = 1;
+      for (let h = 0; h < q.length; h++) for (const dc of [1, -1, nx, -nx]) { const k = q[h] + dc; if (k >= 0 && k < nx * ny && !seen[k] && ok[k]) { seen[k] = 1; q.push(k); } }
+      const places: [string, [number, number]][] = [
+        ['the Las Olas Isles canal berth', pose('ftl-canals', sp)], ['the downtown docks', pose('ftl-newriver', sp)],
+        ['Marina Bay', [-1150, -4060]], ['the North Fork', [1300, -2990]], ['the upper North Fork', [1925, -3440]],
+        ['a canal off the South Fork', [400, -2550]], ['the Tarpon River', [625, -75]], ['a canal south of the river mouth', [250, 450]],
+      ];
+      for (const [what, [n, e]] of places) {
+        // reached: some cell within 25 m of the place (a berth lies against the bank, her centre off it)
+        let hit = false;
+        for (let a = -5; a <= 5 && !hit; a++) for (let b = -5; b <= 5; b++) { const k = at(n, e) + a * nx + b; if (seen[k]) { hit = true; break; } }
+        assert.ok(hit, `${id} (${sp.T} m): no water ${need.toFixed(2)} m deep from the Intracoastal to ${what}`);
+      }
+    }
+  });
   test('marina scenarios: the start, the berth and every moored neighbour clear of the structures and afloat; no two boats overlap', () => {
     assert.equal(MS.length, MARINA_SCENARIOS.length);
     for (const sc of MS) {
