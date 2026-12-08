@@ -418,7 +418,8 @@ export class View3D {
         if (zones.length) lowered(geo);
         geos.push(geo);
       }
-      for (const ob of sc.obstacles) if (ob.name === 'dolphin') {
+      // dolphins, and the fixed finger piers the chart leaves out
+      for (const ob of sc.obstacles) if (ob.name === 'dolphin' || ob.name === 'finger') {
         const geo = new THREE.ExtrudeGeometry(new THREE.Shape(ob.poly.map(([n, e]) => new THREE.Vector2(e, n))), { depth: LH + 4, bevelEnabled: false });
         geo.rotateX(-Math.PI / 2); geo.translate(0, -4, 0); geos.push(geo);
       }
