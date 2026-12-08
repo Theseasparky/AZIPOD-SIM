@@ -866,12 +866,13 @@ export class View3D {
       // a model built long and low for its length can be stretched in height (keel kept at the draught)
       const ky = kx * (m.vscale ?? 1);
       obj.scale.set(kb, ky, kx);
-      obj.position.set(0, f.draught * ky - spec.T, -(stem - f.stem * kx));
+      const lift = m.lift ?? 0;
+      obj.position.set(0, (f.draught + lift) * ky - spec.T, -(stem - f.stem * kx));
       if (spec.look.paint) paintModel(obj, spec, stem, stern, m.eye ? stem - (f.stem - m.eye.x) * kx + 3 : spec.bridgeX + 3, m.zones);
       for (const o of procedural) { g.remove(o); o.traverse(c => { const me = c as THREE.Mesh; if (me.geometry) me.geometry.dispose(); }); }
       g.add(obj);
       if (own && m.eye) {
-        this.ship.userData.eyeH = (m.eye.h + f.draught) * ky - spec.T;   // eye.h is above the model's waterline
+        this.ship.userData.eyeH = (m.eye.h + f.draught + lift) * ky - spec.T;   // eye.h is above the model's waterline
         this.ship.userData.eyeX = stem - (f.stem - m.eye.x) * kx;
       }
     }).catch(err => {
@@ -1350,6 +1351,10 @@ interface ModelEntry {
   zones?: { lifeboat?: number[] };
   /** Height stretch for a model that is too low for the ship it stands in for. */
   vscale?: number;
+  /** How far to raise the model above its fitted keel [m, model scale]: the keel goes to the ship's draught, which
+   *  on a yacht is to the bottom of her propellers (left out of the model), and some models are cut off flat below
+   *  the waterline. Raised, the swim platform and the cockpit sit above the water as they do afloat. */
+  lift?: number;
 }
 
 export async function createView(canvas: HTMLCanvasElement) {

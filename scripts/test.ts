@@ -1686,6 +1686,44 @@ console.log('marinas');
     const d = depthAt(sc), least = Math.min(...hullWorld(st).map(([n, e]) => d(n, e)));
     assert.ok(least >= 1.05 * sp.T, `${sc.id}: ${what} in ${least.toFixed(1)} m (T ${sp.T})`);
   };
+  test('motor yachts at full speed in water 1.5 times their draught: they run on top of it, no squat to ground them', () => {
+    const prev = ACTIVE.id;
+    for (const id of ['my40', 'my50', 'my90']) {
+      const sp = SHIPS[id], depth = 1.5 * sp.T, harbour = { obstacles: [], fenders: [], bollards: [], depthAt: () => depth };
+      setShip(id); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
+      const st = makeState(ACTIVE, 0, 0, 0, sp.vmaxKn! * 0.9), cmd = { pods: ACTIVE.pods.map(() => ({ alpha: 0, rpm: 0 })), bt: 0 };
+      engines(ACTIVE, cmd, 1); primeRunning(ACTIVE, st, 1);
+      const rt = new Runtime(ACTIVE, st, cmd, { ...calm, depth }, harbour);
+      let worst = 0;
+      for (let i = 0; i < 60 * 20; i++) { rt.step(); worst = Math.max(worst, rt.world.aground ?? 0); }
+      assert.ok(rt.state.u > 0.6 * sp.vmaxKn! * KN, `${id}: ${(rt.state.u / KN).toFixed(1)} kn`);
+      assert.equal(worst, 0, `${id} touched bottom (${worst.toFixed(2)} m)`);
+      assert.ok(rt.ukc > 0.4 * sp.T, `${id}: UKC ${rt.ukc.toFixed(2)} m at speed`);
+    }
+    setShip(prev); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
+  });
+  test('marina scenarios: water enough for her draught all the way from the start to the berth', () => {
+    const inPoly = (r: [number, number][], n: number, e: number) => { let k = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > e) !== (r[j][1] > e) && n < (r[j][0] - r[i][0]) * (e - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) k = !k; return k; };
+    for (const sc of MS.filter(s => s.pose)) {
+      const sp = SHIPS[sc.ship!], d = depthAt(sc), b = sc.pose!(sp), need = sp.T * 1.05 + 0.1, cell = 4;
+      const n0 = Math.min(sc.start.n, b.n) - 300, e0 = Math.min(sc.start.e, b.e) - 300, n1 = Math.max(sc.start.n, b.n) + 300, e1 = Math.max(sc.start.e, b.e) + 300;
+      const ny = Math.ceil((n1 - n0) / cell), nx = Math.ceil((e1 - e0) / cell), ok = new Uint8Array(nx * ny);
+      const obs = sc.obstacles.filter(o => o.bbox![2] > n0 && o.bbox![0] < n1 && o.bbox![3] > e0 && o.bbox![1] < e1);
+      for (let i = 0; i < ny; i++) for (let j = 0; j < nx; j++) {
+        const n = n0 + (i + 0.5) * cell, e = e0 + (j + 0.5) * cell;
+        ok[i * nx + j] = d(n, e) >= need && !obs.some(o => n > o.bbox![0] && n < o.bbox![2] && e > o.bbox![1] && e < o.bbox![3] && inPoly(o.poly, n, e)) ? 1 : 0;
+      }
+      const at = (n: number, e: number) => Math.floor((n - n0) / cell) * nx + Math.floor((e - e0) / cell);
+      const s0 = at(sc.start.n, sc.start.e), t0 = at(b.n, b.e), seen = new Uint8Array(nx * ny), q = [s0];
+      seen[s0] = 1; let found = false;
+      for (let h = 0; h < q.length && !found; h++) {
+        const c = q[h];
+        if (Math.abs((c / nx | 0) - (t0 / nx | 0)) <= 2 && Math.abs(c % nx - t0 % nx) <= 2) found = true;
+        for (const dc of [1, -1, nx, -nx]) { const k = c + dc; if (k >= 0 && k < nx * ny && !seen[k] && ok[k]) { seen[k] = 1; q.push(k); } }
+      }
+      assert.ok(found, `${sc.id}: no water ${need.toFixed(2)} m deep from the start to the berth`);
+    }
+  });
   test('marina scenarios: the start, the berth and every moored neighbour clear of the structures and afloat; no two boats overlap', () => {
     assert.equal(MS.length, MARINA_SCENARIOS.length);
     for (const sc of MS) {
