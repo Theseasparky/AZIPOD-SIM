@@ -17,6 +17,7 @@ import { buildScenery, parseScenery } from './scenery';
 import { HarbourKit } from './harbourkit';
 import { Aids3D } from './aids3d';
 import { Lock3D, chamberHole } from './lock3d';
+import { Bridge3D } from './bridge3d';
 import { chartOf } from '../ui/chart';
 import { completeAid } from '../ui/chart/marks';
 import { solidTest } from '../physics/berths';
@@ -165,7 +166,7 @@ export class View3D {
   /** Her own fenders, hung over the side (one cylinder each, rebuilt when the set changes, squeezed live). */
   private shipFenderG = new THREE.Group(); private shipFenderSig = ''; private shipFenderMat: THREE.Material | null = null;
   private aids: Aids3D | null = null;
-  private lock3d: Lock3D | null = null; private holeAt = '';
+  private lock3d: Lock3D | null = null; private bridge3d: Bridge3D | null = null; private holeAt = '';
   private tugs: THREE.Group[] = [];
   private tugLines: THREE.Line[] = [];
   private lines: THREE.Line[] = [];
@@ -380,7 +381,7 @@ export class View3D {
   private harbourGen = 0;
   private harbourLights: { lit: THREE.MeshStandardNodeMaterial[]; lamps: THREE.Object3D[] } = { lit: [], lamps: [] };
   private buildHarbour() {
-    const g = this.harbour; this.clear(g); this.kit = null; this.aids = null; this.lock3d = null; this.harbourGen++;
+    const g = this.harbour; this.clear(g); this.kit = null; this.aids = null; this.lock3d = null; this.bridge3d = null; this.harbourGen++;
     this.sceneryLit = null;
     const sc = S.sc, LH = sc.landHeight ?? 2;
     const quayM = this.mat(0x858176, { rough: 0.95 }), pierM = this.mat(0x7a756b, { rough: 0.95 });
@@ -465,6 +466,11 @@ export class View3D {
     if (S.water?.lock && this.water) {
       this.lock3d = new Lock3D(S.water.lock, this.water.mesh.material as THREE.Material, sc.tide ?? 0, LH, this.mat(0x5d6166, { rough: 0.6, metal: 0.5 }), this.mat(0x4a4d50, { rough: 0.6, metal: 0.3 }));
       g.add(this.lock3d.group);
+    }
+    // bridges: fixed decks, bascule leaves and swing spans
+    if (S.rt?.bridges.length) {
+      this.bridge3d = new Bridge3D(S.rt.bridges, sc.tide ?? 0, this.mat(0xa3a29c, { rough: 0.85 }), this.mat(0x4f6f86, { rough: 0.55, metal: 0.4 }), this.mat(0x8d8b84, { rough: 0.9 }));
+      g.add(this.bridge3d.group);
     }
     if (kit.lampHeads) this.lamps.push(kit.lampHeads);
     // buoys, beacons and lights of the chart (lights on a quay or pier stand at its height)
@@ -1150,6 +1156,7 @@ export class View3D {
     const LH = S.sc.landHeight ?? 2;
     if (wtr) this.kit?.ride((n, e) => { if (lock) { const [ls, lw] = lock.local(n, e); if (ls >= 0 && ls <= lock.L && Math.abs(lw) <= lock.def.width / 2 + 3) return lock.eta - still; } return lvAt(n, e); });
     if (lock && this.water) this.lock3d?.update(lock, this.water.mesh.material as THREE.Material);
+    this.bridge3d?.update(rt.bridges);
     const lz = rt.harbour.lineZ?.(st);
 
     // mooring lines: catenary-ish sag from tension
