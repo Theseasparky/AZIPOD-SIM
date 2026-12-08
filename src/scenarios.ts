@@ -592,6 +592,7 @@ export function installArea(id: string, pack: AreaPack, final?: BerthSpec[]) {
     // a marina's structures the chart leaves out (piers it shows in part, pilings)
     for (const poly of marina?.solids ?? []) sc.obstacles.push({ poly, ...CONCRETE, kind: 'pier', bbox: bboxOf(poly) });
     for (const poly of marina?.pontoons ?? []) sc.obstacles.push({ poly, ...CONCRETE, kind: 'pier', bbox: bboxOf(poly), name: 'pontoon' });
+    for (const poly of marina?.fixed ?? []) sc.obstacles.push({ poly, ...CONCRETE, kind: 'pier', bbox: bboxOf(poly), name: 'finger' });
     for (const poly of sc.extraSolids ?? []) sc.obstacles.push({ poly, ...CONCRETE, kind: 'pier', bbox: bboxOf(poly), name: 'lock gate' });
     // the charted bollards are the area's own (first, kept by the berth editor's reset); the rules fill the gaps
     // …and its cleats, pilings and lazy-line pick-ups, kept with them

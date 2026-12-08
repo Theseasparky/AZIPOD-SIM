@@ -93,14 +93,14 @@ export const MBM_PRACTICE = {
   traffic: mbmMoored({ a: [MBM_TARGET.a, 1], b: [MBM_TARGET.b, 1] }),
 };
 
-// ---------------------------------------------------------------- Dinner Key Marina: pile slips
+// ---------------------------------------------------------------- Dinner Key Marina: slips with a finger and pilings
 const DK_IN = at(DK.P.at(-30, -33), DK.P.psi(1, 0), 1.5);             // off the pier heads, between the rows
 const dkStart = dkPose.p(MY50);
 export const DK_PILE = {
   ...miami,
-  id: 'dk-pile', name: 'Dinner Key Marina · back into a pile slip',
-  brief: 'Real chart: NOAA ENC. A pile slip: no finger, a piling each side of the mouth and the pier behind. Come up the fairway between the rows, turn and back the 50 ft yacht in between the pilings, 20 ft (6.1 m) apart for her 15 ft (4.6 m) beam: a foot or two each side. Catch the windward piling with a line as you pass it, then stern lines to the pier. The 14 kn south-easterly trade blows across the slip mouth. 6–7 ft (about 2 m) of water: mind the draught.',
-  ship: 'my50', berthName: 'Pier P · pile slip', linesBoth: true,
+  id: 'dk-pile', name: 'Dinner Key Marina · back into a slip',
+  brief: 'Real chart: NOAA ENC. A Florida slip: a fixed finger pier down one side, a piling at each corner of the mouth and the pier behind. Come up the fairway between the rows, turn and back the 50 ft yacht in between the pilings, 23 ft (7.0 m) apart, with 20 ft (6.2 m) clear between the fingers for her 15 ft (4.6 m) beam: about two feet each side. Catch the windward piling with a line as you pass it, lay her alongside the finger, then stern lines to the pier and a spring from the finger\'s end. The 14 kn south-easterly trade blows across the slip mouth. 6–7 ft (about 2 m) of water: mind the draught.',
+  ship: 'my50', berthName: 'Pier P · slip, stern-in', linesBoth: true,
   pose: (sp: typeof MY50) => dkPose.p(sp, 'stern'),
   start: DK_IN, windKn: 14, windFrom: 130, gusts: true, currentKn: 0, currentSet: 0,
   mooringSide: 1 as const, zoom: 10,
@@ -108,9 +108,9 @@ export const DK_PILE = {
 };
 export const DK_SHIFT = {
   ...miami,
-  id: 'dk-shift', name: 'Dinner Key Marina · out of a pile slip in a crosswind',
-  brief: 'Real chart: NOAA ENC. She lies stern-in in a pile slip, the 14 kn trade wind across her. Leave without touching the pilings or the boat to leeward: keep her straight as she comes out (a line round the windward piling to pivot on, or both engines ahead and the thrusters), turn up the fairway and go in bow first to the slip waiting across it, on pier Q.',
-  ship: 'my50', berthName: 'Pier Q · pile slip, bow-in', linesBoth: true,
+  id: 'dk-shift', name: 'Dinner Key Marina · out of a slip in a crosswind',
+  brief: 'Real chart: NOAA ENC. She lies stern-in in a slip between two fixed fingers, the 14 kn trade wind across her. Leave without touching the finger to leeward, the pilings or the boat beyond: keep her straight until her stern is clear of the pilings (a line round the windward piling to pivot on, or both engines ahead and the thrusters), turn up the fairway and go in bow first to the slip waiting across it, on pier Q.',
+  ship: 'my50', berthName: 'Pier Q · slip, bow-in', linesBoth: true,
   pose: (sp: typeof MY50) => dkPose.q(sp, 'bow'),
   start: at([dkStart.n, dkStart.e], dkStart.psi, 0), windKn: 14, windFrom: 130, gusts: true, currentKn: 0, currentSet: 0,
   mooringSide: 1 as const, zoom: 10,
@@ -119,7 +119,7 @@ export const DK_SHIFT = {
 export const DK_PRACTICE = {
   ...miami,
   id: 'dk-practice', name: 'Dinner Key Marina · free practice',
-  brief: 'Real chart: NOAA ENC. Two rows of pile slips facing each other across a 24 m fairway, 6–7 ft of water. Choose the yacht and the wind and practise backing in between the pilings.',
+  brief: 'Real chart: NOAA ENC. Two rows of slips facing each other across a 24 m fairway, fixed fingers between them and pilings at their mouths, 6–7 ft of water. Choose the yacht and the wind and practise backing in between the pilings.',
   ship: 'my50',
   start: DK_IN, windKn: 10, windFrom: 130, gusts: true, currentKn: 0, currentSet: 0,
   mooringSide: 1 as const, zoom: 9,
@@ -140,12 +140,12 @@ export const FTL_WHARF = {
 };
 export const FTL_BASIN = {
   ...ftl,
-  id: 'ftl-bahia-basin', name: 'Bahia Mar · side-to in the north basin',
-  brief: 'Real chart: NOAA ENC; piers from OpenStreetMap. Leave the Intracoastal by the gap at the north end of the wharf, turn east along the basin and then south down the fairway between the floating piers. Lay the 50 ft yacht port side to the west face of the second pier, between two boats, 0.4 m off. A 14 kn south-easterly on the bow down the fairway. 11 to 5½ ft (3.4–1.7 m) at the finger piers (Coast Pilot): watch the depth near the mole.',
-  ship: 'my50', berthName: 'Bahia Mar · north basin, pier 2',
+  id: 'ftl-bahia-basin', name: 'Bahia Mar · back into a slip in the north basin',
+  brief: 'Real chart: NOAA ENC; piers from OpenStreetMap. Leave the Intracoastal by the gap at the north end of the wharf, turn east along the basin and then south down the fairway between the floating piers. The slips on the west face of the second pier lie between floating fingers 36 ft (11 m) long, 22 ft (6.8 m) apart: turn the 50 ft yacht short of the empty one, between two 40-footers, and back her in, 1 m off the pier. Fenders on both sides, stern lines to the pier, then breast lines and springs to the fingers. A 14 kn south-easterly across the slips. 11 to 5½ ft (3.4–1.7 m) at the finger piers (Coast Pilot): watch the depth near the mole.',
+  ship: 'my50', berthName: 'Bahia Mar · north basin, pier 2 slip, stern-in', linesBoth: true,
   pose: (sp: typeof MY50) => ftlPose.p2(sp),
   start: at([1250, 2120], 175, 2), windKn: 14, windFrom: 140, gusts: true, currentKn: 0.3, currentSet: 10,
-  mooringSide: -1 as const, zoom: 9,
+  mooringSide: 1 as const, zoom: 9,
   traffic: ftlMoored({ p2: FTL_TARGET.p2 }),
 };
 export const FTL_NEWRIVER = {
@@ -161,12 +161,22 @@ export const FTL_NEWRIVER = {
 export const FTL_MARINABAY = {
   ...ftl,
   id: 'ftl-marinabay', name: 'Marina Bay Marina · 90 ft side-to between the piers',
-  brief: 'Real chart: NOAA ENC. Marina Bay, up the South Fork of the New River: a walled basin open to the river, rows of fixed piers either side of a 45 m fairway. Turn the 90 ft yacht in off the river, come down the fairway and swing her into the slip between the second and third piers on the east side, starboard side to the third, 0.4 m off. The slip is 64 m across and the pier 49 m long: room enough, if she turns where she should. 10 ft (3 m) at the docks (marinas.com). A 10 kn south-easterly across the basin.',
+  brief: 'Real chart: NOAA ENC. Marina Bay, up the South Fork of the New River: a walled basin open to the river, rows of fixed piers either side of a 45 m fairway, finger slips along most of them. Turn the 90 ft yacht in off the river, come down the fairway and swing her into the slip between the second and third piers on the east side, starboard side to the third, 0.4 m off. The slip is 64 m across and the pier 49 m long: room enough, if she turns where she should. 10 ft (3 m) at the docks (marinas.com). A 10 kn south-easterly across the basin.',
   ship: 'my90', berthName: 'Marina Bay · east row, starboard side to',
   pose: (sp: typeof MY90) => ftlPose.marinaBay(sp),
   start: at([-1080, -4060], 210, 2), windKn: 10, windFrom: 130, gusts: true, currentKn: 0, currentSet: 0,
   mooringSide: 1 as const, zoom: 8,
   traffic: ftlMoored({ marinaBay: true }),
+};
+export const FTL_MBSLIP = {
+  ...ftl,
+  id: 'ftl-marinabay-slip', name: 'Marina Bay Marina · back into a finger slip',
+  brief: 'Real chart: NOAA ENC. Marina Bay, up the South Fork of the New River. Come down the fairway, turn west between the third and fourth piers of the west row and back the 50 ft yacht into the empty slip on the third pier\'s north face, between fixed fingers 33 ft (10 m) long, 22 ft (6.8 m) apart, a 40-footer either side. About 20 m between the slips\' boats and the next pier: turn her on the engines in little more than her own length. Stern lines to the pier, springs to the fingers. A 10 kn south-easterly across the basin. 10 ft (3 m) at the docks.',
+  ship: 'my50', berthName: 'Marina Bay · west row, finger slip, stern-in', linesBoth: true,
+  pose: (sp: typeof MY50) => ftlPose.mbSlip(sp),
+  start: at([-1080, -4060], 210, 2), windKn: 10, windFrom: 130, gusts: true, currentKn: 0, currentSet: 0,
+  mooringSide: 1 as const, zoom: 9,
+  traffic: ftlMoored({ mbSlip: FTL_TARGET.mbSlip }),
 };
 export const FTL_CANAL = {
   ...ftl,
@@ -188,4 +198,4 @@ export const FTL_PRACTICE = {
   traffic: ftlMoored({}),
 };
 
-export const MARINA_SCENARIOS = [ACI_STERNTO, ACI_BOWTO, ACI_PIER, ACI_PRACTICE, MBM_BOWIN, MBM_STERNIN, MBM_THEAD, MBM_PRACTICE, DK_PILE, DK_SHIFT, DK_PRACTICE, FTL_WHARF, FTL_BASIN, FTL_NEWRIVER, FTL_MARINABAY, FTL_CANAL, FTL_PRACTICE];
+export const MARINA_SCENARIOS = [ACI_STERNTO, ACI_BOWTO, ACI_PIER, ACI_PRACTICE, MBM_BOWIN, MBM_STERNIN, MBM_THEAD, MBM_PRACTICE, DK_PILE, DK_SHIFT, DK_PRACTICE, FTL_WHARF, FTL_BASIN, FTL_NEWRIVER, FTL_MARINABAY, FTL_MBSLIP, FTL_CANAL, FTL_PRACTICE];
