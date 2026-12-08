@@ -171,6 +171,7 @@ export function drawStructures() {
     ctx.strokeStyle = C['land-edge']; ctx.lineWidth = px(1.5); ctx.stroke();
   }
   drawLock();
+  drawBridges();
   // fender units at their live compression (only those in view; one path per state)
   const defl = new Map<number, number>();
   for (const f of rt.ci.fenders) defl.set(f.i, Math.max(defl.get(f.i) ?? 0, f.defl));
@@ -238,6 +239,59 @@ function drawLock() {
       ctx.strokeStyle = on ? col : C.muted; ctx.lineWidth = px(1); ctx.stroke();
     }
   }
+}
+
+/** Bridges: fixed spans as a hatched deck, movable ones as their deck down or their leaves (a bascule's) or span
+ *  (a swing bridge's) as far open as they are; in the warning colour where she is too tall to pass under, with
+ *  the clearance at this tide on a tag once close enough to read. */
+function drawBridges() {
+  const rt = S.rt; if (!rt?.bridges.length) return;
+  const level = rt.bridgeLevel(), [vn0, ve0, vn1, ve1] = viewBounds, tags: [number, number, string, boolean][] = [];
+  for (const b of rt.bridges) {
+    const [a0, a1, a2, a3] = b.obstacle.bbox!;
+    if (a2 < vn0 - 20 || a0 > vn1 + 20 || a3 < ve0 - 20 || a1 > ve1 + 20) continue;
+    const d = b.def, blocks = b.blocks(rt.air, level), low = rt.air > b.closedClearance(level);
+    const col = blocks ? C.warn : C.muted;
+    if (d.kind === 'fixed' || !d.a || !d.b) {
+      polyPath(d.poly); ctx.fillStyle = col; ctx.globalAlpha = blocks ? 0.28 : 0.16; ctx.fill(); ctx.globalAlpha = 1;
+      ctx.strokeStyle = col; ctx.lineWidth = px(1.2); ctx.stroke();
+    } else {
+      const w = d.width ?? 10, mid: [number, number] = [(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2];
+      const leaves: [number, number][][] = [];
+      if (d.kind === 'swing') {
+        // the span turns on its pivot pier in the middle, to lie along the channel when open
+        const th = b.p * Math.PI / 2, c = Math.cos(th), sn = Math.sin(th);
+        const rot = ([n, e]: [number, number]): [number, number] => { const dn = n - mid[0], de = e - mid[1]; return [mid[0] + dn * c - de * sn, mid[1] + dn * sn + de * c]; };
+        leaves.push(spanPolyAt(d.a, d.b, w).map(rot));
+        ctx.beginPath(); ctx.arc(mid[1], mid[0], Math.max(w * 0.6, px(3)), 0, Math.PI * 2); ctx.fillStyle = C.land; ctx.fill();
+      } else {
+        // bascule leaves lift on their hinges at the banks: seen from above they shorten
+        const k = Math.cos(b.p * 80 * Math.PI / 180);
+        for (const h of [d.a, d.b]) leaves.push(spanPolyAt(h, [h[0] + (mid[0] - h[0]) * k, h[1] + (mid[1] - h[1]) * k], w));
+      }
+      for (const lf of leaves) {
+        polyPath(lf); ctx.fillStyle = b.p >= 1 ? C.ok : col; ctx.globalAlpha = 0.55; ctx.fill(); ctx.globalAlpha = 1;
+        ctx.strokeStyle = b.p >= 1 ? C.ok : col; ctx.lineWidth = px(1.2); ctx.stroke();
+      }
+    }
+    if (S.view.scale > 0.35) {
+      const c = b.clearance(level), [n, e] = d.a && d.b ? [(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2] : [(a0 + a2) / 2, (a1 + a3) / 2];
+      tags.push([n, e, isFinite(c) ? `${c.toFixed(1)} m${d.kind !== 'fixed' && b.p > 0 ? ' ▲' : ''}` : 'OPEN', low && isFinite(c)]);
+    }
+  }
+  if (!tags.length) return;
+  ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.font = `500 10px ${C.fontNum}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const [n, e, txt, warn] of tags) {
+    const [x, y] = toScr(n, e), w = ctx.measureText(txt).width + 6;
+    ctx.fillStyle = C['panel-solid']; ctx.globalAlpha = 0.85; ctx.fillRect(x - w / 2, y - 7, w, 14); ctx.globalAlpha = 1;
+    ctx.fillStyle = warn ? C.warn : C.ink; ctx.fillText(txt, x, y);
+  }
+  ctx.restore();
+}
+function spanPolyAt(a: [number, number], b: [number, number], width: number): [number, number][] {
+  const un = b[0] - a[0], ue = b[1] - a[1], L = Math.hypot(un, ue) || 1, vn = -ue / L * width / 2, ve = un / L * width / 2;
+  return [[a[0] + vn, a[1] + ve], [b[0] + vn, b[1] + ve], [b[0] - vn, b[1] - ve], [a[0] - vn, a[1] - ve]];
 }
 
 // ---------------------------------------------------------------- current streaks

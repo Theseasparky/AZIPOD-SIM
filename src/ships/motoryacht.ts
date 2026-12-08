@@ -17,7 +17,7 @@ export const MY50: ShipSpec = {
   ...POD_DEFAULTS,
   id: 'my50', name: 'Motor yacht 50 ft · twin shaft', type: 'yacht', station: 'yacht', load: 'half load, 25 t',
   note: 'Typical 50 ft (15.4 m) flybridge motor yacht: two 530 kW diesels through 2:1 reversing gearboxes on shafts, outward-turning propellers, twin spade rudders, 1 kN electric bow and stern tunnel thrusters (on/off). Idle in gear gives about 5 kn; prop walk astern is strong for her size. Hull forces from Clarke\'s regression at manoeuvring speed; planing is not modelled.',
-  LOA: 15.4, vmaxKn: 22.7,
+  airDraft: 5.3, LOA: 15.4, vmaxKn: 22.7,
   L: M50_L, B: 4.6, T: 1.25, hullT: 0.95, Cb: 0.42, xg: M50_XG,
   pods: (['PORT', 'STBD'] as const).map((side, k) => shaftUnit(side, k ? 1.05 : -1.05, {
     D: 0.71, k0: 0.5, k1: -0.4, k2: -0.1, KQ0: 0.075, asternFrac: 0.62,
@@ -43,7 +43,7 @@ export const MY90: ShipSpec = {
   ...POD_DEFAULTS,
   id: 'my90', name: 'Motor yacht 90 ft · twin shaft', type: 'yacht', station: 'yacht', load: 'half load, 115 t',
   note: 'Typical 90 ft (27.4 m) flybridge motor yacht: two 1.4 MW diesels through 2.5:1 reversing gearboxes on shafts, outward-turning propellers, twin spade rudders, proportional hydraulic bow (3 kN) and stern (2.4 kN) tunnel thrusters. Idle in gear gives about 6 kn. Hull forces from Clarke\'s regression at manoeuvring speed; planing is not modelled.',
-  LOA: 27.4, vmaxKn: 29,
+  airDraft: 7.6, LOA: 27.4, vmaxKn: 29,
   L: M90_L, B: 6.6, T: 1.9, hullT: 1.6, Cb: 0.45, xg: M90_XG,
   pods: (['PORT', 'STBD'] as const).map((side, k) => shaftUnit(side, k ? 1.55 : -1.55, {
     D: 1.12, k0: 0.5, k1: -0.4, k2: -0.1, KQ0: 0.075, asternFrac: 0.62,
@@ -69,7 +69,7 @@ export const MY40: ShipSpec = {
   ...POD_DEFAULTS,
   id: 'my40', name: 'Motor yacht 40 ft · twin shaft', type: 'yacht', station: 'yacht', load: 'half load, 13 t',
   note: 'Typical 40 ft (12.2 m) flybridge motor yacht: two 320 kW diesels through reversing gearboxes on shafts, outward-turning propellers, twin spade rudders, small electric bow and stern thrusters (on/off). Hull forces from Clarke\'s regression at manoeuvring speed; planing is not modelled.',
-  LOA: 12.2, vmaxKn: 20.8,
+  airDraft: 4.3, LOA: 12.2, vmaxKn: 20.8,
   L: M40_L, B: 4.0, T: 1.05, hullT: 0.8, Cb: 0.42, xg: M40_XG,
   pods: (['PORT', 'STBD'] as const).map((side, k) => shaftUnit(side, k ? 0.9 : -0.9, {
     D: 0.58, k0: 0.5, k1: -0.4, k2: -0.1, KQ0: 0.075, asternFrac: 0.62,
@@ -95,7 +95,7 @@ export const GB42: ShipSpec = {
   ...MY40,
   id: 'gb42', name: 'Trawler 42 ft · twin shaft', load: 'half load, 16 t',
   note: 'Typical 42 ft (12.8 m) displacement trawler yacht (Grand Banks 42 type): two 135 kW diesels on shafts, a full keel, a bow thruster. Used as a moored neighbour; hull forces from Clarke\'s regression.',
-  LOA: 12.8, vmaxKn: 9,
+  airDraft: 4.9, LOA: 12.8, vmaxKn: 9,
   L: GB_L, B: 4.4, T: 1.3, hullT: 1.2, Cb: 0.5, xg: GB_XG,
   pods: (['PORT', 'STBD'] as const).map((side, k) => shaftUnit(side, k ? 0.8 : -0.8, {
     D: 0.66, k0: 0.5, k1: -0.4, k2: -0.1, KQ0: 0.075, asternFrac: 0.62,

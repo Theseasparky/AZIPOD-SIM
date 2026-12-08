@@ -1,3 +1,4 @@
+import type { BridgeDef } from './physics/bridges';
 import { DEG, KN } from './physics/ship';
 import type { Fender, Obstacle, Pt } from './physics/contact';
 import type { CurrentField, ShipState } from './physics/sim';
@@ -11,7 +12,7 @@ import { type Berth, type BerthKind, type BerthSpec, type BollardInfo, equipBert
 import { SHIPS, berthFleet, type ShipSpec } from './physics/ship';
 import type { Aid } from './ui/chart/model';
 import { berthFits, berthPose, nearestBerth } from './physics/berths';
-import { type TideDef, tideAt } from './physics/levels';
+import { type TideDef, tideAt, streamAt } from './physics/levels';
 import { LockSim, type LockDef } from './physics/lock';
 import { HULL, buildHull, contactForces, setHull, type ContactInfo } from './physics/contact';
 import { AREAS, areaBerths } from './scenes/areas';
@@ -82,6 +83,11 @@ export interface Scenario {
   /** Water levels that change: the tide outside (scenario time 0 at tideT0 s into the tide), a held level
    *  inside, and which applies where. Depths are then the bed below datum plus the level. */
   levels?: { tide?: TideDef; tideT0?: number; inner: number; zoneAt: (n: number, e: number) => string };
+  /** The current is the tidal stream of that tide: currentKn its strongest, currentSet the way the ebb runs (the
+   *  flood the other way), slack at high and low water. */
+  tidalStream?: boolean;
+  /** Bridges over the water: fixed spans and the movable ones a tender opens (physics/bridges.ts). */
+  bridges?: BridgeDef[];
   /** A lock worked by a lock master, and which of its gates stands open at the start. */
   lockDef?: LockDef; lockOpen?: 'a' | 'b' | null;
   /** Structures to add to the area's land: shut gates of the locks that are not worked. */
@@ -113,6 +119,15 @@ const rect = (n0: number, e0: number, n1: number, e1: number): Pt[] => [[n0, e0]
 /** A berth face from a to b, water on the side `nrm` points to. */
 const face = (id: string, name: string, kind: BerthKind, a: Pt, b: Pt, nrm: Pt, more: Partial<BerthSpec> = {}): BerthSpec => ({ id, name, kind, a, b, nrm, ...more });
 
+/** The tidal stream now as a fraction of its strongest (+ ebb, − flood); 1 where the current does not change. */
+export function streamFactor(sc: Scenario, t: number) {
+  const L = sc.levels; return sc.tidalStream && L?.tide ? streamAt(L.tide, t + (L.tideT0 ?? 0)) : 1;
+}
+/** Rate and set of the current now (for the predictor, and to show). */
+export function currentNow(sc: Scenario, kn: number, setDeg: number, t: number) {
+  const f = streamFactor(sc, t);
+  return { kn: kn * Math.abs(f), set: f < 0 ? (setDeg + 180) % 360 : setDeg, f };
+}
 export function currentField(sc: Scenario, kn: number, setDeg: number): CurrentField {
   const V = kn * KN, cN = V * Math.cos(setDeg * DEG), cE = V * Math.sin(setDeg * DEG);
   if (sc.flow) { const fl = sc.flow, sh = sc.shelter; return (n, e) => { const [a, b] = fl(n, e), k = sh ? sh(n, e) : 1; return [V * a * k, V * b * k]; }; }
@@ -673,7 +688,7 @@ export function safeStart(sc: Scenario, L: number, B: number, T: number) {
   return at(best);
 }
 /** Least water anywhere under a hull L × B centred at (n, e) heading psi° (−∞ if any of her lies in a quay). */
-function footprint(sc: Scenario, L: number, B: number) {
+function footprint(sc: Scenario, L: number, B: number, step = Math.max(10, L / 12), pad = 0) {
   const d = depthAt(sc), idx = indexOf(sc);
   const inSolid = (pn: number, pe: number) => {
     for (const i of idx.obs.query(pn, pe, pn, pe)) {
@@ -685,7 +700,7 @@ function footprint(sc: Scenario, L: number, B: number) {
   return (n: number, e: number, psi: number) => {
     const c = Math.cos(psi * DEG), sn = Math.sin(psi * DEG);
     let m = Infinity;
-    for (let x = -L / 2; x <= L / 2 + 1e-6; x += Math.max(10, L / 12)) for (const y of [-B / 2, 0, B / 2]) {
+    for (let x = -L / 2; x <= L / 2 + 1e-6; x += step) for (const y of [-B / 2 - pad, 0, B / 2 + pad]) {
       const pn = n + c * x - sn * y, pe = e + sn * x + c * y;
       if (inSolid(pn, pe)) return -Infinity;
       m = Math.min(m, d(pn, pe));
@@ -695,7 +710,9 @@ function footprint(sc: Scenario, L: number, B: number) {
 }
 /** A start the player chose: is there water enough under her, stem to stern? least: the least depth under her [m] (−∞ in a quay). */
 export function startDepthOk(sc: Scenario, at: { n: number; e: number; psi: number }, L: number, B: number, T: number) {
-  const least = footprint(sc, L, B)(at.n, at.e, at.psi);
+  // every couple of metres along her and half a metre off her sides: a hull put down across a quay edge would
+  // be thrown off it by the contact
+  const least = footprint(sc, L, B, Math.min(2, L / 8), 0.5)(at.n, at.e, at.psi);
   return { ok: least >= T + Math.max(0.3, 0.03 * T), least };
 }
 function pip(p: Pt[], n: number, e: number) {

@@ -17,9 +17,10 @@ import { makeTowline, pointWorld, towForce, updateTowWinch } from './towline';
 import { DpSystem } from './dp';
 import { Traffic, hullsTouch, interaction } from './traffic';
 import { IceState } from './ice';
-import { HULL } from './contact';
+import { HULL, hullWorld } from './contact';
 import { HarbourIndex, harbourIndex } from './spatial';
 import type { LockSim } from './lock';
+import { BridgeSim, airDraftOf, type BridgeDef } from './bridges';
 
 export const DT = 0.05;
 /** Joystick auto heading (HDG HOLD), rate gain × ship length in m/s: 1.7 /s on the 47 m yacht, 0.32 /s on a
@@ -45,6 +46,8 @@ export interface HarbourSetup {
   lock?: LockSim;
   /** Where water levels change: the fairlead and bollard heights, for three-dimensional mooring lines. */
   lineZ?: (st: ShipState) => { fair: number; bol: (i: number) => number };
+  /** Bridges over the water (fixed and movable), and the level of the water under them now [m above datum]. */
+  bridges?: BridgeDef[]; bridgeLevel?: () => number;
 }
 
 export class Runtime {
@@ -85,6 +88,10 @@ export class Runtime {
   private touching = new Set<Traffic>();
   dpScript: { t: number; kind: string; unit?: number; ref?: string; dir?: number; done?: boolean }[] = [];
   private trailT = 0; private hydroT = 0; private hydroDepth = NaN; private lockSaid = 0;
+  /** The bridges, their tenders, and her height above the water (air draft). */
+  bridges: BridgeSim[] = [];
+  air: number;
+  private bridgeWarned = new Set<BridgeSim>(); private bridgeNear = new Map<BridgeSim, number>(); private bridgeHit = new Set<BridgeSim>();
 
   constructor(public spec: ShipSpec, public state: ShipState, public cmd: Command,
               public env: Env, public harbour: HarbourSetup) {
@@ -96,6 +103,8 @@ export class Runtime {
     if (harbour.tugSide) this.tugs = makeTugs(spec.L, spec.xg, harbour.tugSide, harbour.tugBP);
     this.damage = new Damage(spec);
     this.anchors = anchorGear(spec);
+    this.bridges = (harbour.bridges ?? []).map(d => new BridgeSim(d));
+    this.air = airDraftOf(spec);
     this.world = {
       obstacles: harbour.obstacles, fenders: harbour.fenders, lines: this.lines, bollards: harbour.bollards,
       lineT: this.lines.map(() => 0), ext: { X: 0, Y: 0, N: 0 }, depthAt: harbour.depthAt, squat: 0, aground: 0,
@@ -212,12 +221,54 @@ export class Runtime {
     if (this.roll) this.roll = rollInit();
     this.capsized = false; this.trail = []; this.trailT = 0; this.hydroT = 0; this.hydroDepth = NaN;
     this.wasAground = this.wasInContact = false; this.world.aground = 0; this.touching.clear();
+    this.bridgeNear.clear(); this.bridgeWarned.clear(); this.bridgeHit.clear();
     this.sensors.reset(); this.sensors.step(st, 0, this.env.current(n, e), this.wind());
     if (this.dp.posHold) this.setPosHold(true);
     if (this.dp.hdgHold) this.setHdgHold(true);
     this.dps?.hold(this.sensors.out.est);
     return true;
   }
+  /** The bridge tenders at work; the spans in her way (down, and lower than she is tall) near her, as solids. */
+  private stepBridges(dt: number): Obstacle[] {
+    if (!this.bridges.length) return [];
+    const st = this.state, level = this.bridgeLevel(), out: Obstacle[] = [], half = this.spec.LOA / 2;
+    for (const b of this.bridges) {
+      const near = b.distance(st.n, st.e, half), was = this.bridgeNear.get(b) ?? near;
+      this.bridgeNear.set(b, near);
+      b.step(dt, st.t, near);
+      if (!b.blocks(this.air, level)) { this.bridgeWarned.delete(b); continue; }
+      if (near < 60) out.push(b.obstacle);
+      // coming up on a span she cannot pass under (closing on it, not just lying near one): say so once
+      if (near > 200) this.bridgeWarned.delete(b);
+      if (near < 150 && near < was - 0.05 * dt && !this.bridgeWarned.has(b)) {
+        this.bridgeWarned.add(b);
+        const c = b.closedClearance(level);
+        this.alert(b.def.kind === 'fixed'
+          ? `${b.def.name}: ${c.toFixed(1)} m under it, she is ${this.air.toFixed(1)} m tall. She cannot pass.`
+          : `${b.def.name} is ${b.state === 'closed' ? 'down' : b.state}: ${c.toFixed(1)} m under it, she is ${this.air.toFixed(1)} m tall. Call the bridge (BRIDGES).`, 'heavy');
+      }
+    }
+    // a strike: her mast or arch against the span (the hull at the span's footprint: the contact itself is over in a
+    // step, her bow stopped dead against it)
+    if (out.length) {
+      const hw = hullWorld(st);
+      for (const o of out) {
+        const b = this.bridges.find(x => x.obstacle === o)!, touch = hw.some(([n, e]) => b.footDist(n, e) < 0.3);
+        if (touch && !this.bridgeHit.has(b)) { this.bridgeHit.add(b); this.alert(`Bridge strike: ${b.def.name}. Her ${this.air.toFixed(1)} m air draft against ${b.closedClearance(level).toFixed(1)} m of clearance.`, 'heavy'); }
+        else if (!touch && b.distance(st.n, st.e, half) > 5) this.bridgeHit.delete(b);
+      }
+    }
+    return out;
+  }
+  /** The water's height above chart datum where the bridges are. */
+  bridgeLevel() { return this.harbour.bridgeLevel?.() ?? 0; }
+  /** Call a bridge tender for an opening: the answer goes up as an alert. */
+  callBridge(i: number) {
+    const b = this.bridges[i]; if (!b) return;
+    this.alert(`VHF · ${this.spec.name}: ${b.def.name}, request an opening.`, '');
+    this.alert(`VHF · ${b.def.name}: ${b.request(this.state.t).replace(`${b.def.name}: `, '')}`, 'good');
+  }
+
   /** Send the tugs round to the other side (only while none is working). */
   setTugSide(side: -1 | 1) {
     if (!this.tugs.length || this.tugs.some(tugEngaged)) return false;
@@ -287,6 +338,7 @@ export class Runtime {
       this.lockSaid = lock.said;
     }
     if (this.harbour.lineZ) this.world.lineZ = this.harbour.lineZ(st);
+    const bridgeObs = this.stepBridges(dt);
     this.gust.step(dt, this.env.gusts && this.env.windSpeed > 0.1);
 
     // harbour effects held over the step
@@ -314,7 +366,8 @@ export class Runtime {
     this.iceF = ice;
     // other ships are hard: their hulls are obstacles moving with them, so a collision pushes, stops and damages
     const near = this.traffic.filter(t => Math.hypot(t.st.n - st.n, t.st.e - st.e) < (spec.LOA + t.spec.LOA) / 2 + 30);
-    const base = lock ? this.harbour.obstacles.concat(lock.obstacles()) : this.harbour.obstacles;
+    const base0 = lock ? this.harbour.obstacles.concat(lock.obstacles()) : this.harbour.obstacles;
+    const base = bridgeObs.length ? base0.concat(bridgeObs) : base0;
     this.world.obstacles = near.length ? base.concat(near.map(t => {
       const c = Math.cos(t.st.psi), sn = Math.sin(t.st.psi);
       return { poly: t.hull.map(([x, y]) => [t.st.n + x * c - y * sn, t.st.e + x * sn + y * c] as Pt), k: 4e6, c: 1.2e6, mu: 0.3, unload: 0.05, kind: 'ship' as const,
@@ -394,6 +447,7 @@ export class Runtime {
       // (and raking: sliding along it under load tears the plating, the friction work counts too)
       const dE = (p.vn < -0.05 ? p.F * -p.vn : 0) + (p.slide ?? 0);
       if (!p.with || dE <= 0) continue;
+      if (this.bridges.length && this.bridges.some(b => b.obstacle.name === p.with)) continue;   // her mast or arch, not her hull
       const dn = p.n - st.n, de = p.e - st.e;
       hits.push({ x: c * dn + s * de, y: -s * dn + c * de, dE: dE * dt, bottom: false, with: p.with });
     }

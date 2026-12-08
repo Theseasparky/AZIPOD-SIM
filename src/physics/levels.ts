@@ -19,6 +19,22 @@ export const IJMUIDEN_TIDE: TideDef = { msl: 0.1, cons: [{ amp: 0.70, periodH: 1
 export const FLORIDA_RANGE = 0.73, FLORIDA_MLW = 0.03;
 export const FLORIDA_TIDE: TideDef = { msl: FLORIDA_MLW + FLORIDA_RANGE / 2, cons: [{ amp: FLORIDA_RANGE / 2, periodH: 12.42, phaseDeg: 0 }] };
 export const FLORIDA_HW = FLORIDA_MLW + FLORIDA_RANGE;
+/** The tidal stream as a fraction of its strongest, from the rate the tide rises or falls: +1 the strongest
+ *  ebb (falling fastest, half-way down), −1 the strongest flood, 0 slack at high and at low water. */
+export function streamAt(t: TideDef, sec: number) {
+  let rate = 0, peak = 0;
+  for (const c of t.cons) { const w = 2 * Math.PI / (c.periodH * 3600); rate += c.amp * w * Math.sin(w * sec - c.phaseDeg * Math.PI / 180); peak += c.amp * w; }
+  return peak ? rate / peak : 0;
+}
+/** Where the tide is when the run starts (Florida, a 12.42 h tide): seconds into it from high water. */
+export const TIDE_STAGES = [
+  { id: 'hw', name: 'High water', t0: 0 },
+  { id: 'ebb', name: 'Ebbing, half-way down', t0: 12.42 * 3600 / 4 },
+  { id: 'lw', name: 'Low water', t0: 12.42 * 3600 / 2 },
+  { id: 'flood', name: 'Flooding, half-way up', t0: 12.42 * 3600 * 3 / 4 },
+] as const;
+export type TideStage = typeof TIDE_STAGES[number]['id'];
+
 /** Where each level applies: a function from a point to a zone id, and each zone's level now. */
 export interface LevelModel {
   zoneAt(n: number, e: number): string;

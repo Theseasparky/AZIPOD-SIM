@@ -137,6 +137,7 @@ export interface ShipSpec {
   vmaxKn: number;             // steady speed at 100 % rpm, deep water (from trials)
   LOA: number;                // length overall [m] (L is between perpendiculars)
   look: ShipLook;             // 3D appearance
+  airDraft?: number;          // highest point above the waterline (mast, arch, antennas) [m]; else from her look
   note?: string;              // provenance shown in the app
   sternThruster?: { x: number; Tmax: number; P: number; onOff?: boolean };
   station?: StationKind;      // default 'azipod'

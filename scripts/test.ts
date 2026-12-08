@@ -1856,4 +1856,84 @@ import { safeStart, startDepthOk } from '../src/scenarios';
   });
 }
 
+
+import { BridgeSim, airDraftOf } from '../src/physics/bridges';
+import { FTL_BRIDGES } from '../src/scenes/ftlbridges';
+import { FLORIDA_TIDE, FLORIDA_HW, FLORIDA_MLW, streamAt, TIDE_STAGES } from '../src/physics/levels';
+import { streamFactor, currentNow } from '../src/scenarios';
+console.log('bridges and the tidal stream');
+{
+  const prev0 = ACTIVE.id;
+  const byId = (id: string) => new BridgeSim(FTL_BRIDGES.find(b => b.id === id)!);
+  const run = (b: BridgeSim, t0: number, t1: number, near: number | ((t: number) => number)) => {
+    for (let t = t0; t < t1; t += 0.5) b.step(0.5, t, typeof near === 'number' ? near : near(t));
+  };
+  test('air drafts: the 40, 42, 50 and 90 ft yachts stand 4.3, 4.9, 5.3 and 7.6 m above the water', () => {
+    assert.deepEqual(['my40', 'gb42', 'my50', 'my90'].map(id => airDraftOf(SHIPS[id])), [4.3, 4.9, 5.3, 7.6]);
+  });
+  test('clearance under a span goes with the tide: the 50-footer meets SE 3rd Avenue down at high water, fits under it at low water', () => {
+    const b = byId('nr-3rd'), air = airDraftOf(SHIPS.my50);
+    assert.ok(Math.abs(b.closedClearance(FLORIDA_HW) - b.def.clr) < 1e-9, 'MHW: the charted clearance');
+    assert.ok(Math.abs(b.closedClearance(FLORIDA_MLW) - b.closedClearance(FLORIDA_HW) - (FLORIDA_HW - FLORIDA_MLW)) < 1e-9, 'low water: the range more');
+    assert.ok(b.blocks(air, FLORIDA_HW), 'blocks at high water');
+    assert.ok(!b.blocks(air, FLORIDA_MLW), 'clear at low water');
+    assert.ok(b.blocks(airDraftOf(SHIPS.my90), FLORIDA_MLW), 'the 90-footer needs it open at any tide');
+  });
+  test('a bascule bridge on signal: called, opened in a minute, open while she passes, down again once she is clear', () => {
+    const b = byId('nr-andrews'), air = airDraftOf(SHIPS.my90);
+    assert.equal(b.state, 'closed');
+    assert.match(b.request(0), /opening/);
+    run(b, 0, 40, 300); assert.equal(b.state, 'called', 'the tender takes his time');
+    run(b, 40, 120, 300); assert.equal(b.state, 'open'); assert.ok(!b.blocks(air, FLORIDA_HW), 'open: no limit');
+    // she comes up, passes under and goes on
+    run(b, 120, 220, t => Math.max(0, 300 - (t - 120) * 3) );
+    assert.equal(b.state, 'open', 'not lowered on top of her');
+    run(b, 220, 260, t => (t - 220) * 3);
+    run(b, 260, 400, 200);
+    assert.equal(b.state, 'closed', `down again (${b.state})`);
+  });
+  test('the FEC railway bridge stands open and comes down for each train; a call while one is due is refused', () => {
+    const b = byId('nr-fec'), tr = b.def.trains!;
+    assert.equal(b.state, 'open'); assert.equal(b.p, 1);
+    run(b, 0, tr.first - 60, 500);
+    const s1: string = b.state; assert.ok(s1 === 'closing' || s1 === 'closed', `down for the train (${s1})`);
+    assert.match(b.request(tr.first), /train/);
+    run(b, tr.first - 60, tr.first + tr.down + 200, 500);
+    assert.equal(b.state, 'open', `up after the train (${b.state})`);
+  });
+  test('Las Olas opens on the quarter and three-quarter hour: a call between is told when', () => {
+    const b = byId('icw-lasolas'), s = b.def.schedule!;
+    assert.match(b.request(60), /next opening is in 14 min/);
+    run(b, 0, s.at - 1, 400); assert.equal(b.state, 'closed');
+    run(b, s.at - 1, s.at + 200, 400); assert.notEqual(b.state, 'closed', 'opened on the schedule');
+  });
+  test('a span she is too tall for is a solid she strikes; one she fits under is no obstacle', () => {
+    for (const [air, struck] of [[5.3, true], [1.0, false]] as const) {
+      setShip('my50'); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
+      const sp = { ...ACTIVE, airDraft: air };
+      const def = { id: 'x', name: 'Test bridge', kind: 'bascule' as const, a: [30, -20] as [number, number], b: [30, 20] as [number, number], width: 8, clr: 2, mhw: FLORIDA_HW, poly: [[26, -20], [26, 20], [34, 20], [34, -20]] as [number, number][] };
+      const rt = new Runtime(sp, makeState(sp, 0, 0, 0, 3), { pods: sp.pods.map(() => ({ alpha: 0, rpm: 0 })), bt: 0 }, calm,
+        { obstacles: [], fenders: [], bollards: [], depthAt: () => 5, bridges: [def], bridgeLevel: () => FLORIDA_HW });
+      for (let i = 0; i < 1500; i++) rt.step();
+      const hit = rt.alerts.some(a => /Bridge strike/.test(a.text));
+      assert.equal(hit, struck, `air ${air}: ${rt.alerts.map(a => a.text).join(' | ')}`);
+      if (struck) assert.ok(rt.state.n + ACTIVE.LOA / 2 < 34, `stopped at the span (bow ${(rt.state.n + ACTIVE.LOA / 2).toFixed(1)})`);
+      else assert.ok(rt.state.n > 34, 'went under it');
+    }
+    setShip(prev0); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
+  });
+  test('tidal stream: slack at high and low water, the ebb at its strongest half-way down, the flood half-way up', () => {
+    const at = (id: string) => streamAt(FLORIDA_TIDE, TIDE_STAGES.find(s => s.id === id)!.t0);
+    assert.ok(Math.abs(at('hw')) < 1e-6 && Math.abs(at('lw')) < 1e-6, 'slack');
+    assert.ok(Math.abs(at('ebb') - 1) < 1e-6, `ebb ${at('ebb')}`);
+    assert.ok(Math.abs(at('flood') + 1) < 1e-6, `flood ${at('flood')}`);
+    const sc = MARINA_SCENARIOS.find(s => s.id === 'ftl-newriver') as unknown as Scenario;
+    assert.ok(sc.tidalStream && Math.abs(streamFactor(sc, 0)) < 1e-6, 'the run starts at slack high water');
+    const ebb = currentNow(sc, 0.8, 300, 12.42 * 3600 / 4);
+    assert.ok(ebb.kn > 0.7 && Math.abs(ebb.set - 300) < 1, `ebb ${JSON.stringify(ebb)}`);
+    const flood = currentNow(sc, 0.8, 300, 12.42 * 3600 * 3 / 4);
+    assert.ok(flood.kn > 0.7 && Math.abs(flood.set - 120) < 1, `flood runs the other way ${JSON.stringify(flood)}`);
+  });
+}
+
 console.log(`\n${pass} passed${process.exitCode ? ', some failed' : ''}`);
