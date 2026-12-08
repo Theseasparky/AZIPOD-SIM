@@ -44,7 +44,7 @@ for (const L of LOCALES) {
   const miss = [
     ...SKILLS.filter(k => !L.skills.items[k.id]).map(k => `skill ${k.id}`),
     ...GLOSSARY.filter(t => !L.glossary.items[t.id]).map(t => `term ${t.id}`),
-    ...['miami', 'split', 'lalb', 'ijmuiden', 'practice', 'open-water'].filter(id => !L.places.items[id]).map(id => `place ${id}`),
+    ...['miami', 'ftl', 'split', 'lalb', 'ijmuiden', 'practice', 'open-water'].filter(id => !L.places.items[id]).map(id => `place ${id}`),
     ...(L.code !== 'en' && !L.home ? ['home page'] : []),
   ];
   if (miss.length) { console.error(`${L.code}: missing ${miss.join(', ')}`); process.exit(1); }
@@ -162,6 +162,7 @@ const STATION: Record<StationKind, string> = {
   vsp: 'Voith Schneider levers: pitch set anywhere around the circle, so thrust can point in any direction',
   waterjet: 'Waterjet levers: bucket for ahead and astern, nozzles for steering',
   dp: 'Dynamic positioning console: joystick, auto heading and auto position, with the manual levers behind it',
+  yacht: 'Shift and throttle levers and helm: one lever per engine with neutral in the middle, twin rudders, bow and stern thrusters',
 };
 const TYPE: Record<string, string> = {
   cruise: 'Cruise ship', tanker: 'Tanker', container: 'Container ship', bulk: 'Bulk carrier', gas: 'LNG carrier', ropax: 'Ro-Pax ferry',
@@ -183,7 +184,7 @@ for (const s of SCENARIOS) {
   let p = places.find(x => x.id === id);
   if (!p) {
     const name = s.area ? AREAS[s.area].meta.name : id === 'open-water' ? 'Open water and special operations' : 'Practice harbours and channels';
-    const short = ({ miami: 'PortMiami', split: 'Split', lalb: 'Los Angeles & Long Beach', ijmuiden: 'IJmuiden & Amsterdam' } as Record<string, string>)[s.area ?? ''] ?? name;
+    const short = ({ miami: 'PortMiami', ftl: 'Fort Lauderdale', split: 'Split', lalb: 'Los Angeles & Long Beach', ijmuiden: 'IJmuiden & Amsterdam' } as Record<string, string>)[s.area ?? ''] ?? name;
     p = { ...PLACE_TEXT[id], id, name, short, scenarios: [] };
     places.push(p);
   }
@@ -432,7 +433,8 @@ pages.push({
 
 // ---- What's new (also the Atom feed)
 const NEWS: { v: string; date: string; title: string; text: string; link?: string }[] = [
-  { v: '5.6.0', date: TODAY, title: 'Your own start, fenders on board, and the load-down', text: 'Choose where she starts on the chart, with a ghost of her hull that shows whether there is water enough under her. Hang pneumatic fenders over her own side. Hide the forward and aft lateral speeds, as on most cargo-ship wings. A stop order from sea speed on a direct-reversing engine now runs the load-down programme before the fuel is cut.', link: '/places/' },
+  { v: '5.7.0', date: TODAY, title: 'Motor yachts, marinas and Fort Lauderdale', text: 'Three twin-screw motor yachts of 40, 50 and 90 ft, with shift-and-throttle levers, and real 3D models for them and for the boats moored around you. Marinas laid into the real charts: Mediterranean mooring at ACI Marina Split, finger slips at Miami Beach Marina and pile slips at Dinner Key. And Fort Lauderdale from the NOAA charts: alongside the outer wharf at Bahia Mar, up the New River to the downtown docks, a 90-footer into Marina Bay Marina, and into a Las Olas canal.', link: '/places/ftl/' },
+  { v: '5.6.0', date: '2026-11-17', title: 'Your own start, fenders on board, and the load-down', text: 'Choose where she starts on the chart, with a ghost of her hull that shows whether there is water enough under her. Hang pneumatic fenders over her own side. Hide the forward and aft lateral speeds, as on most cargo-ship wings. A stop order from sea speed on a direct-reversing engine now runs the load-down programme before the fuel is cut.', link: '/places/' },
   { v: '5.5.0', date: '2026-11-15', title: 'Skills, and eight languages', text: 'A page for each ship-handling skill (anchoring, Mediterranean mooring, berthing, locks, tugs, Azipods, channels and dynamic positioning) with the scenarios to practise it on, and the reading pages, skills and glossary in Spanish, Croatian, French, Italian, Portuguese, German and Dutch as well as English.', link: '/skills/' },
   { v: '5.4.0', date: '2026-11-15', title: 'Easy to find, easy to read', text: 'Plain reading pages beside the simulator: a page for every ship and every scenario, the training guide with its sources, a ship-handling glossary, and questions and answers. Every page opens the simulator with that ship or scenario loaded, and works with a keyboard and a screen reader.', link: '/ships/' },
   { v: '5.3.1', date: '2026-11-13', title: 'Lines on both sides', text: 'Rig the mooring lines on port, starboard or both at once, and send a whole side ashore, set all its winches, or let it all go with one tap. For a Mediterranean moor with lines from both quarters, or a ship held in the middle of a slip.', link: '/places/split/split-medmoor/' },

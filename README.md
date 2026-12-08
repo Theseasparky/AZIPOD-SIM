@@ -85,6 +85,7 @@ On a phone or tablet, just use the levers and wheels on screen. On a computer yo
 
 ## What's new
 
+- **Version 5.7: motor yachts, marinas and Fort Lauderdale.** Three twin-screw motor yachts (40, 50 and 90 ft) with shift-and-throttle levers, and real 3D models for them and for the boats moored around you. Marinas laid into the real charts: Mediterranean mooring at ACI Marina Split, finger slips at Miami Beach Marina and pile slips at Dinner Key. And [Fort Lauderdale](https://shipshape.skipjack.app/places/ftl/) from the NOAA charts: alongside at Bahia Mar on the Intracoastal, up the New River to the downtown docks, a 90-footer into Marina Bay Marina, and into a Las Olas canal.
 - **Version 5.6.1: charts that heal themselves.** A harbour's chart and depths saved for offline use could be cut short by a dropped connection, and the app then served the broken copy every time ("Could not load the chart"). Now it notices, throws the broken copy away and fetches it again; if that fails too, the message says why.
 - **Version 5.6: your own start, fenders on board, and the load-down.** From suggestions by a tanker officer: **Menu → Berth → Choose start on the chart** puts her wherever you tap, turned in 10° steps and at the speed you pick, with a ghost of her hull that turns red where she would take the ground or lie in a quay; the start is kept for that scenario. **+ Ship fender** in the berth editor hangs a pneumatic fender (three sizes) over her own side, and it works against quays, piers and other ships. **Show forward/aft lateral speeds** (Sensors & display) can be turned off, as most cargo ships have no such readout on the wings. On a direct-reversing engine a stop from sea speed now runs the load-down programme to manoeuvring full on fuel (STOP · LOAD-DOWN) before the fuel is cut; astern still cuts it at once.
 - **Version 5.5.1: pages always reachable.** The offline copy of the app no longer answers the reading pages' addresses, and new versions take over by themselves, so the fleet, places, skills and translated pages always open as pages.
@@ -138,6 +139,10 @@ On a phone or tablet, just use the levers and wheels on screen. On a computer yo
   - Supply ship and anchor-handling tug: “[Multi Purpose Offshore Vessel](https://sketchfab.com/3d-models/none-c604045da67a4a0b93d8ce4dc8db3e56)” by agt14032013
   - Icebreaker: “[Icebreaker](https://sketchfab.com/3d-models/none-1ed361672e6e42298fa5b92dd61127bd)” by agt14032013
   - Superyacht: “[Frickie's Yacht](https://sketchfab.com/3d-models/frickies-yacht-a5b72f2a23cd4e1f9eaf49059606c7a3)” by rubenn, used under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) (non-commercial use only)
+  - Motor yacht 50 ft: “[Yatch I (second edition)](https://sketchfab.com/3d-models/b826e1c52d604c599b893967bed8a254)” by dannzjs
+  - Motor yacht 90 ft: “[Yacht](https://sketchfab.com/3d-models/0dd451f295d049cea20c17d3ffa87ee3)” by sergeif
+  - Motor yacht 40 ft: “[motoryacht 35](https://sketchfab.com/3d-models/0bdd7a0de7254426890bb5745bb7da6d)” by angeloraffaelecatalano
+  - Trawler yacht (marina neighbour): “[2002 Grand Banks](https://sketchfab.com/3d-models/14564c5ec6ee4f11a3ea8e213b981cb1)” by boatusfoundation
   - Oil supertanker: “[Oil tanker](https://sketchfab.com/3d-models/none-63339c2e2f274672a9bdcf924864ae62)” by factorydottcat
   - Gas carrier: “[Gas Carrier Ship](https://sketchfab.com/3d-models/none-0fe1b96ac2754fb59e0745443294eb50)” by medialog
   - Bulk carriers: “[Bulk Carrier](https://sketchfab.com/3d-models/none-93c076900f004102b78dfac989efae1d)” by medialog

@@ -22,7 +22,7 @@ export function computeAis() {
     const a = t.ais;
     a.range = c.range; a.brg = Math.atan2(t.st.e - est.e, t.st.n - est.n);
     a.cpa = c.cpa; a.tcpa = c.tcpa; a.sog = Math.hypot(g.vn, g.ve); a.cog = Math.atan2(g.ve, g.vn);
-    a.danger = c.tcpa > 0 && c.tcpa < 600 && c.cpa < cpaLimit(t);
+    a.danger = !t.setup.moored && c.tcpa > 0 && c.tcpa < 600 && c.cpa < cpaLimit(t);
   }
 }
 
@@ -64,7 +64,7 @@ export class AisMap {
     const dpr = Math.min(2, devicePixelRatio || 1);
     if (this.size !== w) { this.size = w; c.width = c.height = Math.round(w * dpr); }
     const g = c.getContext('2d')!, K = D.K, est = S.rt.sensors.out.est, rot = S.view.rot;
-    const list = S.rt.traffic;
+    const list = S.rt.traffic.filter(t => !t.setup.moored);
     // range: fit every target (up to 6 nm), or the one chosen
     const far = Math.max(0.2, ...list.map(t => Math.min(6, t.ais.range / NM * 1.15)));
     this.shown = this.range || (RANGES.find(r => r >= far) ?? 6);
@@ -128,7 +128,7 @@ export class AisMap {
   private html = '';
   /** Under the plot: the selected target in full, otherwise the count and how many are close. */
   private text() {
-    const list = S.rt.traffic, t = S.traffic.sel && list.includes(S.traffic.sel) ? S.traffic.sel : null;
+    const list = S.rt.traffic.filter(t => !t.setup.moored), t = S.traffic.sel && list.includes(S.traffic.sel) ? S.traffic.sel : null;
     let html: string;
     if (t) {
       const a = t.ais, ai = t instanceof TrafficAI ? t : null, st = statusOf(t);

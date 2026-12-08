@@ -161,7 +161,7 @@ export function drawStructures() {
   // the chart draws the land; structures the berth rules put up (a jetty's dolphins and platform) are drawn here
   const charted = !!chartOf(S.sc);
   for (const o of S.sc.obstacles) {
-    if (charted && o.name !== 'dolphin' && o.name !== 'lock gate') continue;
+    if (charted && o.name !== 'dolphin' && o.name !== 'lock gate' && o.name !== 'pontoon') continue;
     polyPath(o.poly); ctx.fillStyle = C.land; ctx.fill();
     ctx.strokeStyle = C['land-edge']; ctx.lineWidth = px(1.5); ctx.stroke();
   }
@@ -516,6 +516,7 @@ export function drawTraffic() {
       ctx.fillStyle = C.hull; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = px(a.danger ? 2.4 : 1.6); ctx.stroke();
       ctx.restore();
     }
+    if (tr.setup.moored) continue;                  // a boat in her berth: the hull only, no AIS label or vector
     ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     const [sx, sy] = toScr(st.n, st.e);
     // course and speed over the ground, as long as the own ship's vector setting
@@ -759,31 +760,6 @@ export function drawOverlay() {
     ctx.fillStyle = C['panel-solid']; ctx.globalAlpha = 0.85; ctx.fillRect(x - w / 2, y - 8, w, 16); ctx.globalAlpha = 1;
     ctx.fillStyle = col; ctx.fillText(txt, x, y);
   };
-  // forward and aft side speed: the two numbers a docking officer watches
-  // (an option: most cargo ships have no wing readout of them, so the officer judges them by eye)
-  if (S.disp.latSpd) for (const [x, lab] of [[SHIP.L * 0.42 - SHIP.xg, 'FWD'], [-SHIP.L * 0.42 - SHIP.xg, 'AFT']] as [number, string][]) {
-    const lat = est.v + est.r * x;
-    const moving = Math.abs(lat) > 0.005, side = lat >= 0 ? 1 : -1;
-    const [ax, ay] = toScr(...bodyToWorld(est, x, side * SHIP.B / 2));
-    const [bx, by] = toScr(...bodyToWorld(est, x, side * (SHIP.B / 2 + 1)));
-    const ux = (bx - ax) / (Math.hypot(bx - ax, by - ay) || 1), uy = (by - ay) / (Math.hypot(bx - ax, by - ay) || 1);
-    const col = !moving ? C.ink : lat < 0 ? C.port : C.stbd;
-    const len = moving ? Math.min(64, 14 + Math.abs(lat) * 160) : 0;
-    const x0 = ax + ux * 6, y0 = ay + uy * 6, x1 = x0 + ux * len, y1 = y0 + uy * len;
-    if (moving) {
-      ctx.strokeStyle = ctx.fillStyle = col; ctx.lineWidth = 4; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
-      const ang = Math.atan2(uy, ux);
-      ctx.beginPath(); ctx.moveTo(x1 + ux * 6, y1 + uy * 6);
-      ctx.lineTo(x1 - 8 * Math.cos(ang - 0.6), y1 - 8 * Math.sin(ang - 0.6)); ctx.lineTo(x1 - 8 * Math.cos(ang + 0.6), y1 - 8 * Math.sin(ang + 0.6));
-      ctx.closePath(); ctx.fill(); ctx.lineCap = 'butt';
-    }
-    ctx.font = `600 14px ${C.fontNum}`;
-    const txt = `${lab} ${latFmt(lat)}`, tw = ctx.measureText(txt).width + 10;
-    const lx = x1 + ux * (tw / 2 + 10), ly = y1 + uy * 16;
-    ctx.fillStyle = C['panel-solid']; ctx.globalAlpha = 0.9; ctx.fillRect(lx - tw / 2, ly - 10, tw, 20); ctx.globalAlpha = 1;
-    ctx.fillStyle = col; ctx.fillText(txt, lx, ly);
-  }
   ctx.font = `500 11px ${C.fontNum}`;
   const placed: [number, number][] = [];
   for (const g of ghostLabels) {

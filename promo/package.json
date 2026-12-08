@@ -1,0 +1,25 @@
+{
+  "name": "shipshape-promo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "capture": "node scripts/capture.mjs scripts/shots.json && node scripts/capture.mjs scripts/shots-yacht.json && node scripts/capture.mjs scripts/shots-chart.json && sh scripts/encode.sh",
+    "music": "python3 scripts/music.py",
+    "vo": "python3 scripts/vo.py",
+    "render": "remotion render src/index.ts Reel out/shipshape-reel.mp4 --codec h264 --crf 18 && remotion render src/index.ts ReelVoice out/shipshape-reel-voice-only.mp4 --codec h264 --crf 18 && remotion render src/index.ts ReelMusic out/shipshape-reel-music-only.mp4 --codec h264 --crf 18 && remotion render src/index.ts Yacht out/shipshape-yacht.mp4 --codec h264 --crf 18 && remotion render src/index.ts YachtVoice out/shipshape-yacht-voice-only.mp4 --codec h264 --crf 18 && remotion render src/index.ts YachtMusic out/shipshape-yacht-music-only.mp4 --codec h264 --crf 18 && remotion render src/index.ts Chart out/shipshape-chart.mp4 --codec h264 --crf 18 && remotion render src/index.ts ChartVoice out/shipshape-chart-voice-only.mp4 --codec h264 --crf 18 && remotion render src/index.ts ChartMusic out/shipshape-chart-music-only.mp4 --codec h264 --crf 18",
+    "cover": "remotion still src/index.ts Cover out/shipshape-reel-cover.jpg && remotion still src/index.ts YachtCover out/shipshape-yacht-cover.jpg && remotion still src/index.ts ChartCover out/shipshape-chart-cover.jpg",
+    "poster": "node poster/render.mjs"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.547",
+    "@remotion/google-fonts": "4.0.547",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "remotion": "4.0.547"
+  },
+  "devDependencies": {
+    "@types/react": "19.1.8",
+    "typescript": "^5.6.3"
+  }
+}

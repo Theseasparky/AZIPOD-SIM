@@ -1,0 +1,10 @@
+[
+ {"name":"p-hero-dusk","q":"scenario=miami-approach&ship=spirit&view=3d&cam=chase&tod=dusk","frames":1,"warm":3,
+  "setup":"A.S.pred.mode=0;A.S.pred.tracks=[];","per":"const l=A.v3.look.chase;l.yaw=-128;l.pitch=9;l.zoom=1.15;"},
+ {"name":"p-hero-night","q":"scenario=miami-terminal-v&ship=spirit&view=3d&cam=chase&tod=night","frames":1,"warm":3,
+  "setup":"A.S.pred.mode=0;A.S.pred.tracks=[];","per":"const l=A.v3.look.chase;l.yaw=-150;l.pitch=12;l.zoom=0.95;"},
+ {"name":"p-yacht","q":"scenario=split-medmoor&ship=superyacht&view=3d&cam=chase&tod=dusk","frames":1,"warm":3,
+  "setup":"A.S.pred.mode=0;A.S.pred.tracks=[];","per":"const l=A.v3.look.chase;l.yaw=-110;l.pitch=10;l.zoom=1.0;"},
+ {"name":"p-chart","clean":false,"q":"scenario=miami-approach&ship=spirit&view=2d&tod=day","frames":1,"warm":3,
+  "setup":"A.S.pred.mode=1;A.S.pred.count=3;A.S.pred.intervalIdx=6;A.S.pred.tracks=[];A.S.view.headUp=true;A.S.view.rot=A.S.rt.state.psi;A.s0=A.S.view.scale;A.S.cmd.pods.forEach(q=>q.alpha=-0.6);for(let i=0;i<500;i++)A.tick(33.333);","per":"A.S.view.scale=A.s0*1.2;"}
+]

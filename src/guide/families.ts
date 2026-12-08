@@ -8,7 +8,8 @@ import type { Fam, Track } from './types';
  *  - asd/rotor: azimuth tugs (the rotor tug has three drives)
  *  - vsp:       Voith Schneider tractor
  *  - twostroke: direct-reversing two-stroke on a telegraph
- *  - cpp:       pitch lever or shaft-speed lever (CPP, geared, electric and turbine twin screws)
+ *  - cpp:       pitch lever or shaft-speed lever (CPP, geared, electric and turbine twin screws; the
+ *               motor yachts' shift/throttle levers too)
  *  - jet:       waterjets
  *  - dp:        dynamic-positioning suites
  */
@@ -18,7 +19,7 @@ export function familyOf(spec: ShipSpec): Fam {
   if (st === 'waterjet') return 'jet';
   if (st === 'vsp') return 'vsp';
   if (st === 'telegraph') return 'twostroke';
-  if (st === 'cpp') return 'cpp';
+  if (st === 'cpp' || st === 'yacht') return 'cpp';
   if (st === 'asd') {
     if (spec.pods.every(p => (p.kind ?? 'azipod') === 'azipod')) return 'pod';
     return spec.pods.length >= 3 ? 'rotor' : 'asd';

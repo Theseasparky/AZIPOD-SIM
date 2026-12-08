@@ -147,7 +147,7 @@ export class Runtime {
 
   passLine(i: number) {
     const ok = passLine(this.state, this.lines[i], this.harbour.bollards, this.index, this.harbour.lineZ?.(this.state));
-    this.alert(ok ? `${this.lines[i].name} ashore` : `${this.lines[i].name}: no bollard within ${LINE.reach} m`, ok ? 'good' : '');
+    this.alert(ok ? `${this.lines[i].name} ashore` : `${this.lines[i].name}: no bollard within ${Math.round(this.lines[i].reach ?? LINE.reach)} m`, ok ? 'good' : '');
     return ok;
   }
   letGo(i: number) { const l = this.lines[i]; l.state = 'stowed'; l.T = 0; }
@@ -194,7 +194,7 @@ export class Runtime {
       else if (l.state === 'fast') { l.mode = order; n++; }
     });
     const where = side === 0 ? 'both sides' : side < 0 ? 'port side' : 'starboard side';
-    if (order === 'pass') this.alert(n ? `${n} line${n > 1 ? 's' : ''} ashore, ${where}${missed ? `; ${missed} with no bollard within ${LINE.reach} m` : ''}` : `No bollard within ${LINE.reach} m, ${where}`, n ? 'good' : '');
+    if (order === 'pass') this.alert(n ? `${n} line${n > 1 ? 's' : ''} ashore, ${where}${missed ? `; ${missed} with no bollard within ${Math.round(this.lines[0]?.reach ?? LINE.reach)} m` : ''}` : `No bollard within ${Math.round(this.lines[0]?.reach ?? LINE.reach)} m, ${where}`, n ? 'good' : '');
     else if (order === 'go' && n) this.alert(`All lines let go, ${where}`, '');
     return n;
   }
