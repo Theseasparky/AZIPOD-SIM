@@ -6,6 +6,7 @@ export default (c: Ctx): Locale => ({
   ui: {
     sim: 'Simulateur', fleet: 'Flotte', places: 'Lieux', skills: 'Manœuvres', learn: 'Apprendre', faq: 'Questions', about: 'À propos', glossary: 'Glossaire', news: 'Nouveautés',
     skip: 'Aller au contenu', mainNav: 'Principal', footNav: 'Pied de page', crumbs: "Fil d'Ariane", language: 'Langue',
+    family: 'Du même auteur',
     byline: 'un simulateur de manœuvre de navires gratuit, par Kal.M', updated: 'page mise à jour le', notNav: "Pour l'entraînement et le plaisir uniquement : ne pas utiliser pour la navigation.",
     offline: 'Copie hors ligne', source: 'Code source sur GitHub',
     openSim: 'Ouvrir le simulateur', open: 'Ouvrir', see: 'Voir', english: 'en anglais',

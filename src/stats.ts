@@ -80,3 +80,8 @@ export function countUse(ship: string, place: string) {
   count(`ship/${ship}`, `Ship: ${ship}`, true);
   count(`place/${place}`, `Place: ${place}`, true);
 }
+/** A tap on a link to one of the author's other apps (once per app start, per app). Only the app's short id is counted. */
+export function countFamily(id: string) {
+  const k = id.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24);
+  if (k) count(`family/${k}`, `Other app: ${k}`, true);
+}

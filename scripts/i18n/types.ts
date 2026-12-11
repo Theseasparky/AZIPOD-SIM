@@ -14,6 +14,8 @@ export interface Locale {
   ui: {
     sim: string; fleet: string; places: string; skills: string; learn: string; faq: string; about: string; glossary: string; news: string;
     skip: string; mainNav: string; footNav: string; crumbs: string; language: string;
+    /** "More from the same author": lead-in of the line that links the author's other apps. */
+    family: string;
     /** "a free ship-handling simulator by Kal.M" */
     byline: string; updated: string; notNav: string; offline: string; source: string;
     openSim: string; open: string; see: string; english: string;

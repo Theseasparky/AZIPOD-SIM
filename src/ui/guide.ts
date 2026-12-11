@@ -1,6 +1,7 @@
 // The training guide's screen: the COACH panel, the menu section and the Reference list. The content and
 // the coach are in src/guide; this file only shows them, and does nothing at all while the guide is off.
 import { S } from './state';
+import { FAMILY, debriefLine } from '../family';
 import { SHIP } from '../physics/ship';
 import { toast } from '../app';
 import { joyLimits } from '../physics/allocation';
@@ -110,7 +111,7 @@ function exView(s: Extract<Session, { kind: 'ex' }>, level: Level) {
   if (run.finished) {
     return {
       head: 'Coach: debrief',
-      body: `<p class="coach-title">${esc(ex.title)}${run.timedOut ? ': time ran out' : ''}</p>${rowsHtml(rows)}<p class="hint">No score: the references are published figures and this model's own limits. Judge it against them.</p>${level === 'explain' ? claimsHtml(ex.real) : ''}`,
+      body: `<p class="coach-title">${esc(ex.title)}${run.timedOut ? ': time ran out' : ''}</p>${rowsHtml(rows)}<p class="hint">No score: the references are published figures and this model's own limits. Judge it against them.</p>${level === 'explain' ? claimsHtml(ex.real) : ''}${debriefLine(FAMILY)}`,
       btns: btn('again', 'AGAIN') + btn('close', 'CLOSE') + btn('more', level === 'explain' ? 'LESS' : 'MORE'),
     };
   }
