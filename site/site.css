@@ -113,4 +113,14 @@ footer.site p { max-width: none; }
 footer.site nav ul { display: flex; flex-wrap: wrap; gap: 0.3rem 1.2rem; list-style: none; padding: 0; margin: 0.6rem 0 0; }
 footer.site nav li { margin: 0; }
 @media (prefers-reduced-motion: no-preference) { a, .btn { transition: color 120ms, filter 120ms; } }
+/* More from the same author: cards on the About page, one line in every footer */
+.family { list-style: none; padding: 0; margin: 0.8rem 0 0; display: grid; gap: 0.7rem; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); }
+.family li { margin: 0; }
+a.fam-card { display: flex; gap: 0.8rem; align-items: flex-start; height: 100%; box-sizing: border-box; padding: 0.8rem 0.9rem; background: var(--paper-2); border: 1px solid var(--rule); border-radius: 4px; text-decoration: none; color: inherit; }
+a.fam-card:hover, a.fam-card:focus-visible { border-color: var(--muted); }
+.fam-icon { flex: none; min-width: 2.4rem; height: 2.4rem; padding: 0 0.3rem; box-sizing: border-box; display: grid; place-items: center; border: 1px solid var(--rule); border-radius: 4px; font-size: 0.75rem; font-weight: 600; color: var(--ink-2); }
+.fam-text { display: grid; gap: 0.15rem; font-size: 0.9rem; line-height: 1.4; }
+.fam-text span { color: var(--ink-2); }
+footer.site .family-foot { margin-top: 0.8rem; }
+footer.site .family-foot a { white-space: nowrap; }
 @media print { header.site nav, .cta, footer.site nav { display: none; } body { background: #fff; color: #000; } }

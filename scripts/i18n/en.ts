@@ -7,6 +7,7 @@ export default (c: Ctx): Locale => ({
   ui: {
     sim: 'Simulator', fleet: 'Fleet', places: 'Places', skills: 'Skills', learn: 'Learn', faq: 'FAQ', about: 'About', glossary: 'Glossary', news: "What's new",
     skip: 'Skip to content', mainNav: 'Main', footNav: 'Footer', crumbs: 'Breadcrumb', language: 'Language',
+    family: 'More from the same author',
     byline: 'a free ship-handling simulator by Kal.M', updated: 'page updated', notNav: 'For training and enjoyment only: not for navigation.',
     offline: 'Offline copy', source: 'Source on GitHub',
     openSim: 'Open the simulator', open: 'Open', see: 'See', english: 'in English',

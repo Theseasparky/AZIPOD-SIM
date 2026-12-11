@@ -6,6 +6,7 @@ export default (c: Ctx): Locale => ({
   ui: {
     sim: 'Simulator', fleet: 'Flota', places: 'Mjesta', skills: 'Manevri', learn: 'Učenje', faq: 'Pitanja', about: 'O projektu', glossary: 'Pojmovnik', news: 'Novosti',
     skip: 'Preskoči na sadržaj', mainNav: 'Glavni izbornik', footNav: 'Podnožje', crumbs: 'Putanja', language: 'Jezik',
+    family: 'Još od istog autora',
     byline: 'besplatni simulator manevriranja brodom, autor Kal.M', updated: 'stranica ažurirana', notNav: 'Samo za obuku i zabavu: nije za navigaciju.',
     offline: 'Izvanmrežna kopija', source: 'Izvorni kod na GitHubu',
     openSim: 'Otvori simulator', open: 'Otvori', see: 'Vidi', english: 'na engleskom',

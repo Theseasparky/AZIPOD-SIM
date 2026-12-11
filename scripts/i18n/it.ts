@@ -6,6 +6,7 @@ export default (c: Ctx): Locale => ({
   ui: {
     sim: 'Simulatore', fleet: 'Flotta', places: 'Luoghi', skills: 'Manovre', learn: 'Impara', faq: 'Domande', about: 'Chi siamo', glossary: 'Glossario', news: 'Novità',
     skip: 'Vai al contenuto', mainNav: 'Principale', footNav: 'Piè di pagina', crumbs: 'Percorso', language: 'Lingua',
+    family: 'Altro dello stesso autore',
     byline: 'un simulatore di manovra navale gratuito, di Kal.M', updated: 'pagina aggiornata il', notNav: 'Solo per addestramento e svago: non per la navigazione.',
     offline: 'Copia offline', source: 'Codice sorgente su GitHub',
     openSim: 'Apri il simulatore', open: 'Apri', see: 'Vedi', english: 'in inglese',

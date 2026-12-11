@@ -1,4 +1,5 @@
 // Sign-convention and behaviour regression tests. Run: npm test
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { SHIP, DEG, KN } from '../src/physics/ship';
 import { buildHull, setHull } from '../src/physics/contact';
@@ -236,6 +237,7 @@ test('Paspaley Pearl tracks straight with her pods centred: < 0.5°/min swing', 
 console.log('control feel');
 import { ANCHOR, SHACKLE, anchorGear, catenary } from '../src/physics/anchor';
 import { comeBack, countUrl, daysBand, gapBand, mayCount } from '../src/stats';
+import { DEBRIEF_APP, FAMILY, cardsHtml, debriefLine, footerLine } from '../src/family';
 import { AngleDetent, LinearDetent, CONTROL, onFeel, nudgeAngle, nudgeLinear, nudgeOrder, type Feel } from '../src/ui/controls';
 {
   const felt: [Feel, boolean][] = [];
@@ -1635,6 +1637,37 @@ test('usage counts: coming back is counted in coarse bands, and a count carries 
   assert.equal(u.host, 'shipshape.goatcounter.com');
   assert.deepEqual([...u.searchParams.keys()].sort(), ['e', 'p', 'rnd', 't']);                 // a path, a title, the event flag and a cache-buster: nothing else
   assert.deepEqual([...new URL(countUrl('shipshape', '/app', 'SHIPSHAPE 5.3.0', false, 'abcde')).searchParams.keys()].sort(), ['p', 'rnd', 't']);
+});
+
+console.log('More from the same author');
+test('more from the same author: the built-in list is the MoY and AEC apps, https only, without SHIPSHAPE itself', () => {
+  assert.deepEqual(FAMILY.map(a => a.id), ['moy', 'aec']);
+  for (const a of FAMILY) { assert.equal(new URL(a.url).protocol, 'https:'); assert.ok(a.line.length > 10 && a.line.length <= 200); }
+  assert.ok(!FAMILY.some(a => /shipshape/i.test(a.id + a.url)));
+  assert.ok(FAMILY.some(a => a.id === DEBRIEF_APP));
+});
+test('more from the same author: no brand or hub in what is shown, and no list is fetched or cached', () => {
+  for (const a of FAMILY) assert.ok(!/skipjack/i.test(a.id + a.name + a.line + a.icon), a.id);           // shown text and the counted id only
+  const read = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  for (const f of ['../src/family.ts', '../src/app.ts', '../vite.config.ts']) assert.ok(!/apps\.json/.test(read(f)), f);
+  assert.ok(!/fetch\(/.test(read('../src/family.ts')) && !/cacheName: 'family'/.test(read('../vite.config.ts')));
+});
+test('more from the same author: cards, footer and the debrief line carry only escaped text and the click id; nothing else is counted', () => {
+  const html = cardsHtml(FAMILY);
+  assert.equal((html.match(/data-family="/g) ?? []).length, FAMILY.length);
+  assert.ok(/rel="noopener"/.test(html) && !html.includes('shipshape'));
+  assert.ok(cardsHtml([{ id: 'x', name: '<b>X</b>', line: 'a"b', url: 'https://example.org/', icon: 'X' }]).includes('&lt;b&gt;X&lt;/b&gt;'));
+  assert.ok(footerLine(FAMILY, 'More from the same author').includes('MoY 200 Trainer'));
+  const dl = debriefLine(FAMILY); assert.ok(dl.includes('moy.skipjack.app') && dl.includes('data-family="moy"') && !/pop|modal/i.test(dl));
+  assert.equal(debriefLine(FAMILY.filter(a => a.id !== 'moy')), '');                                  // no such app in the list: no line
+  const u = new URL(countUrl('shipshape', 'family/moy', 'Other app: moy', true, 'abcde'));
+  assert.deepEqual([...u.searchParams.keys()].sort(), ['e', 'p', 'rnd', 't']);
+});
+test('more from the same author: Credits holds the list, and nothing about it runs at launch', () => {
+  const idx = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.ok(idx.includes('id="family-box"') && /Credits[\s\S]*family-box[\s\S]*Typeface/.test(idx));
+  const app = readFileSync(new URL('../src/app.ts', import.meta.url), 'utf8');
+  assert.ok(!/toast\([^)]*(family|other app)/i.test(app));                                            // no pop-up or toast about the other apps
 });
 
 console.log('Port of Split (open data)');

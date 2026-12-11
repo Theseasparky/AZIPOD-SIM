@@ -16,6 +16,7 @@ import type { Card, Claim, Exercise, Procedure, Track } from '../src/guide/types
 import pkg from '../package.json';
 import { GLOSSARY } from './site-glossary';
 import { SKILLS } from './site-skills';
+import { FAMILY, cardsHtml, footerLine } from '../src/family';
 import type { Ctx, Lang, Locale } from './i18n/types';
 import en from './i18n/en';
 import es from './i18n/es';
@@ -148,6 +149,7 @@ ${p.body}
 <footer class="site"><div class="wrap">
 <p>SHIPSHAPE ${pkg.version} · ${u.byline} · ${u.updated} <time datetime="${TODAY}">${TODAY}</time>. ${u.notNav}</p>
 <nav aria-label="${u.footNav}"><ul>${footFor(L).map(([h, t]) => `<li><a href="${h}">${t}</a></li>`).join('')}<li><a href="/shipshape-offline.html">${u.offline}</a></li><li><a href="${REPO}">${u.source}</a></li></ul></nav>
+${footerLine(FAMILY, u.family)}
 </div></footer>
 </body>
 </html>
@@ -489,6 +491,7 @@ pages.push({
 <h2>Privacy</h2><p>No account, no cookies and no personal data. Where anonymous counts are switched on, only aggregated figures are kept (visits, which ships and places are opened, and a rough band of how often people come back), and the setting can be turned off in the menu.</p>
 <h2>Who made it</h2><p>SHIPSHAPE is developed by <b>Kal.M</b>, a ship's captain and maritime systems enthusiast. Questions, feedback or collaborations: Instagram <a href="https://www.instagram.com/snowskyz/" rel="noopener">@snowskyz</a>. The source is on <a href="${REPO}">GitHub</a>.</p>
 <h2>Citing SHIPSHAPE</h2><p>If you use SHIPSHAPE in teaching, writing or research, please cite it as:</p><p><cite>Kal.M (${TODAY.slice(0, 4)}). SHIPSHAPE: a ship-handling simulator for the web (version ${pkg.version}). ${SITE}/</cite></p>
+<h2>More from the same author</h2><p>Other free maritime apps by Kal.M.</p>${cardsHtml(FAMILY)}
 <h2>Credits</h2><p>Typeface Geologica, by the Geologica Project Authors, under the SIL Open Font License 1.1. Chart data from NOAA, Rijkswaterstaat, EMODnet and OpenStreetMap contributors (ODbL). 3D ship models are credited by name in the simulator's menu.</p>`,
   md: `# About SHIPSHAPE\n\n${ABOUT.what}\n\n## Why it exists\n\n${ABOUT.why}\n\n## What is modelled\n\n${ABOUT.model}\n\n## Who made it\n\nDeveloped by Kal.M, a ship's captain and maritime systems enthusiast.\n\nNot for navigation.`,
 });
@@ -572,6 +575,7 @@ ${figure(shot('places/split-medmoor.jpg', `${L.skills.items['mediterranean-moori
 <h2>${esc(A.h.privacy)}</h2><p>${esc(A.privacy)}</p>
 <h2>${esc(A.h.who)}</h2><p>${esc(A.who)} Instagram <a href="https://www.instagram.com/snowskyz/" rel="noopener">@snowskyz</a> · <a href="${REPO}">GitHub</a></p>
 <h2>${esc(A.h.cite)}</h2><p>${esc(A.citeIntro)}</p><p><cite>Kal.M (${CTX.year}). SHIPSHAPE: a ship-handling simulator for the web (version ${pkg.version}). ${SITE}/</cite></p>
+<h2>${esc(u.family)}</h2>${cardsHtml(FAMILY)}
 <h2>${esc(A.h.credits)}</h2><p>${esc(A.credits)}</p>`,
     md: `# ${A.h1}\n\n${A.what}\n\n## ${A.h.why}\n\n${A.why}\n\n## ${A.h.model}\n\n${A.model}`,
   });

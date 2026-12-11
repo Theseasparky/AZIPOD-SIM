@@ -3,7 +3,8 @@
 import MODELS from './view3d/models/models.json';
 import { registerSW } from 'virtual:pwa-register';
 import { AREA_FILES } from './scenes/areafetch';
-import { countVisit, setStats, statsOn, statsSite } from './stats';
+import { countFamily, countVisit, setStats, statsOn, statsSite } from './stats';
+import { FAMILY, cardsHtml } from './family';
 
 const $ = (id: string) => document.getElementById(id)!;
 const store = {
@@ -56,6 +57,7 @@ export function initApp(onGateClosed: () => void) {
   };
   addEventListener('appinstalled', () => { $('b-install').hidden = true; toast('Installed. Open SHIPSHAPE from your home screen or app list.'); });
   renderAbout();
+  renderFamily();
 }
 
 function afterGate() {
@@ -99,4 +101,15 @@ export function persist<T extends object>(key: string, snapshot: () => T, apply:
   if (raw) { try { apply(JSON.parse(raw)); } catch { /* ignore */ } }
   let last = '';
   setInterval(() => { const s = JSON.stringify(snapshot()); if (s !== last) { last = s; store.set(key, s); } }, 2000);
+}
+
+/** "More from the same author" in Menu → Credits: the built-in list; a tap on a card is counted. */
+function renderFamily() {
+  const box = document.getElementById('family-box');
+  if (!box) return;
+  box.innerHTML = cardsHtml(FAMILY);
+  document.addEventListener('click', e => {
+    const a = (e.target as Element | null)?.closest<HTMLElement>('[data-family]');
+    if (a?.dataset.family) countFamily(a.dataset.family);
+  });
 }

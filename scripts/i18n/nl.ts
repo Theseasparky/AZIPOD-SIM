@@ -6,6 +6,7 @@ export default (c: Ctx): Locale => ({
   ui: {
     sim: 'Simulator', fleet: 'Vloot', places: 'Plaatsen', skills: 'Manoeuvres', learn: 'Leren', faq: 'Vragen', about: 'Over', glossary: 'Woordenlijst', news: 'Nieuws',
     skip: 'Naar de inhoud', mainNav: 'Hoofdmenu', footNav: 'Voettekst', crumbs: 'Kruimelpad', language: 'Taal',
+    family: 'Meer van dezelfde auteur',
     byline: 'een gratis scheepsmanoeuvreersimulator van Kal.M', updated: 'pagina bijgewerkt op', notNav: 'Alleen voor training en plezier: niet voor navigatie.',
     offline: 'Offline kopie', source: 'Broncode op GitHub',
     openSim: 'Open de simulator', open: 'Openen', see: 'Zie', english: 'in het Engels',

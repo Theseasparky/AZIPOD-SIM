@@ -6,6 +6,7 @@ export default (c: Ctx): Locale => ({
   ui: {
     sim: 'Simulator', fleet: 'Flotte', places: 'Orte', skills: 'Manöver', learn: 'Lernen', faq: 'Fragen', about: 'Über', glossary: 'Glossar', news: 'Neuigkeiten',
     skip: 'Zum Inhalt springen', mainNav: 'Hauptmenü', footNav: 'Fußzeile', crumbs: 'Brotkrümelnavigation', language: 'Sprache',
+    family: 'Mehr vom selben Autor',
     byline: 'ein kostenloser Schiffsführungssimulator von Kal.M', updated: 'Seite aktualisiert am', notNav: 'Nur für Ausbildung und Unterhaltung: nicht zur Navigation.',
     offline: 'Offline-Kopie', source: 'Quellcode auf GitHub',
     openSim: 'Simulator öffnen', open: 'Öffnen', see: 'Siehe', english: 'auf Englisch',
