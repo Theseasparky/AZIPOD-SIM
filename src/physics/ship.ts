@@ -4,6 +4,7 @@
 // ideal-fluid (added-mass, handled by C_A incl. Munk moment) and viscous remainder (D).
 
 import { RHO, NU_W, G, DEG } from './consts';
+import { DEEP, crossFlowRegression, kijimaLinear, shallowFactors, type CrossFlow } from './hull/unified';
 import { KVLCC2 } from '../ships/kvlcc2';
 import { KCS, PANAMAX, KVLCC2_BALLAST } from '../ships/cargo';
 import { CB_BALTIC, CB_BALTIC_BALLAST } from '../ships/cbbaltic';
@@ -142,6 +143,9 @@ export interface ShipSpec {
   sternThruster?: { x: number; Tmax: number; P: number; onOff?: boolean };
   station?: StationKind;      // default 'azipod'
   mmg?: MmgHull;              // published MMG hull derivatives (replace Clarke at manoeuvring speeds)
+  /** The unified hull model (Yoshimura et al. 2009) and where its coefficients come from; ships without it
+   *  keep the Clarke + cross-flow strip model. */
+  hull?: HullModelSpec;
   type?: string;              // ship type for the fleet picker (cruise, tanker, container…)
   hullForm?: 'ship' | 'tug' | 'cat' | 'barge';
   /** Catamaran demi-hulls: beam and block coefficient of one hull, centreline offset of each hull [m]. */
@@ -162,13 +166,36 @@ export interface ShipSpec {
   hullT?: number;
 }
 
+/** How a ship's hull forces are modelled, and how good the data behind them is. */
+export interface HullModelSpec {
+  model: 'unified';
+  /** captive: published captive-test coefficients for this hull; scaled: taken from a near-sister hull;
+   *  empirical: published regression formulas from the main dimensions. */
+  class: 'captive' | 'scaled' | 'empirical';
+  /** Cross-flow coefficients measured on this or a sister hull; default: the Yoshimura (2009) regressions. */
+  cross?: CrossFlow;
+  /** Shallow-water factors: the published set of Taimuri et al. (2020) (default; checked on VLCC, container and
+   *  frigate hulls, Cb·B/T about 2–3.5), or the older power laws for hulls far outside that range (barges). */
+  shallow?: 'published' | 'power-law';
+  source: string;
+}
+
 /** MMG standard-method hull: non-dimensional derivatives about midship, ÷ ½ρ L d U² (forces), ÷ ½ρ L² d U² (moment). */
 export interface MmgHull {
   xG: number;                 // CG ahead of midship [m]
-  mx: number; my: number; Jz: number;   // added masses ÷ ½ρL²d, ½ρL²d, ½ρL⁴d
-  R0: number; Xvv: number; Xvr: number; Xrr: number; Xvvvv: number;
+  /** Added masses ÷ ½ρL²d, ½ρL²d, ½ρL⁴d; left out where the source's are not trusted (the Clarke values stay). */
+  mx?: number; my?: number; Jz?: number;
+  /** Length the coefficients are made non-dimensional with, where it is not Lpp (pusher–barge systems: overall length). */
+  Lref?: number;
+  /** Where the tests reached, as fade-out windows [from, to] in forward speed u [m/s], |v′| = |sin β| and |r′|;
+   *  outside them the low-speed model takes over (default: u 0.6–1.8, |v′| 0.55–0.85, |r′| 0.9–1.4). */
+  range?: { u?: [number, number]; v?: [number, number]; r?: [number, number] };
+  /** Bare-hull resistance ÷ ½ρLdU²; left out where the source gives none (the simulator's own resistance stays). */
+  R0?: number; Xvv: number; Xvr: number; Xrr: number; Xvvvv: number;
   Yv: number; Yr: number; Yvvv: number; Yvvr: number; Yvrr: number; Yrrr: number;
   Nv: number; Nr: number; Nvvv: number; Nvvr: number; Nvrr: number; Nrrr: number;
+  /** Quadratic |v|v and |r|r damping terms, for sources that fit those instead of the cubics (all default 0). */
+  Yvav?: number; Yrar?: number; Nvav?: number; Nrar?: number;
   kzz?: number;               // yaw radius of gyration ÷ L (default 0.25)
   source: string;
 }
@@ -226,6 +253,23 @@ export const BECANCOUR: ShipSpec = {
   },
 };
 
+/** Kim, Yoon, Kim & Son (2013), J. Soc. Nav. Archit. Korea 50(6):429–435, Table 4: captive tests (KRISO towing tank, 1:52)
+ *  of a 243 × 36 × 8.3 m twin-pod cruise ship, drift to 20°, circular motion to r′ 1.0, pure yaw to r′ 2.2, at 8 kn.
+ *  The paper non-dimensionalises with ½ρL²U² (and ½ρL³U²), the table values times L/T (4.673/0.160 = 29.2) give the MMG
+ *  form used here. Its hull model has |v|v and |r|r damping instead of cubics. The cross-flow coefficients
+ *  (C_D0 0.695, C_rY 1.134, C_rN 1.316) are the paper's own, from crabbing and still-turn tests. Applied to the
+ *  Lady-class hull (L/B 6.6 and B/T 4.7 against 6.75 and 4.3) as a scaled model, not as measured on this ship.
+ *  No resistance is tabulated: the simulator's stays. Added mass: Y′v̇ and N′ṙ; mass and X added mass stay Clarke's. */
+const LADY_MMG: MmgHull = {
+  xG: -4, my: 0.14428, Jz: 0.00371, kzz: 0.25,
+  Xvv: -0.01592, Xvr: 0.09288, Xrr: 0.00318, Xvvvv: 0,
+  Yv: -0.13905, Yr: 0.02699, Yvvv: 0, Yvvr: 0.07839, Yvrr: -0.10292, Yrrr: 0,
+  Nv: -0.0896, Nr: -0.029, Nvvv: 0, Nvvr: -0.01393, Nvrr: 0.00686, Nrrr: 0,
+  Yvav: -0.6758, Yrar: -0.04171, Nvav: -0.06785, Nrar: -0.03756,
+  range: { u: [2, 4], v: [0.34, 0.55], r: [1, 1.6] },
+  source: 'Kim et al. (2013) twin-pod cruise ship captive tests (Table 4)',
+};
+
 /**
  * Lady-class 278 m cruise ship, modelled on the published particulars of Valiant Lady
  * (Fincantieri 2021): 278 m LOA, 38 m beam, 8.05 m draught, 110,000 GT, 2 × 16 MW ABB Azipod XO,
@@ -236,13 +280,15 @@ export const LADY: ShipSpec = {
   id: 'lady', LOA: 278, vmaxKn: 22.4,
   name: 'Lady-class 278 m',
   note: 'Modelled on Valiant Lady\'s published particulars (278 m, 38 m beam, 8.05 m draught, 2 × 16 MW Azipods). Bow thrusters, hull form and windage are estimates; this is not the real ship\'s manoeuvring data.',
-  L: 250, B: 38, T: 8.05, Cb: 0.68, xg: -4,
+  L: 250, B: 38, T: 8.05, Cb: 0.68, xg: 0,       // body origin at midship, the CG 4 m aft of it
+  mmg: LADY_MMG,
+  hull: { model: 'unified', class: 'scaled', cross: { CD: 0.69537, CrY: 1.13405, CrN: 1.3155, source: 'Kim et al. (2013) crabbing and still-turn tests' }, source: 'Kim et al. (2013) twin-pod cruise ship captive tests, scaled to this hull' },
   pods: [
-    { label: 'PORT', x: -113, y: -9.5, Tb: 1.9e6, asternFrac: 0.75, strutArea: 55, D: 6.0, P: 16e6, slewMul: 1, thrustMul: 1, alphaOffset: 0 },
-    { label: 'STBD', x: -113, y: 9.5, Tb: 1.9e6, asternFrac: 0.75, strutArea: 55, D: 6.0, P: 16e6, slewMul: 1.04, thrustMul: 0.98, alphaOffset: 0.4 * DEG },
+    { label: 'PORT', x: -117, y: -9.5, Tb: 1.9e6, asternFrac: 0.75, strutArea: 55, D: 6.0, P: 16e6, slewMul: 1, thrustMul: 1, alphaOffset: 0 },
+    { label: 'STBD', x: -117, y: 9.5, Tb: 1.9e6, asternFrac: 0.75, strutArea: 55, D: 6.0, P: 16e6, slewMul: 1.04, thrustMul: 0.98, alphaOffset: 0.4 * DEG },
   ],
-  bowThruster: { x: 112, Tmax: 3 * 330e3, P: 3 * 3e6 },
-  windage: { AF: 1650, AL: 10200, cx: 0.7, cy: 0.9, cn: 0.1, xw: 4 },
+  bowThruster: { x: 108, Tmax: 3 * 330e3, P: 3 * 3e6 },
+  windage: { AF: 1650, AL: 10200, cx: 0.7, cy: 0.9, cn: 0.1, xw: 0 },
   wake: 0.1, tded: 0.1, Vzero: 20, Cd: 0.72, formFactor: 1.2,
   podSlew: 6 * DEG,
   podRpmTime: 30,
@@ -250,7 +296,7 @@ export const LADY: ShipSpec = {
   revInterlock: 0.28,
   btRpmTime: 10,
   powerAvail: 38e6,
-  bridgeX: 98,
+  bridgeX: 94,
   ramK: 0.85,
   look: {
     freeboard: 11, bridgeH: 36, bridgeLen: 10, wingOut: 1.5,
@@ -317,6 +363,10 @@ export interface Hydro {
   S: number; strips: { x: number; dx: number }[]; cfK: number;
   fsh: number; fam: number; hT: number; rShallow: number;
   catY: number;                // catamaran: offset of each demi-hull (yaw damping from their resistance)
+  /** Unified hull (Yoshimura 2009): cross-flow yaw factors, and the x of midship rel. the reference point. */
+  unified: boolean; CrY: number; CrN: number; xMid: number; Xvr: number;
+  /** Published shallow-water multipliers (unified hulls; all 1 otherwise). */
+  sh: import('./hull/unified').Shallow;
   prime: Record<string, number>;
 }
 
@@ -383,19 +433,38 @@ export function deriveHydro(s: ShipSpec, depth: number): Hydro {
   if (s.mmg) {
     // published captive-test values: MMG non-dimensionals (÷ ½ρLd·U², ½ρL²d) → Clarke primes (× d/L).
     // Body origin is midship; the CG sits xG ahead of it, as in the MMG equations of motion.
-    const c = s.mmg, dL = T / L;
-    Yvd_p = -c.my * dL; Yrd_p = 0; Nvd_p = 0; Nrd_p = -c.Jz * dL;
-    Yv_p = c.Yv * dL; Yr_p = c.Yr * dL; Nv_p = c.Nv * dL; Nr_p = c.Nr * dL;
+    const c = s.mmg, dL = T / L, rl = (c.Lref ?? L) / L;      // coefficients may be made non-dimensional with another length
+    if (c.my !== undefined && c.Jz !== undefined) { Yvd_p = -c.my * dL; Yrd_p = 0; Nvd_p = 0; Nrd_p = -c.Jz * dL; }
+    Yv_p = c.Yv * rl * dL; Yr_p = c.Yr * rl * rl * dL; Nv_p = c.Nv * rl * rl * dL; Nr_p = c.Nr * rl ** 3 * dL;
     xgDyn = c.xG;
     Iz = m * ((c.kzz ?? 0.25) * L) ** 2 + m * c.xG ** 2;
-    XudM = -c.mx * 0.5 * RHO * L * L * T;
+    if (c.mx !== undefined) XudM = -c.mx * 0.5 * RHO * L * L * T;
   }
 
+  // Unified hull: linear derivatives from captive tests or Kijima's regression, shallow water from the
+  // published factors (replacing the fsh/fam power laws), cross-flow drag from Yoshimura (2009).
+  const uni = s.hull?.model === 'unified';
+  const sh = uni ? shallowFactors(s, depth, s.hull!.shallow) : DEEP;
+  let cross: CrossFlow | null = null, XvrP = 0;
+  if (uni) {
+    const dL = T / L;
+    if (s.mmg) {
+      // captive derivatives (already in Yv_p … Nr_p above), now with the published shallow-water factors
+      Yv_p *= sh.Yv; Yr_p *= sh.Yr; Nv_p *= sh.Nv; Nr_p *= sh.Nr;
+      XvrP = s.mmg.Xvr * 0.5 * RHO * (s.mmg.Lref ?? L) * T * (s.mmg.Lref ?? L);
+    } else {
+      const lin = kijimaLinear(s, -Yvd_p / dL);
+      Yv_p = lin.Yv * sh.Yv * dL; Yr_p = lin.Yr * sh.Yr * dL; Nv_p = lin.Nv * sh.Nv * dL; Nr_p = lin.Nr * sh.Nr * dL;
+      XvrP = lin.Xvr * 0.5 * RHO * L * T * L;
+    }
+    cross = s.hull!.cross ?? crossFlowRegression(s);
+  }
+  const famY = uni ? sh.gv : fam, famN = uni ? sh.gnr : fam;
   const q3 = 0.5 * RHO * L ** 3, q4 = q3 * L, q5 = q4 * L;
   const Xud = XudM;
-  const Yvd = Yvd_p * q3 * fam;
-  const Ycross = 0.5 * (Yrd_p + Nvd_p) * q4 * fam; // symmetric M
-  const Nrd = Nrd_p * q5 * fam;
+  const Yvd = Yvd_p * q3 * famY;
+  const Ycross = 0.5 * (Yrd_p + Nvd_p) * q4 * famY; // symmetric M
+  const Nrd = Nrd_p * q5 * famN;
   const Xud_p = Xud / q3;
   const symX_p = 0.5 * (Yrd_p + Nvd_p);
 
@@ -423,12 +492,13 @@ export function deriveHydro(s: ShipSpec, depth: number): Hydro {
   return {
     m, Iz, xg: xgDyn, Xud, Yvd, Yrd: Ycross, Nvd: Ycross, Nrd,
     M, Minv: inv3(M),
-    kYv: q2 * YvD * fsh, kYr: q3 * YrD, kNv: q3 * NvD, kNr: q4 * NrD * fsh,
+    kYv: q2 * YvD * (uni ? 1 : fsh), kYr: q3 * YrD, kNv: q3 * NvD, kNr: q4 * NrD * (uni ? 1 : fsh),
     // Tiny residual linear damping (wave radiation / laminar creep). Kept an order of
     // magnitude below the quadratic terms at berthing speeds; surge term fades out above 1 m/s.
     Xlin: m / 4000, Ylin: (m - Yvd) / 3000, Nlin: (Iz - Nrd) / 3000,
-    S, strips, cfK: 0.5 * RHO * T * s.Cd * fsh,
+    S, strips, cfK: cross ? 0.5 * RHO * T * cross.CD * sh.CD : 0.5 * RHO * T * s.Cd * fsh,
     fsh, fam, hT, rShallow: isFinite(hT) ? 1 + 0.6 / (hT * hT) : 1, catY: s.demi?.y ?? 0,
+    unified: uni, CrY: cross?.CrY ?? 1, CrN: cross?.CrN ?? 1, xMid: -s.xg, Xvr: XvrP, sh,
     prime: { Yvd_p, Yrd_p, Nvd_p, Nrd_p, Yv_p, Yr_p, Nv_p, Nr_p, YvD, YrD, NvD, NrD, munk: Yvd_p - Xud_p },
   };
 }
