@@ -1,0 +1,12 @@
+{
+  "id": "ftl", "name": "Fort Lauderdale: Port Everglades, the Intracoastal and the New River",
+  "bbox": [26.075, -80.185, 26.135, -80.09],
+  "origin": [26.105, -80.13],
+  "datum": "MLLW", "iala": "B", "landHeight": 2.0,
+  "sources": { "noaa": { "minBand": 5 } },
+  "grids": [
+    { "cell": 40, "bbox": [26.075, -80.185, 26.135, -80.09] },
+    { "cell": 8, "bbox": [26.08, -80.18, 26.13, -80.10] }
+  ],
+  "cap": 40
+}

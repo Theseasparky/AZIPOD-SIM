@@ -10,7 +10,10 @@ import { AisMap, computeAis } from './ui/ais';
 import { drawDamagePlan, renderDamage } from './ui/dmgpanel';
 import { EditMode, editAt, loadBerth, resetBerth } from './ui/berthedit';
 import { initBerthPicker, renderBerthPicker, targetFor } from './ui/berthpicker';
+import { addShipFenderAt, clearShipFenders, cycleShipFenderSize, loadShipFenders, removeShipFenderNear, shipFenderCount } from './ui/shipfenders';
+import { SPEEDS_KN, pick as startPick, saveStart, savedStart } from './ui/startpick';
 import { initLockPanel, updateLockPanel } from './ui/lockpanel';
+import { initBridgePanel, updateBridgePanel } from './ui/bridgepanel';
 import { initGuide, resetGuide, updateGuide } from './ui/guide';
 import type { Exercise } from './guide/types';
 import { nearestBerth, type BerthSpec } from './physics/berths';
@@ -21,7 +24,8 @@ import { makeState, wrap } from './physics/sim';
 import { DT, LeverMode, Runtime } from './physics/runtime';
 import { LINE, WinchMode, lineSide } from './physics/mooring';
 import type { Alt, PredictJob, Track } from './physics/predict';
-import { SCENARIOS, OPEN_WATER, safeStart, Scenario, berthFor, currentField, depthAt, fits, navDepthAt, waterOf, type Water } from './scenarios';
+import { SCENARIOS, OPEN_WATER, safeStart, startDepthOk, Scenario, berthFor, currentField, currentNow, streamFactor, depthAt, fits, navDepthAt, waterOf, type Water } from './scenarios';
+import { TIDE_STAGES, type TideStage } from './physics/levels';
 import { ensureScenario } from './scenes/loaders';
 import { AREAS } from './scenes/areas';
 import { loadChart } from './ui/chart';
@@ -48,7 +52,9 @@ function applyEnv() {
   rt.env.windSpeed = S.env.windKn * KN;
   rt.env.windFrom = S.env.windFrom * DEG;
   rt.env.gusts = S.env.gusts;
-  rt.env.current = currentField(S.sc, S.env.curKn, S.env.curSet);
+  const base = currentField(S.sc, S.env.curKn, S.env.curSet), sc = S.sc;
+  // a tidal stream floods and ebbs with the tide: slack at high and low water, strongest half-way
+  rt.env.current = sc.tidalStream ? (n, e) => { const f = streamFactor(sc, rt.state.t), c = base(n, e); return [c[0] * f, c[1] * f]; } : base;
   syncEnvUI();
 }
 
@@ -57,19 +63,27 @@ function loadScenario(sc: Scenario, at?: { n: number; e: number; psi: number; kn
   S.sc = sc;
   loadBerth();                                            // this device's own fenders and bollards, if any
   postHarbour();                                          // …and the predictor worker sees the same ones
-  setEdit(null);
+  setEdit(null); closeStartPick();
   const shipChanged = setShip(S.shipId ?? sc.ship ?? 'becancour') !== S.rt?.spec;
   if (sc.berthFace) sc.berth = berthFor(sc, SHIP.B, 0);
+  else if (sc.pose) { const p = sc.pose(SHIP); sc.berth = { n: p.n, e: p.e, psi: p.psi }; sc.mooringSide = p.side; }
   S.berth.target = targetFor(sc);
   if (shipChanged) {
     setHull(buildHull(SHIP.L, SHIP.B, SHIP.xg, SHIP.LOA));
     sheetStarted = false;                 // pilot card, trials: recompute for this ship
   }
+  // the player's own start for this scenario, if they chose one on the chart
+  const mine = at ? null : savedStart(sc);
+  if (mine) {
+    const w = startDepthOk(sc, mine, SHIP.LOA, SHIP.B, SHIP.T);
+    setTimeout(() => toast(w.ok ? 'Starting where you chose. Berth menu → Choose start on the chart to change it.'
+      : `Starting where you chose, but ${isFinite(w.least) ? `there is only ${w.least.toFixed(1)} m there for the ${SHIP.name}'s ${SHIP.T} m draught` : 'she lies in a quay there'}.`), 300);
+  }
   // a ship that draws too much for the start spot starts on the nearest deep-enough water instead
-  const s0 = at ? { ...at, moved: 0 } : safeStart(sc, SHIP.LOA, SHIP.B, SHIP.T);
+  const s0 = at ? { ...at, moved: 0 } : mine ? { ...mine, moved: 0 } : safeStart(sc, SHIP.LOA, SHIP.B, SHIP.T);
   if (s0.moved > 1) setTimeout(() => toast(`Too shallow for the ${SHIP.name} at the usual start: she starts ${s0.moved.toFixed(0)} m away, in deeper water.`), 300);
   const st = makeState(SHIP, s0.n, s0.e, s0.psi, s0.kn);
-  const kn0 = at ? at.kn : sc.start.kn, rpm0 = Math.min(1, kn0 / SHIP.vmaxKn);
+  const kn0 = at ? at.kn : mine ? mine.kn : sc.start.kn, rpm0 = Math.min(1, kn0 / SHIP.vmaxKn);
   st.pods.forEach(p => (p.rpm = rpm0));
   S.cmd = { pods: SHIP.pods.map(() => ({ alpha: 0, rpm: rpm0 })), bt: 0, mode: 'twin' };
   // shaft ships start on the nearest telegraph step (or pitch), engine running
@@ -79,16 +93,21 @@ function loadScenario(sc: Scenario, at?: { n: number; e: number; psi: number; kn
   });
   if (SHIP.sternThruster) S.cmd.sbt = 0;
   Object.assign(S.env, { windKn: sc.windKn, windFrom: sc.windFrom, curKn: sc.currentKn, curSet: sc.currentSet, gusts: sc.gusts });
+  // the tide where the player last put it (high water unless they chose otherwise)
+  if (sc.tidalStream && sc.levels) sc.levels.tideT0 = TIDE_STAGES.find(x => x.id === S.env.tide)?.t0 ?? 0;
   // tide, canal and lock: the level where the ship is, and the lock master
   const water = S.water = waterOf(sc, () => st.t);
   S.rt = new Runtime(SHIP, st, S.cmd,
     { windSpeed: 0, windFrom: 0, gusts: false, current: () => [0, 0], depth: sc.depth },
     { obstacles: sc.obstacles, fenders: sc.fenders, bollards: sc.bollards, depthAt: water?.depthAt ?? depthAt(sc), tugBP: sc.tugBP,
+      bridges: sc.bridges, bridgeLevel: () => water?.level('outer') ?? sc.tide ?? 0,
       ...(water ? { lock: water.lock ?? undefined, lineZ: lineHeights(sc, water, SHIP) } : {}),
       // lines on the side she lies to at the berth she makes for; any berth with bollards can take them
       mooringSide: S.berth.target?.side ?? sc.mooringSide ?? (sc.bollards.length ? -1 : undefined),
       tugSide: SHIP.towPoints || !sc.tugSide ? undefined : S.berth.pick?.sc === sc.id ? (-S.berth.pick.side as -1 | 1) : sc.tugSide });
+  if (sc.linesBoth) S.rt.setMooringSide(0);
   S.rt.sensors.mode = S.sensMode;
+  loadShipFenders();                                      // the fenders this device hangs over her side
   if (sc.escort) S.rt.attachEscort(sc.escort, SHIPS[sc.escort.ship]);
   if (sc.dpScript) S.rt.dpScript = sc.dpScript.map(x => ({ ...x }));
   if (sc.traffic) S.rt.traffic = sc.traffic.map(t => new Traffic(SHIPS[t.ship], t));
@@ -103,8 +122,8 @@ function loadScenario(sc: Scenario, at?: { n: number; e: number; psi: number; kn
   S.pred.tracks = [];
   S.quay.forEach(q => { q.d = Infinity; q.rate = 0; });
   $('b-lines').hidden = !S.rt.lines.length; $('b-tugs').hidden = !S.rt.tugs.length;     // a tug as own ship does not call tugs
-  $('p-lines').hidden = $('p-tugs').hidden = $('p-dmg').hidden = true;
-  initLockPanel();
+  $('p-lines').hidden = $('p-bridge').hidden = $('p-tugs').hidden = $('p-dmg').hidden = true;
+  initLockPanel(); initBridgePanel();
   resetGuide();
   ($('bt') as HTMLInputElement).value = '0';
   setLever('twin');
@@ -131,7 +150,7 @@ function lineHeights(sc: Scenario, w: Water, sp: ShipSpec) {
     bol: (i: number) => {
       const inf = sc.bollardInfo?.[i], p = sc.bollards[i];
       if (!inf || !p) return still + (sc.landHeight ?? 2) + 0.5;
-      return inf.kind === 'floating' ? levelBy(p[0], p[1]) + inf.z : still + inf.z;
+      return inf.kind === 'floating' || inf.float ? levelBy(p[0], p[1]) + inf.z : still + inf.z;
     },
   });
 }
@@ -155,7 +174,7 @@ async function openScenario(sc: Scenario, at?: { n: number; e: number; psi: numb
       if (data && !postedData.has(data.area)) { pw.postMessage({ kind: 'area', id: data.area, pack: data.pack.slice(0), specs: sc.berthSpecs?.map(({ match: _m, ...b }: BerthSpec & { match?: unknown }) => b) }); postedData.add(data.area); }
     } catch (err) {
       if (seq !== openSeq) return;
-      console.error(err); toast(`Could not load the chart for ${sc.name}.`); if (S.rt) return; sc = SCENARIOS.find(s => !s.needsData)!;
+      console.error(err); toast(`Could not load the chart for ${sc.name} (${navigator.onLine ? (err as Error)?.message ?? err : 'no connection'}). Check the connection and pick it again.`); if (S.rt) return; sc = SCENARIOS.find(s => !s.needsData)!;
     }
     if (seq !== openSeq) return;
   }
@@ -290,12 +309,13 @@ function requestPrediction(now: number) {
     cmd: { pods: rt.cmd.pods.map(p => ({ ...p })), bt: rt.cmd.bt, mode: rt.cmd.mode },
     wind: onboard ? { V: r.windTrueSpeed, from: r.windTrueFrom } : { V: rt.env.windSpeed, from: rt.env.windFrom },
     current: onboard ? r.curEst : null,
-    scenarioId: S.sc.id, curKn: S.env.curKn, curSet: S.env.curSet,
+    scenarioId: S.sc.id, ...(() => { const c = currentNow(S.sc, S.env.curKn, S.env.curSet, rt.state.t); return { curKn: c.kn, curSet: c.set }; })(),
     depth: isFinite(rt.depthHere) ? rt.depthHere : Infinity,
     lines: rt.lines.map(l => ({ fair: l.fair, bollard: l.bollard, L0: l.L0, state: l.state, bp: l.state === 'fast' ? rt.harbour.bollards[l.bollard] : undefined })),
     ext: { ...rt.world.ext! },
     ...(rt.anchors.some(a => a.pos) ? { anchors: rt.anchors.filter(a => a.pos).map(a => ({ ...a, pos: [...a.pos!] as [number, number], mode: 'brake' as const })) } : {}),
     horizon: S.pred.horizon, alts,
+    ...(rt.world.shipFenders?.length ? { shipFenders: rt.world.shipFenders } : {}),
     ...(S.water ? { water: S.water.snap() } : {}),
     ...(rt.harbour.lineZ ? (() => { const z = rt.harbour.lineZ!(rt.state); return { lineZ: { fair: z.fair, bol: rt.lines.map(l => (l.state === 'fast' ? z.bol(l.bollard) : z.fair)) } }; })() : {}),
   };
@@ -306,6 +326,7 @@ function requestPrediction(now: number) {
 // ---------------------------------------------------------------- HUD
 function setLat(id: string, v: number) {
   const el = $(id);
+  if (!S.disp.latSpd) { el.textContent = '—'; el.className = 'val'; return; }
   el.textContent = (v < -0.005 ? '◂ ' : v > 0.005 ? '▸ ' : '') + D.latFmt(v);
   el.className = 'val ' + (v < -0.005 ? 'port' : v > 0.005 ? 'stbd' : '');
 }
@@ -772,9 +793,9 @@ function updateAnchorPanel() {
     $('anchors').querySelectorAll<HTMLButtonElement>('button').forEach(b => { const a = rt.anchors[+b.dataset.a!]; b.setAttribute('aria-pressed', String(a.state === 'down' && a.mode === b.dataset.m)); });
   }
 }
-$('b-anchor').onclick = () => { const p = $('p-anchor'); p.hidden = !p.hidden; $('p-lines').hidden = $('p-tugs').hidden = $('p-dmg').hidden = $('p-lock').hidden = $('p-coach').hidden = true; buildAnchors(); placePanels(); updateAnchorPanel(); };
+$('b-anchor').onclick = () => { const p = $('p-anchor'); p.hidden = !p.hidden; $('p-lines').hidden = $('p-bridge').hidden = $('p-tugs').hidden = $('p-dmg').hidden = $('p-lock').hidden = $('p-coach').hidden = true; buildAnchors(); placePanels(); updateAnchorPanel(); };
 function placePanels() {
-  for (const id of ['p-lines', 'p-tugs', 'p-dmg', 'p-lock', 'p-coach', 'p-anchor']) {
+  for (const id of ['p-lines', 'p-tugs', 'p-dmg', 'p-lock', 'p-bridge', 'p-coach', 'p-anchor']) {
     const el = $(id);
     el.style.bottom = `${innerHeight - D.LAY.trayTop + 8}px`;
     // a phone on its side has little room between the readouts and the controls: the guide's panel, which only
@@ -785,7 +806,8 @@ function placePanels() {
 }
 document.querySelectorAll<HTMLButtonElement>('[data-close]').forEach(b => (b.onclick = () => ($(b.dataset.close!).hidden = true)));
 $('b-lines').onclick = () => { const p = $('p-lines'); p.hidden = !p.hidden; $('p-tugs').hidden = $('p-dmg').hidden = $('p-lock').hidden = $('p-coach').hidden = $('p-anchor').hidden = true; buildLines(); placePanels(); };
-$('b-lock').onclick = () => { const p = $('p-lock'); p.hidden = !p.hidden; $('p-lines').hidden = $('p-tugs').hidden = $('p-dmg').hidden = $('p-coach').hidden = $('p-anchor').hidden = true; placePanels(); updateLockPanel(true); };
+$('b-bridge').onclick = () => { const p = $('p-bridge'); p.hidden = !p.hidden; $('p-lines').hidden = $('p-tugs').hidden = $('p-dmg').hidden = $('p-lock').hidden = $('p-coach').hidden = $('p-anchor').hidden = true; placePanels(); updateBridgePanel(true); };
+$('b-lock').onclick = () => { const p = $('p-lock'); p.hidden = !p.hidden; $('p-lines').hidden = $('p-bridge').hidden = $('p-tugs').hidden = $('p-dmg').hidden = $('p-coach').hidden = $('p-anchor').hidden = true; placePanels(); updateLockPanel(true); };
 // ---------------------------------------------------------------- random traffic and the AIS card
 /** (Re)draw the random traffic for this scenario round own ship; scripted scenario traffic stays. */
 function setRandomTraffic(rebuild3d = true) {
@@ -798,7 +820,7 @@ function setRandomTraffic(rebuild3d = true) {
   if (rebuild3d) v3?.build();
 }
 function syncAis() {
-  const any = S.rt.traffic.length > 0;
+  const any = S.rt.traffic.some(t => !t.setup.moored);
   $('b-ais').hidden = !any;
   $('b-ais').classList.toggle('on', S.traffic.open);
   $('ais').hidden = !any || !S.traffic.open;
@@ -816,16 +838,84 @@ $('b-retraffic').onclick = () => {
   S.traffic.seed = (Math.random() * 2 ** 31) >>> 0; setRandomTraffic(); toast('New traffic.');
 };
 // ---------------------------------------------------------------- berth editor
-let editMode: EditMode | null = null;
-function setEdit(m: EditMode | null) {
+type AnyEdit = EditMode | 'shipfender';
+let editMode: AnyEdit | null = null;
+function setEdit(m: AnyEdit | null) {
+  if (m) closeStartPick();
   const was = editMode; editMode = m; D.setEditing(!!m);
-  if (m) $('p-lines').hidden = $('p-tugs').hidden = $('p-dmg').hidden = $('p-lock').hidden = $('p-coach').hidden = $('p-anchor').hidden = true;   // the chart clear to tap on
+  if (m) $('p-lines').hidden = $('p-bridge').hidden = $('p-tugs').hidden = $('p-dmg').hidden = $('p-lock').hidden = $('p-coach').hidden = $('p-anchor').hidden = true;   // the chart clear to tap on
   $('edit-bar').hidden = !m;
   document.querySelectorAll<HTMLButtonElement>('[data-em]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.em === m)));
-  if (m) $('edit-hint').textContent = m === 'remove' ? 'Tap a bollard or fender to take it away.' : `Tap near a quay edge to put a ${m} there.`;
+  if (m) $('edit-hint').textContent = m === 'remove' ? 'Tap a bollard or fender (on the quay or on her side) to take it away.'
+    : m === 'shipfender' ? `Tap close to her side to hang a fender there (${shipFenderCount()} on board).` : `Tap near a quay edge to put a ${m} there.`;
   if (was && !m) { v3?.harbourChanged(); S.rt.reindex(); postHarbour(); }
 }
-document.querySelectorAll<HTMLButtonElement>('[data-em]').forEach(b => (b.onclick = () => setEdit(b.dataset.em as EditMode)));
+document.querySelectorAll<HTMLButtonElement>('[data-em]').forEach(b => (b.onclick = () => setEdit(b.dataset.em as AnyEdit)));
+$('edit-fsize').onclick = () => { $('edit-fsize').textContent = cycleShipFenderSize(); setEdit('shipfender'); };
+$('edit-sfclear').onclick = () => { clearShipFenders(); $('edit-hint').textContent = 'Her own fenders are all taken in.'; };
+/** A tap on the chart while editing: the berth's gear, or her own fenders. */
+function editTap(n: number, e: number) {
+  if (editMode === 'shipfender') return addShipFenderAt(n, e);
+  if (editMode === 'remove') { const r = removeShipFenderNear(n, e); if (r) return r; }
+  return editAt(editMode as EditMode, n, e);
+}
+
+// ---------------------------------------------------------------- start chosen on the chart
+function startHint() {
+  const p = startPick.pose; if (!p) return;
+  const w = startDepthOk(S.sc, p, SHIP.LOA, SHIP.B, SHIP.T);
+  startPick.ok = w.ok; startPick.least = w.least;
+  $('st-speed').textContent = `${p.kn} kn`;
+  $('st-hint').textContent = !isFinite(w.least) && w.least < 0 ? 'She would lie in a quay there: tap open water.'
+    : `Heading ${pad3(p.psi)}°, ${p.kn} kn. Least water under her ${isFinite(w.least) ? `${w.least.toFixed(1)} m` : 'deep'} for a ${SHIP.T} m draught${w.ok ? '.' : ': she would take the ground here.'} Tap anywhere on the chart to move her; drag to pan.`;
+}
+/** Paused while she is being placed (and as it was before, after). */
+let pausedBeforePick: boolean | null = null;
+function openStartPick() {
+  setEdit(null);
+  const st = S.rt.state;
+  startPick.on = true;
+  startPick.pose = { n: st.n, e: st.e, psi: Math.round(((st.psi / DEG) % 360 + 360) % 360), kn: 0 };
+  $('start-bar').hidden = false;
+  if (S.disp.view === '3d') set3d('split');               // the chart, to tap on
+  pausedBeforePick ??= S.paused; S.paused = true; S.view.follow = false; syncButtons();
+  $('p-lines').hidden = $('p-bridge').hidden = $('p-tugs').hidden = $('p-dmg').hidden = $('p-lock').hidden = $('p-coach').hidden = $('p-anchor').hidden = true;
+  startHint();
+}
+function closeStartPick() {
+  startPick.on = false; startPick.pose = null; $('start-bar').hidden = true;
+  if (pausedBeforePick !== null) { S.paused = pausedBeforePick; pausedBeforePick = null; syncButtons(); }
+}
+const turnStart = (d: number) => { const p = startPick.pose; if (!p) return; p.psi = ((p.psi + d) % 360 + 360) % 360; startHint(); };
+$('st-left').onclick = () => turnStart(-10);
+$('st-right').onclick = () => turnStart(10);
+$('st-speed').onclick = () => { const p = startPick.pose; if (!p) return; p.kn = SPEEDS_KN[(SPEEDS_KN.indexOf(p.kn) + 1) % SPEEDS_KN.length]; startHint(); };
+$('st-go').onclick = () => {
+  const p = startPick.pose; if (!p) return;
+  saveStart(S.sc, { ...p }); closeStartPick();
+  loadScenario(S.sc);                                   // takes the saved start, and says if it is shallow
+};
+// put her there now: the run carries on (clock, tide, wind and traffic), her lines and anchors in
+$('st-now').onclick = () => {
+  const p = startPick.pose; if (!p) return;
+  const w = startDepthOk(S.sc, p, SHIP.LOA, SHIP.B, SHIP.T);
+  if (!isFinite(w.least) && w.least < 0) { toast('She would lie in a quay there: tap open water.'); return; }
+  if (!S.rt.placeAt(p.n, p.e, p.psi * DEG, p.kn * 0.514444)) { toast('A tug on her towline cannot be lifted out: use Start here every time.'); return; }
+  // the orders she would start a run on at that speed: engines running, on the nearest telegraph step
+  const st = S.rt.state, rpm0 = Math.min(1, p.kn / SHIP.vmaxKn);
+  st.pods.forEach((q, i) => { q.rpm = rpm0; S.cmd.pods[i].rpm = rpm0; S.cmd.pods[i].alpha = q.alpha = 0; });
+  initialOrders(SHIP, p.kn).forEach((o, i) => {
+    if (!o) return;
+    Object.assign(S.cmd.pods[i], o); st.pods[i].rpm = o.rpm; if (o.pitch !== undefined) st.pods[i].pitch = o.pitch; if (o.bucket !== undefined) st.pods[i].bucket = o.bucket;
+  });
+  S.pred.tracks = []; S.view.cN = p.n; S.view.cE = p.e;
+  closeStartPick(); S.view.follow = true; syncButtons();
+  toast(w.ok ? 'She is where you put her.' : `She is where you put her, but ${w.least.toFixed(1)} m is not enough for her ${SHIP.T} m draught.`);
+};
+$('b-place').onclick = () => (startPick.on ? closeStartPick() : openStartPick());
+$('st-clear').onclick = () => { saveStart(S.sc, null); closeStartPick(); loadScenario(S.sc); toast(`Back to the scenario's own start.`); };
+$('st-cancel').onclick = closeStartPick;
+$('b-startpick').onclick = () => { $('b-close').click(); openStartPick(); };
 $('edit-done').onclick = () => setEdit(null);
 $('edit-reset').onclick = () => { resetBerth(); $('edit-hint').textContent = "The scenario's own fenders and bollards are back."; };
 $('b-editberth').onclick = () => { $('b-close').click(); setEdit('bollard'); };
@@ -856,7 +946,7 @@ initBerthPicker({
 
 // ---------------------------------------------------------------- damage control
 let lostShown = false;
-$('b-dmg').onclick = () => { const p = $('p-dmg'); p.hidden = !p.hidden; $('p-lines').hidden = $('p-tugs').hidden = $('p-lock').hidden = $('p-coach').hidden = $('p-anchor').hidden = true; placePanels(); updateDamage(); };
+$('b-dmg').onclick = () => { const p = $('p-dmg'); p.hidden = !p.hidden; $('p-lines').hidden = $('p-bridge').hidden = $('p-tugs').hidden = $('p-lock').hidden = $('p-coach').hidden = $('p-anchor').hidden = true; placePanels(); updateDamage(); };
 function updateDamage() {
   const d = S.rt.damage;
   $('b-dmg').hidden = !S.rt.damageOn || !d.any;
@@ -868,7 +958,7 @@ function updateDamage() {
     $('p-dmg').hidden = false; placePanels();
   }
 }
-$('b-tugs').onclick = () => { const p = $('p-tugs'); p.hidden = !p.hidden; $('p-lines').hidden = $('p-dmg').hidden = $('p-lock').hidden = $('p-coach').hidden = $('p-anchor').hidden = true; placePanels(); };
+$('b-tugs').onclick = () => { const p = $('p-tugs'); p.hidden = !p.hidden; $('p-lines').hidden = $('p-bridge').hidden = $('p-dmg').hidden = $('p-lock').hidden = $('p-coach').hidden = $('p-anchor').hidden = true; placePanels(); };
 
 // ---------------------------------------------------------------- map gestures
 const ptrs = new Map<number, { x: number; y: number }>();
@@ -893,13 +983,17 @@ D.cv.addEventListener('pointerdown', e => { downAt = ptrs.size === 1 ? { x: e.cl
 const up = (e: PointerEvent) => {
   if (editMode && downAt && ptrs.size === 1 && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) < 6) {
     const [n, ee] = D.fromScr(e.clientX, e.clientY);
-    $('edit-hint').textContent = editAt(editMode, n, ee); uiTick('step');
+    $('edit-hint').textContent = editTap(n, ee); uiTick('step');
+  } else if (startPick.on && startPick.pose && downAt && ptrs.size === 1 && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) < 6) {
+    const [n, ee] = D.fromScr(e.clientX, e.clientY);
+    startPick.pose.n = n; startPick.pose.e = ee; startHint(); uiTick('step');
   }
   ptrs.delete(e.pointerId);
 };
 D.cv.addEventListener('pointerup', up); D.cv.addEventListener('pointercancel', up);
 D.cv.addEventListener('wheel', e => { e.preventDefault(); zoomTo(S.view.scale * Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
-function zoomTo(s: number) { S.view.scale = Math.max(0.1, Math.min(8, s)); }
+// a small craft in a marina is worked at a few pixels to the decimetre
+function zoomTo(s: number) { S.view.scale = Math.max(0.1, Math.min(SHIP.L < 40 ? 30 : 8, s)); }
 
 // ---------------------------------------------------------------- buttons & keys
 function syncButtons() {
@@ -1095,9 +1189,17 @@ const syncers = [
   bindRange('s-gi', () => S.pred.intervalIdx, v => (S.pred.intervalIdx = v), syncEnvUI),
   bindRange('s-vec', () => S.disp.vecMin, v => (S.disp.vecMin = v), syncEnvUI),
 ];
+// where the tide is now: it moves the tide (and its stream) on to that point at once
+($('s-tide') as HTMLSelectElement).onchange = e => {
+  const id = (e.target as HTMLSelectElement).value as TideStage, st = TIDE_STAGES.find(x => x.id === id);
+  if (!st || !S.sc.levels) return;
+  S.env.tide = id; S.sc.levels.tideT0 = st.t0 - S.rt.state.t;
+  applyEnv(); toast(`Tide: ${st.name.toLowerCase()}.`);
+};
 ($('s-gu') as HTMLInputElement).onchange = e => { S.env.gusts = (e.target as HTMLInputElement).checked; applyEnv(); };
 ($('s-static') as HTMLInputElement).onchange = e => { S.pred.staticArc = (e.target as HTMLInputElement).checked; };
 ($('s-truth') as HTMLInputElement).onchange = e => { S.disp.truth = (e.target as HTMLInputElement).checked; };
+($('s-latspd') as HTMLInputElement).onchange = e => { S.disp.latSpd = (e.target as HTMLInputElement).checked; };
 // sound & haptics
 const sndIn = $<HTMLInputElement>('s-sound'), volIn = $<HTMLInputElement>('s-vol'), hapIn = $<HTMLInputElement>('s-hap');
 const canVibrate = 'vibrate' in navigator;
@@ -1143,6 +1245,16 @@ function syncEnvUI() {
   $('o-wd').textContent = `${pad3(S.env.windFrom)}°`;
   $('o-cs').textContent = `${S.env.curKn.toFixed(1)} kn`;
   $('o-cd').textContent = `${pad3(S.env.curSet)}°`;
+  // a tidal stream: the sliders set its strongest ebb; the tide selector says where in the tide she is
+  const tidal = !!S.sc.tidalStream;
+  $('l-cs').textContent = tidal ? 'Tidal stream at its strongest' : 'Current rate';
+  $('l-cd').textContent = tidal ? 'The ebb sets to' : 'Current sets to';
+  document.querySelectorAll<HTMLElement>('.tide-row').forEach(el => (el.hidden = !tidal));
+  if (tidal && S.rt) {
+    ($('s-tide') as HTMLSelectElement).value = S.env.tide;
+    const c = currentNow(S.sc, S.env.curKn, S.env.curSet, S.rt.state.t), h = S.water?.level('outer') ?? S.sc.tide ?? 0;
+    $('o-tide').textContent = `+${h.toFixed(2)} m · ${c.kn < 0.05 ? 'slack' : `${c.f > 0 ? 'ebb' : 'flood'} ${c.kn.toFixed(1)} kn to ${pad3(Math.round(c.set))}°`}`;
+  }
   $('o-gc').textContent = `${S.pred.count}`;
   $('o-gi').textContent = S.pred.intervalIdx ? `${S.pred.intervalIdx * 10} s` : 'auto (30 / 45 / 60 s by speed)';
   $('o-vec').textContent = `${S.disp.vecMin} min`;
@@ -1210,6 +1322,7 @@ function frame(now: number) {
     D.drawEscort();
     D.drawTraffic();
     D.drawShip();
+    D.drawStartGhost(startPick.on ? startPick.pose : null, startPick.ok);
     D.drawOverlay();
     D.drawEnvGauge();
   }
@@ -1217,7 +1330,7 @@ function frame(now: number) {
   if (station) station.draw();
   else { for (const d of dials) d.draw(); for (const l of levers) l.draw(); }
   slowT -= dtReal;
-  if (slowT <= 0) { slowT = 0.1; updateHud(); updateLinesPanel(); updateTugsPanel(); updateAnchorPanel(); updateLockPanel(); updateGuide(); updateDamage(); if (S.rt.traffic.length) computeAis(); }
+  if (slowT <= 0) { slowT = 0.1; updateHud(); updateLinesPanel(); updateTugsPanel(); updateAnchorPanel(); updateLockPanel(); updateBridgePanel(); updateGuide(); updateDamage(); if (S.rt.traffic.length) computeAis(); }
   if (S.rt.traffic.length && !$('ais').hidden && $('ais-head').getAttribute('aria-expanded') === 'true') aisMap.draw();
   // adaptive resolution: if frames run long for 2 s, render at a lower pixel density
   frameEma += (performance.now() - t0 - frameEma) * 0.05;
@@ -1255,6 +1368,7 @@ persist('azb-settings',
     if (v.traffic === 'off' || v.traffic === 'light' || v.traffic === 'busy') S.traffic.level = v.traffic;
     if (typeof v.aisOpen === 'boolean') S.traffic.open = v.aisOpen;
     if (v.disp) Object.assign(S.disp, v.disp);
+    S.disp.view = '2d';                                   // always opens on the chart (?view= can still ask for another)
     if (v.sens) S.sensMode = v.sens;
     if (v.pred) { const { alts, ...rest } = v.pred; Object.assign(S.pred, rest); if (alts) S.pred.alts = new Set(alts); }
     if (typeof v.speedIdx === 'number') S.speedIdx = v.speedIdx;
@@ -1291,7 +1405,7 @@ if (qGuide) {
 }
 initGuide({
   placePanels,
-  closeOthers: () => { $('p-lines').hidden = $('p-tugs').hidden = $('p-dmg').hidden = $('p-lock').hidden = true; },
+  closeOthers: () => { $('p-lines').hidden = $('p-bridge').hidden = $('p-tugs').hidden = $('p-dmg').hidden = $('p-lock').hidden = true; },
   openMenu: () => { if ($('sheet').hidden) $('b-menu').click(); },
   startExercise,
 });
@@ -1305,6 +1419,7 @@ openScenario(SCENARIOS.find(s => s.id === Q.get('scenario')) ?? SCENARIOS[0]).th
   uiSyncs.forEach(f => f());
   ($('s-static') as HTMLInputElement).checked = S.pred.staticArc;
   ($('s-truth') as HTMLInputElement).checked = S.disp.truth;
+  ($('s-latspd') as HTMLInputElement).checked = S.disp.latSpd;
   renderModel(S.rt.model.h);
   syncEnvUI();
   if (!CAPTURE) requestAnimationFrame(t => { last = t; frame(t); }); else last = 0;

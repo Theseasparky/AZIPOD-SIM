@@ -1,3 +1,4 @@
+import type { BridgeDef } from './physics/bridges';
 import { DEG, KN } from './physics/ship';
 import type { Fender, Obstacle, Pt } from './physics/contact';
 import type { CurrentField, ShipState } from './physics/sim';
@@ -8,13 +9,14 @@ import { Shoal, depthField, DepthField, DepthGrid, gridField } from './physics/h
 import { bboxOf } from './physics/contact';
 import { HarbourIndex, harbourIndex, indexFresh } from './physics/spatial';
 import { type Berth, type BerthKind, type BerthSpec, type BollardInfo, equipBerths, ratedEnergy, solidTest } from './physics/berths';
-import { SHIPS, type ShipSpec } from './physics/ship';
+import { SHIPS, berthFleet, type ShipSpec } from './physics/ship';
 import type { Aid } from './ui/chart/model';
 import { berthFits, berthPose, nearestBerth } from './physics/berths';
-import { type TideDef, tideAt } from './physics/levels';
+import { type TideDef, tideAt, streamAt } from './physics/levels';
 import { LockSim, type LockDef } from './physics/lock';
 import { HULL, buildHull, contactForces, setHull, type ContactInfo } from './physics/contact';
 import { AREAS, areaBerths } from './scenes/areas';
+import { marinaGear, PONTOON_DECK } from './scenes/marinas';
 import { type AreaPack, type PackGrid, multiGridField } from './scenes/pack';
 import { cardinal, lateral, pierLight, platformLight, safeWater } from './ui/chart/marks';
 import { AMSTERDAM, Building } from './scenes/amsterdam';
@@ -22,6 +24,7 @@ import { MIAMI, MIAMI_APPROACH, MIAMI_CARGO } from './scenes/miami';
 import { LALB_SCENARIOS } from './scenes/lalb';
 import { SPLIT_SCENARIOS } from './scenes/split';
 import { IJM_SCENARIOS } from './scenes/ijmuiden';
+import { MARINA_SCENARIOS } from './scenes/marinascenes';
 export type { Building };
 
 /** One scripted DP fault: at time t a unit trips, the switchboard blacks out, or a reference drifts (toward dir, deg). */
@@ -80,6 +83,11 @@ export interface Scenario {
   /** Water levels that change: the tide outside (scenario time 0 at tideT0 s into the tide), a held level
    *  inside, and which applies where. Depths are then the bed below datum plus the level. */
   levels?: { tide?: TideDef; tideT0?: number; inner: number; zoneAt: (n: number, e: number) => string };
+  /** The current is the tidal stream of that tide: currentKn its strongest, currentSet the way the ebb runs (the
+   *  flood the other way), slack at high and low water. */
+  tidalStream?: boolean;
+  /** Bridges over the water: fixed spans and the movable ones a tender opens (physics/bridges.ts). */
+  bridges?: BridgeDef[];
   /** A lock worked by a lock master, and which of its gates stands open at the start. */
   lockDef?: LockDef; lockOpen?: 'a' | 'b' | null;
   /** Structures to add to the area's land: shut gates of the locks that are not worked. */
@@ -87,6 +95,10 @@ export interface Scenario {
   /** Key the berth editor keeps this device's changes under (default: the id). */
   editKey?: string;
   bollardInfo?: BollardInfo[];                    // what each bollard is (height, fitting, SWL), parallel to bollards
+  /** A slot in a marina: the berth mark for whichever boat is loaded, and the side her lines go from. */
+  pose?: (sp: ShipSpec) => { n: number; e: number; psi: number; side: -1 | 1 };
+  berthName?: string;                             // what the berth is called (a marina slot is no charted face)
+  linesBoth?: boolean;                            // rig lines from both sides (Mediterranean moor, a slip between pilings)
 }
 
 // Hull-on-structure: stiff while loading, little stored energy returned (plating crush) → e ≈ 0.2
@@ -107,6 +119,15 @@ const rect = (n0: number, e0: number, n1: number, e1: number): Pt[] => [[n0, e0]
 /** A berth face from a to b, water on the side `nrm` points to. */
 const face = (id: string, name: string, kind: BerthKind, a: Pt, b: Pt, nrm: Pt, more: Partial<BerthSpec> = {}): BerthSpec => ({ id, name, kind, a, b, nrm, ...more });
 
+/** The tidal stream now as a fraction of its strongest (+ ebb, − flood); 1 where the current does not change. */
+export function streamFactor(sc: Scenario, t: number) {
+  const L = sc.levels; return sc.tidalStream && L?.tide ? streamAt(L.tide, t + (L.tideT0 ?? 0)) : 1;
+}
+/** Rate and set of the current now (for the predictor, and to show). */
+export function currentNow(sc: Scenario, kn: number, setDeg: number, t: number) {
+  const f = streamFactor(sc, t);
+  return { kn: kn * Math.abs(f), set: f < 0 ? (setDeg + 180) % 360 : setDeg, f };
+}
 export function currentField(sc: Scenario, kn: number, setDeg: number): CurrentField {
   const V = kn * KN, cN = V * Math.cos(setDeg * DEG), cE = V * Math.sin(setDeg * DEG);
   if (sc.flow) { const fl = sc.flow, sh = sc.shelter; return (n, e) => { const [a, b] = fl(n, e), k = sh ? sh(n, e) : 1; return [V * a * k, V * b * k]; }; }
@@ -123,6 +144,7 @@ export const SCENARIOS: Scenario[] = [
   ...SPLIT_SCENARIOS,
   ...LALB_SCENARIOS,
   ...IJM_SCENARIOS,
+  ...MARINA_SCENARIOS,
   AMSTERDAM,
   {
     id: 'quai27', name: 'Quai 27 · port side to',
@@ -436,7 +458,7 @@ export function equipScenario(sc: Scenario) {
   sc.ownGear ??= { fenders: sc.fenders.length, bollards: sc.bollards.length };
   sc.bollardInfo = undefined;
   if (!sc.berthSpecs?.length) { sc.berths = []; sc.bollardInfo = sc.bollards.map(() => ({ berth: '', z: top + 0.5, kind: 'bollard', swl: 50 })); return; }
-  const r = equipBerths(sc.berthSpecs, sc.fenders, sc.bollards, { depthAt: depthAt(sc), solid: solidTest(sc.obstacles), top, fleet: Object.values(SHIPS), tide: sc.tide,
+  const r = equipBerths(sc.berthSpecs, sc.fenders, sc.bollards, { depthAt: depthAt(sc), solid: solidTest(sc.obstacles), top, fleet: berthFleet(), tide: sc.tide,
     addSolid: poly => sc.obstacles.push({ poly, ...CONCRETE, kind: 'pier', bbox: bboxOf(poly), name: 'dolphin' }) });
   sc.berths = r.berths; sc.bollardInfo = r.info;
 }
@@ -446,7 +468,7 @@ for (const sc of SCENARIOS) equipScenario(sc);
  *  length each may still take (0: none). The contact model itself decides, with each ship's own hull. */
 function clearance(sc: Scenario, only?: (b: Berth) => boolean) {
   const lim = new Map<string, number>(), idx = harbourIndex(sc.obstacles, sc.fenders, sc.bollards), h0 = HULL;
-  const ci: ContactInfo = { active: false, points: [], fenders: [] }, fleet = Object.values(SHIPS), d = depthAt(sc);
+  const ci: ContactInfo = { active: false, points: [], fenders: [] }, fleet = berthFleet(), d = depthAt(sc);
   try {
     for (const b of sc.berths ?? []) {
       if (!b.charted || (only && !only(b))) continue;
@@ -523,14 +545,53 @@ export function refBerth(sc: Scenario, sp: ShipSpec): Berth | undefined {
 /** Put an area pack into every scenario of that area: depths, land and quays, and its berths fitted out by the
  *  same rules as everywhere else (the main thread and the predictor worker do this alike, so both hold the
  *  same fenders and bollards in the same order). */
+/** The pack's depth grids, with a fine grid on top where a marina's published depths replace the chart's. */
+const patched = new WeakMap<PackGrid[], PackGrid[]>();
+function areaGrids(id: string, pack: AreaPack): PackGrid[] {
+  let g = patched.get(pack.grids);
+  if (g) return g;
+  const m = marinaGear(id);
+  g = m && m.depths.length ? [...pack.grids, ...clusters(m.depths).map(c => depthPatch(pack.grids, c, m.depths))] : pack.grids;
+  patched.set(pack.grids, g);
+  return g;
+}
+/** Patches in groups that lie together (within 300 m), each group to a grid of its own: one grid over patches
+ *  kilometres apart would be mostly empty. */
+function clusters(ps: { poly: Pt[]; depth: number }[]) {
+  const out: { ps: typeof ps; bb: number[] }[] = [];
+  for (const p of ps) {
+    const bb = bboxOf(p.poly), near = out.find(c => bb[0] < c.bb[2] + 300 && bb[2] > c.bb[0] - 300 && bb[1] < c.bb[3] + 300 && bb[3] > c.bb[1] - 300);
+    if (near) { near.ps.push(p); near.bb = bboxOf([...near.ps.flatMap(q => q.poly)]); } else out.push({ ps: [p], bb });
+  }
+  return out.map(c => c.ps);
+}
+/** A 4 m grid over a cluster of patches: inside any patch (the cluster's or another's that overlaps it), at least
+ *  its depth; elsewhere the chart's (so it joins seamlessly). */
+function depthPatch(grids: PackGrid[], ps: { poly: Pt[]; depth: number }[], all = ps): PackGrid {
+  const base = multiGridField(grids, 0), cell = 4;
+  const bb = bboxOf(ps.flatMap(p => p.poly));
+  const n0 = bb[0] - 2 * cell, e0 = bb[1] - 2 * cell, ny = Math.ceil((bb[2] - n0) / cell) + 3, nx = Math.ceil((bb[3] - e0) / cell) + 3;
+  const inPoly = (r: Pt[], n: number, e: number) => { let k = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > e) !== (r[j][1] > e) && n < (r[j][0] - r[i][0]) * (e - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) k = !k; return k; };
+  const data = new Int16Array(nx * ny), n1 = n0 + ny * cell, e1 = e0 + nx * cell;
+  const near = all.map(p => ({ ...p, bb: bboxOf(p.poly) })).filter(p => p.bb[0] < n1 && p.bb[2] > n0 && p.bb[1] < e1 && p.bb[3] > e0);
+  for (let i = 0; i < ny; i++) for (let j = 0; j < nx; j++) {
+    const n = n0 + (i + 0.5) * cell, e = e0 + (j + 0.5) * cell;
+    let d = base(n, e);
+    for (const p of near) if (n >= p.bb[0] && n <= p.bb[2] && e >= p.bb[1] && e <= p.bb[3] && inPoly(p.poly, n, e)) d = Math.max(d, p.depth);
+    data[i * nx + j] = Math.round(d * 100);
+  }
+  return { e0, n0, cell, nx, ny, data };
+}
+
 export function installArea(id: string, pack: AreaPack, final?: BerthSpec[]) {
   // scenarios of one area at the same water level share one fitting-out: worked out for the first, copied after
   const done = new Map<number, Scenario>();
+  const grids = areaGrids(id, pack), marina = marinaGear(id);
   for (const sc of SCENARIOS) {
-    if (sc.area !== id || sc.depthGrids === pack.grids) continue;
+    if (sc.area !== id || sc.depthGrids === grids) continue;
     const twin = done.get(sc.tide ?? 0);
     if (twin) {
-      sc.depthGrids = pack.grids; fields.delete(sc); indexes.delete(sc);
+      sc.depthGrids = grids; fields.delete(sc); indexes.delete(sc);
       sc.obstacles.splice(0, sc.obstacles.length, ...twin.obstacles);
       sc.fenders.splice(0, sc.fenders.length, ...twin.fenders.map(f => ({ ...f })));
       sc.bollards.splice(0, sc.bollards.length, ...twin.bollards.map(p => [p[0], p[1]] as Pt));
@@ -541,14 +602,20 @@ export function installArea(id: string, pack: AreaPack, final?: BerthSpec[]) {
       continue;
     }
     done.set(sc.tide ?? 0, sc);
-    sc.depthGrids = pack.grids;
+    sc.depthGrids = grids;
     fields.delete(sc); indexes.delete(sc);
     sc.obstacles.length = 0;
     for (const poly of pack.tiles) sc.obstacles.push({ poly, ...CONCRETE, kind: 'quay', bbox: bboxOf(poly) });
+    // a marina's structures the chart leaves out (piers it shows in part, pilings)
+    for (const poly of marina?.solids ?? []) sc.obstacles.push({ poly, ...CONCRETE, kind: 'pier', bbox: bboxOf(poly) });
+    for (const poly of marina?.pontoons ?? []) sc.obstacles.push({ poly, ...CONCRETE, kind: 'pier', bbox: bboxOf(poly), name: 'pontoon' });
+    for (const poly of marina?.fixed ?? []) sc.obstacles.push({ poly, ...CONCRETE, kind: 'pier', bbox: bboxOf(poly), name: 'finger' });
     for (const poly of sc.extraSolids ?? []) sc.obstacles.push({ poly, ...CONCRETE, kind: 'pier', bbox: bboxOf(poly), name: 'lock gate' });
     // the charted bollards are the area's own (first, kept by the berth editor's reset); the rules fill the gaps
-    sc.fenders.length = 0; sc.bollards.splice(0, sc.bollards.length, ...pack.bollards.map(p => [p[0], p[1]] as Pt));
-    const own = sc.ownGear = { fenders: 0, bollards: pack.bollards.length };
+    // …and its cleats, pilings and lazy-line pick-ups, kept with them
+    const gear = [...pack.bollards, ...(marina?.bollards ?? [])];
+    sc.fenders.length = 0; sc.bollards.splice(0, sc.bollards.length, ...gear.map(p => [p[0], p[1]] as Pt));
+    const own = sc.ownGear = { fenders: 0, bollards: gear.length };
     sc.berthSpecs = final ? final.map(b => ({ ...b })) : areaBerths(id);
     sc.landHeight ??= AREAS[id].meta.landHeight;
     // every ship that fits a charted face must lie there clear of everything: where a structure stands in front
@@ -565,6 +632,17 @@ export function installArea(id: string, pack: AreaPack, final?: BerthSpec[]) {
       const moved = sc.berthSpecs.filter(b => lim.has(b.id)).map(b => bboxOf([b.a, b.b]));
       near = b => moved.some(m => b.a[0] > m[0] - 600 && b.a[0] < m[2] + 600 && b.a[1] > m[1] - 600 && b.a[1] < m[3] + 600);
       sc.berthSpecs = sc.berthSpecs.flatMap(b => !lim.has(b.id) ? [b] : lim.get(b.id)! > 0 ? [{ ...b, maxLOA: lim.get(b.id)! }] : []);
+    }
+    // the marina's own gear: cleats on the pontoons (floating) and piers, pilings, lazy-line pick-ups on the water
+    if (marina) {
+      const top = sc.landHeight ?? 2, k0 = pack.bollards.length;
+      marina.kinds.forEach((k, j) => {
+        const old = sc.bollardInfo![k0 + j];
+        sc.bollardInfo![k0 + j] = k === 'cleat' ? { berth: old.berth, kind: 'cleat', z: PONTOON_DECK + 0.1, swl: 10, float: true }
+          : k === 'lazy' ? { berth: old.berth, kind: 'lazy', z: 0.1, swl: 10, float: true }
+          : k === 'piling' ? { berth: old.berth, kind: 'piling', z: top + 0.3, swl: 20 }
+          : { berth: old.berth, kind: 'cleat', z: top + 0.1, swl: 10 };
+      });
     }
     aimAtBerth(sc);
   }
@@ -593,26 +671,9 @@ export function berthFor(sc: Scenario, B: number, xg: number) {
  * to the deeper side of it instead of starting aground.
  */
 export function safeStart(sc: Scenario, L: number, B: number, T: number) {
-  const d = depthAt(sc), { n, e, psi } = sc.start, c = Math.cos(psi * DEG), sn = Math.sin(psi * DEG), need = T + Math.max(0.3, 0.03 * T);
-  const idx = indexOf(sc);
-  const inSolid = (pn: number, pe: number) => {
-    for (const i of idx.obs.query(pn, pe, pn, pe)) {
-      const o = sc.obstacles[i], b = o.bbox!;
-      if (pn >= b[0] && pn <= b[2] && pe >= b[1] && pe <= b[3] && pip(o.poly, pn, pe)) return true;
-    }
-    return false;
-  };
-  // least water anywhere under her (−∞ if any of her lies in a quay)
-  const least = (dx: number, dy: number) => {
-    let m = Infinity;
-    for (let x = -L / 2; x <= L / 2 + 1e-6; x += Math.max(10, L / 12)) for (const y of [-B / 2, 0, B / 2]) {
-      const pn = n + c * (x + dx) - sn * (y + dy), pe = e + sn * (x + dx) + c * (y + dy);
-      if (inSolid(pn, pe)) return -Infinity;
-      m = Math.min(m, d(pn, pe));
-    }
-    return m;
-  };
-  const ok = (dx: number, dy: number) => least(dx, dy) >= need;
+  const { n, e, psi } = sc.start, c = Math.cos(psi * DEG), sn = Math.sin(psi * DEG), need = T + Math.max(0.3, 0.03 * T);
+  const least = footprint(sc, L, B);
+  const ok = (dx: number, dy: number) => least(n + c * dx - sn * dy, e + sn * dx + c * dy, psi) >= need;
   if (ok(0, 0)) return { ...sc.start, moved: 0 };
   // nearest first: sideways across the channel, then along it
   const tries: [number, number][] = [];
@@ -621,9 +682,38 @@ export function safeStart(sc: Scenario, L: number, B: number, T: number) {
   const at = ([dx, dy]: [number, number]) => ({ n: n + c * dx - sn * dy, e: e + sn * dx + c * dy, psi, kn: sc.start.kn, moved: Math.hypot(dx, dy) });
   for (const t of tries) if (ok(t[0], t[1])) return at(t);
   // nowhere deep enough: the deepest water nearby, if it is better than where she was
-  let best: [number, number] = [0, 0], bm = least(0, 0);
-  for (const t of tries) { const m = least(t[0], t[1]); if (m > bm + 0.2) { bm = m; best = t; } }
+  const lt = ([dx, dy]: [number, number]) => least(n + c * dx - sn * dy, e + sn * dx + c * dy, psi);
+  let best: [number, number] = [0, 0], bm = lt([0, 0]);
+  for (const t of tries) { const m = lt(t); if (m > bm + 0.2) { bm = m; best = t; } }
   return at(best);
+}
+/** Least water anywhere under a hull L × B centred at (n, e) heading psi° (−∞ if any of her lies in a quay). */
+function footprint(sc: Scenario, L: number, B: number, step = Math.max(10, L / 12), pad = 0) {
+  const d = depthAt(sc), idx = indexOf(sc);
+  const inSolid = (pn: number, pe: number) => {
+    for (const i of idx.obs.query(pn, pe, pn, pe)) {
+      const o = sc.obstacles[i], b = o.bbox!;
+      if (pn >= b[0] && pn <= b[2] && pe >= b[1] && pe <= b[3] && pip(o.poly, pn, pe)) return true;
+    }
+    return false;
+  };
+  return (n: number, e: number, psi: number) => {
+    const c = Math.cos(psi * DEG), sn = Math.sin(psi * DEG);
+    let m = Infinity;
+    for (let x = -L / 2; x <= L / 2 + 1e-6; x += step) for (const y of [-B / 2 - pad, 0, B / 2 + pad]) {
+      const pn = n + c * x - sn * y, pe = e + sn * x + c * y;
+      if (inSolid(pn, pe)) return -Infinity;
+      m = Math.min(m, d(pn, pe));
+    }
+    return m;
+  };
+}
+/** A start the player chose: is there water enough under her, stem to stern? least: the least depth under her [m] (−∞ in a quay). */
+export function startDepthOk(sc: Scenario, at: { n: number; e: number; psi: number }, L: number, B: number, T: number) {
+  // every couple of metres along her and half a metre off her sides: a hull put down across a quay edge would
+  // be thrown off it by the contact
+  const least = footprint(sc, L, B, Math.min(2, L / 8), 0.5)(at.n, at.e, at.psi);
+  return { ok: least >= T + Math.max(0.3, 0.03 * T), least };
 }
 function pip(p: Pt[], n: number, e: number) {
   let r = false;

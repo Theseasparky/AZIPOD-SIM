@@ -7,6 +7,7 @@ import MIAMI_META from './miami/miami.meta.json';
 import LALB_META from './lalb/lalb.meta.json';
 import IJM_META from './ijmuiden/ijmuiden.meta.json';
 import SPLIT_META from './split/split.meta.json';
+import FTL_META from './ftl/ftl.meta.json';
 
 export interface AreaFace { a: Pt; b: Pt; nrm: Pt; depth: number; len: number; name: string; place?: string | null; whole?: boolean }
 export interface AreaMeta {
@@ -47,6 +48,11 @@ export const AREAS: Record<string, AreaDef> = {
       { match: /Breakwater · Berth 2[67]$|Breakwater · face/, kind: 'cruise' },
       { match: /Berth \d/, kind: 'ferry' },
     ],
+  },
+  ftl: {
+    meta: FTL_META as unknown as AreaMeta,
+    // Port Everglades: the cruise terminals (Berths 2, 4, 18–29 serve cruise ships), the rest cargo and tankers
+    kinds: [{ match: /Berth (2|4|1[89]|2[0-9])[A-Z]?$/, kind: 'cruise' }],
   },
   ijmuiden: {
     meta: IJM_META as unknown as AreaMeta,

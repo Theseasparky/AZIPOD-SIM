@@ -12,6 +12,7 @@ import { ROPAX, CRUISE_CONV, LNG, ULCV } from '../ships/twin';
 import { ASD_TUG, VSP_TUG, ROTOR_TUG } from '../ships/tugs';
 import { HSC_CAT } from '../ships/fast';
 import { AHTS, PSV } from '../ships/offshore';
+import { MY40, MY50, MY90, GB42 } from '../ships/motoryacht';
 import { FRIGATE, ICEBREAKER, PANAMAX_ROTOR, PASPALEY_PEARL, PUSH_CONVOY, SUPERYACHT } from '../ships/special';
 export { RHO, RHO_AIR, NU_W, G, KN, DEG } from './consts';
 
@@ -111,13 +112,14 @@ export interface VspSpec { R: number; rpmTime: number; respT: number }
 export interface JetSpec { nozzleMax: number; Anoz: number; respT: number; bucketTime: number; idle: number; rpmTime: number }
 
 /** Which control station the bridge shows for this ship. */
-export type StationKind = 'azipod' | 'telegraph' | 'cpp' | 'asd' | 'vsp' | 'waterjet' | 'dp';
+export type StationKind = 'azipod' | 'telegraph' | 'cpp' | 'asd' | 'vsp' | 'waterjet' | 'dp' | 'yacht';
 
 export interface ShipSpec {
   name: string;
   L: number; B: number; T: number; Cb: number; xg: number;
   pods: PodSpec[];
-  bowThruster: { x: number; Tmax: number; P: number };
+  /** onOff: a small electric tunnel thruster with a contactor (full thrust or none), not proportional. */
+  bowThruster: { x: number; Tmax: number; P: number; onOff?: boolean };
   windage: { AF: number; AL: number; cx: number; cy: number; cn: number; xw: number };
   wake: number;               // Taylor wake fraction at pods
   tded: number;               // thrust deduction
@@ -136,8 +138,9 @@ export interface ShipSpec {
   vmaxKn: number;             // steady speed at 100 % rpm, deep water (from trials)
   LOA: number;                // length overall [m] (L is between perpendiculars)
   look: ShipLook;             // 3D appearance
+  airDraft?: number;          // highest point above the waterline (mast, arch, antennas) [m]; else from her look
   note?: string;              // provenance shown in the app
-  sternThruster?: { x: number; Tmax: number; P: number };
+  sternThruster?: { x: number; Tmax: number; P: number; onOff?: boolean };
   station?: StationKind;      // default 'azipod'
   mmg?: MmgHull;              // published MMG hull derivatives (replace Clarke at manoeuvring speeds)
   /** The unified hull model (Yoshimura et al. 2009) and where its coefficients come from; ships without it
@@ -342,7 +345,11 @@ export const SPIRIT: ShipSpec = {
   },
 };
 
-export const SHIPS: Record<string, ShipSpec> = { becancour: BECANCOUR, lady: LADY, spirit: SPIRIT, kvlcc2: KVLCC2, 'kvlcc2-ballast': KVLCC2_BALLAST, kcs: KCS, panamax: PANAMAX, ulcv: ULCV, lng: LNG, ropax: ROPAX, 'cruise-shaft': CRUISE_CONV, 'asd-tug': ASD_TUG, 'vsp-tug': VSP_TUG, 'rotor-tug': ROTOR_TUG, 'hsc-cat': HSC_CAT, psv: PSV, ahts: AHTS, icebreaker: ICEBREAKER, 'push-convoy': PUSH_CONVOY, frigate: FRIGATE, superyacht: SUPERYACHT, 'panamax-rotor': PANAMAX_ROTOR, 'paspaley-pearl': PASPALEY_PEARL, 'cb-baltic': CB_BALTIC, 'cb-baltic-ballast': CB_BALTIC_BALLAST };
+export const SHIPS: Record<string, ShipSpec> = { becancour: BECANCOUR, lady: LADY, spirit: SPIRIT, kvlcc2: KVLCC2, 'kvlcc2-ballast': KVLCC2_BALLAST, kcs: KCS, panamax: PANAMAX, ulcv: ULCV, lng: LNG, ropax: ROPAX, 'cruise-shaft': CRUISE_CONV, 'asd-tug': ASD_TUG, 'vsp-tug': VSP_TUG, 'rotor-tug': ROTOR_TUG, 'hsc-cat': HSC_CAT, psv: PSV, ahts: AHTS, icebreaker: ICEBREAKER, 'push-convoy': PUSH_CONVOY, frigate: FRIGATE, superyacht: SUPERYACHT, 'panamax-rotor': PANAMAX_ROTOR, 'paspaley-pearl': PASPALEY_PEARL, 'cb-baltic': CB_BALTIC, 'cb-baltic-ballast': CB_BALTIC_BALLAST, my40: MY40, my50: MY50, my90: MY90, gb42: GB42 };
+/** Small craft (the motor yachts under 40 m) lie in marinas: they are no design ship for a quay, a pier or a jetty. */
+export const isSmallCraft = (s: ShipSpec) => s.type === 'yacht' && s.LOA < 40;
+/** The fleet that commercial berths are fitted out for. */
+export const berthFleet = () => Object.values(SHIPS).filter(s => !isSmallCraft(s));
 /** The ship in use. A live binding: importers see the new ship after setShip(). */
 export let SHIP: ShipSpec = BECANCOUR;
 export function setShip(id: string) { SHIP = SHIPS[id] ?? BECANCOUR; return SHIP; }

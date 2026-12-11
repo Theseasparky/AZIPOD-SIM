@@ -253,6 +253,74 @@
         "x": 14.5,
         "h": 13.2
       }
+    },
+    "my50": {
+      "uid": "b826e1c52d604c599b893967bed8a254",
+      "ships": [
+        "my50"
+      ],
+      "name": "Yatch I (second edition)",
+      "author": "dannzjs",
+      "license": "CC Attribution",
+      "url": "https://sketchfab.com/3d-models/b826e1c52d604c599b893967bed8a254",
+      "ratio": 0.6,
+      "tex": 1024,
+      "eye": {
+        "x": 1.0,
+        "h": 3.9
+      },
+      "lift": 0.85
+    },
+    "my90": {
+      "uid": "0dd451f295d049cea20c17d3ffa87ee3",
+      "ships": [
+        "my90"
+      ],
+      "name": "Yacht",
+      "author": "sergeif",
+      "license": "CC Attribution",
+      "url": "https://sketchfab.com/3d-models/0dd451f295d049cea20c17d3ffa87ee3",
+      "ratio": 1,
+      "tex": 1024,
+      "eye": {
+        "x": 2.6,
+        "h": 6.8
+      },
+      "lift": 0.3
+    },
+    "my40": {
+      "uid": "0bdd7a0de7254426890bb5745bb7da6d",
+      "ships": [
+        "my40"
+      ],
+      "name": "motoryacht 35",
+      "author": "angeloraffaelecatalano",
+      "license": "CC Attribution",
+      "url": "https://sketchfab.com/3d-models/0bdd7a0de7254426890bb5745bb7da6d",
+      "ratio": 0.06,
+      "tex": 1024,
+      "eye": {
+        "x": 1.4,
+        "h": 2.3
+      },
+      "lift": 0.4
+    },
+    "gb42": {
+      "uid": "14564c5ec6ee4f11a3ea8e213b981cb1",
+      "ships": [
+        "gb42"
+      ],
+      "name": "2002 Grand Banks",
+      "author": "boatusfoundation",
+      "license": "CC Attribution",
+      "url": "https://sketchfab.com/3d-models/14564c5ec6ee4f11a3ea8e213b981cb1",
+      "ratio": 0.2,
+      "tex": 1024,
+      "eye": {
+        "x": 0.6,
+        "h": 4.3
+      },
+      "lift": 0.3
     }
   }
 }

@@ -1,3 +1,4 @@
+import type { TideStage } from '../physics/levels';
 import type { Traffic } from '../physics/traffic';
 import type { Scenario, Water } from '../scenarios';
 import type { Runtime } from '../physics/runtime';
@@ -16,7 +17,7 @@ export const S = {
   /** Where water levels change (tide, a canal, a lock): the scenario's water, else null. */
   water: null as Water | null,
   cmd: { pods: [{ alpha: 0, rpm: 0 }, { alpha: 0, rpm: 0 }], bt: 0, mode: 'twin' } as Command,
-  env: { windKn: 0, windFrom: 0, curKn: 0, curSet: 0, gusts: false },
+  env: { windKn: 0, windFrom: 0, curKn: 0, curSet: 0, gusts: false, tide: 'hw' as TideStage },
   view: { cN: 0, cE: 0, scale: 1, headUp: false, follow: true, rot: 0 },
   /** Random traffic: how much, the seed it was drawn with, the AIS target picked, and whether the AIS card is open. */
   traffic: { level: 'off' as 'off' | 'light' | 'busy', seed: 1, sel: null as Traffic | null, open: true },
@@ -29,7 +30,7 @@ export const S = {
     tracks: [] as Track[], jobId: 0, pending: false, lastSend: 0,
     interval: 30, horizon: 150,
   },
-  disp: { vecMin: 1, unit: 'ms' as Unit, palette: 'auto' as Palette, truth: false, detail: 'clean' as 'clean' | 'full', view: '2d' as '2d' | 'split' | '3d', sound: true, vol: 0.6, haptics: true, gfx: 'auto' as 'auto' | 'low' | 'high', cam: 'bridge' as 'bridge' | 'port' | 'stbd' | 'chase' | 'pods', damage: 'on' as 'on' | 'off' },
+  disp: { vecMin: 1, unit: 'ms' as Unit, palette: 'auto' as Palette, truth: false, detail: 'clean' as 'clean' | 'full', view: '2d' as '2d' | 'split' | '3d', sound: true, vol: 0.6, haptics: true, gfx: 'auto' as 'auto' | 'low' | 'high', cam: 'bridge' as 'bridge' | 'port' | 'stbd' | 'chase' | 'pods', damage: 'on' as 'on' | 'off', latSpd: false },
   sensMode: 'real' as SensorMode,
   speedIdx: 0, paused: false,
   quay: [{ d: Infinity, rate: 0, n: 0, e: 0, pn: 0, pe: 0 }, { d: Infinity, rate: 0, n: 0, e: 0, pn: 0, pe: 0 }],

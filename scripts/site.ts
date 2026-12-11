@@ -44,7 +44,7 @@ for (const L of LOCALES) {
   const miss = [
     ...SKILLS.filter(k => !L.skills.items[k.id]).map(k => `skill ${k.id}`),
     ...GLOSSARY.filter(t => !L.glossary.items[t.id]).map(t => `term ${t.id}`),
-    ...['miami', 'split', 'lalb', 'ijmuiden', 'practice', 'open-water'].filter(id => !L.places.items[id]).map(id => `place ${id}`),
+    ...['miami', 'ftl', 'split', 'lalb', 'ijmuiden', 'practice', 'open-water'].filter(id => !L.places.items[id]).map(id => `place ${id}`),
     ...(L.code !== 'en' && !L.home ? ['home page'] : []),
   ];
   if (miss.length) { console.error(`${L.code}: missing ${miss.join(', ')}`); process.exit(1); }
@@ -162,6 +162,7 @@ const STATION: Record<StationKind, string> = {
   vsp: 'Voith Schneider levers: pitch set anywhere around the circle, so thrust can point in any direction',
   waterjet: 'Waterjet levers: bucket for ahead and astern, nozzles for steering',
   dp: 'Dynamic positioning console: joystick, auto heading and auto position, with the manual levers behind it',
+  yacht: 'Shift and throttle levers and helm: one lever per engine with neutral in the middle, twin rudders, bow and stern thrusters',
 };
 const TYPE: Record<string, string> = {
   cruise: 'Cruise ship', tanker: 'Tanker', container: 'Container ship', bulk: 'Bulk carrier', gas: 'LNG carrier', ropax: 'Ro-Pax ferry',
@@ -183,7 +184,7 @@ for (const s of SCENARIOS) {
   let p = places.find(x => x.id === id);
   if (!p) {
     const name = s.area ? AREAS[s.area].meta.name : id === 'open-water' ? 'Open water and special operations' : 'Practice harbours and channels';
-    const short = ({ miami: 'PortMiami', split: 'Split', lalb: 'Los Angeles & Long Beach', ijmuiden: 'IJmuiden & Amsterdam' } as Record<string, string>)[s.area ?? ''] ?? name;
+    const short = ({ miami: 'PortMiami', ftl: 'Fort Lauderdale', split: 'Split', lalb: 'Los Angeles & Long Beach', ijmuiden: 'IJmuiden & Amsterdam' } as Record<string, string>)[s.area ?? ''] ?? name;
     p = { ...PLACE_TEXT[id], id, name, short, scenarios: [] };
     places.push(p);
   }
@@ -432,7 +433,12 @@ pages.push({
 
 // ---- What's new (also the Atom feed)
 const NEWS: { v: string; date: string; title: string; text: string; link?: string }[] = [
-  { v: '5.5.0', date: TODAY, title: 'Skills, and eight languages', text: 'A page for each ship-handling skill (anchoring, Mediterranean mooring, berthing, locks, tugs, Azipods, channels and dynamic positioning) with the scenarios to practise it on, and the reading pages, skills and glossary in Spanish, Croatian, French, Italian, Portuguese, German and Dutch as well as English.', link: '/skills/' },
+  { v: '5.10.0', date: TODAY, title: 'Hulls from published tests', text: 'Four ships now take their hull forces from published captive model tests: the KVLCC2 tanker (checked against its own paper), a Rhine push convoy, a DTMB 5415 frigate and the Lady-class Azipod cruise ship. A new low-speed hull model carries every one of them from berthing to sea speed. The ship sheet says, for each ship, whether her hull rests on test data, a scaled model test or an estimate.', link: '/ships/' },
+  { v: '5.9.0', date: TODAY, title: 'Place her anywhere, tides, tidal streams and bridges', text: 'A PLACE button on the toolbar: tap anywhere on the chart, turn her and pick a speed, and put her there at once, the run carrying on around her; or keep the spot as the scenario start. The Florida scenarios start at high water and the tide falls through the run (2.4 ft range), shown live on the chart. And every yacht, the 90-footer included, now gets up the New River and both its forks, the Tarpon River and the residential canals, and down the South Fork to Marina Bay, where the chart had false shoals. The tidal stream ebbs and floods with the tide, slack at high and low water, and you choose where the tide is at the start. Fort Lauderdale\'s bridges are in: bascules that open on signal, Las Olas on its schedule, the FEC railway bridge lowered for trains, the SW 11th Avenue swing bridge, and the fixed and canal bridges. Each yacht has an air draft against a clearance that goes with the tide; call the tender on the BRIDGES panel.', link: '/places/ftl/' },
+  { v: '5.8.0', date: '2026-12-08', title: 'Finger piers at the marinas', text: 'Finger piers for real slip docking at Dinner Key, Bahia Mar and Marina Bay: back in between the fingers, fenders both sides, stern lines to the pier and springs to the fingers. Floating fingers in the Bahia Mar basins, fixed ones at Dinner Key and Marina Bay, with a new Marina Bay scenario to back a 50-footer into a slip. And the motor yachts plane instead of squatting, so they no longer touch bottom outside the channels, and their 3D models sit at their real waterline.', link: '/places/ftl/' },
+  { v: '5.7.0', date: '2026-12-08', title: 'Motor yachts, marinas and Fort Lauderdale', text: 'Three twin-screw motor yachts of 40, 50 and 90 ft, with shift-and-throttle levers, and real 3D models for them and for the boats moored around you. Marinas laid into the real charts: Mediterranean mooring at ACI Marina Split, finger slips at Miami Beach Marina and pile slips at Dinner Key. And Fort Lauderdale from the NOAA charts: alongside the outer wharf at Bahia Mar, up the New River to the downtown docks, a 90-footer into Marina Bay Marina, and into a Las Olas canal.', link: '/places/ftl/' },
+  { v: '5.6.0', date: '2026-11-17', title: 'Your own start, fenders on board, and the load-down', text: 'Choose where she starts on the chart, with a ghost of her hull that shows whether there is water enough under her. Hang pneumatic fenders over her own side. Hide the forward and aft lateral speeds, as on most cargo-ship wings. A stop order from sea speed on a direct-reversing engine now runs the load-down programme before the fuel is cut.', link: '/places/' },
+  { v: '5.5.0', date: '2026-11-15', title: 'Skills, and eight languages', text: 'A page for each ship-handling skill (anchoring, Mediterranean mooring, berthing, locks, tugs, Azipods, channels and dynamic positioning) with the scenarios to practise it on, and the reading pages, skills and glossary in Spanish, Croatian, French, Italian, Portuguese, German and Dutch as well as English.', link: '/skills/' },
   { v: '5.4.0', date: '2026-11-15', title: 'Easy to find, easy to read', text: 'Plain reading pages beside the simulator: a page for every ship and every scenario, the training guide with its sources, a ship-handling glossary, and questions and answers. Every page opens the simulator with that ship or scenario loaded, and works with a keyboard and a screen reader.', link: '/ships/' },
   { v: '5.3.1', date: '2026-11-13', title: 'Lines on both sides', text: 'Rig the mooring lines on port, starboard or both at once, and send a whole side ashore, set all its winches, or let it all go with one tap. For a Mediterranean moor with lines from both quarters, or a ship held in the middle of a slip.', link: '/places/split/split-medmoor/' },
   { v: '5.3.0', date: '2026-11-13', title: 'Anchors, the Port of Split, and finer control', text: 'Two bow anchors on every ship and a stern anchor on the ferries and yachts, with an ANCHOR panel to work them. The Port of Split with its ferry berths, cruise berths and a Mediterranean-moor scenario. Plus and minus buttons beside every power lever and 5° buttons beside every wheel and pod dial. A tidier menu with Ships, Places and Settings tabs and search.', link: '/places/split/' },

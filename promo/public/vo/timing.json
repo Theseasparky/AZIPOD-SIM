@@ -1,0 +1,108 @@
+{
+ "reel": [
+  {
+   "at": 0.15,
+   "dur": 1.724,
+   "text": "You have one job. Park this."
+  },
+  {
+   "at": 2.6,
+   "dur": 4.235,
+   "text": "No brakes. Pods that spin all the way around. And four hundred metres of ship."
+  },
+  {
+   "at": 7.1,
+   "dur": 5.133,
+   "text": "Real ports, real charts. Break ice, push with tugs, or fly at thirty-six knots."
+  },
+  {
+   "at": 13.1,
+   "dur": 2.053,
+   "text": "Real controls. Real physics."
+  },
+  {
+   "at": 16.1,
+   "dur": 2.218,
+   "text": "Twenty-five ships. Thirty scenarios."
+  },
+  {
+   "at": 19.1,
+   "dur": 3.319,
+   "text": "And it's free, in your browser. Think you can dock it first try?"
+  }
+ ],
+ "yacht": [
+  {
+   "at": 0.1,
+   "dur": 2.818,
+   "text": "Ninety metres. Stern-to. The owner's watching."
+  },
+  {
+   "at": 3.1,
+   "dur": 4.611,
+   "text": "Let go both anchors, walk back on the chain, and lay her stern on the quay."
+  },
+  {
+   "at": 8.1,
+   "dur": 1.84,
+   "text": "Split, by day or night."
+  },
+  {
+   "at": 10.1,
+   "dur": 2.89,
+   "text": "Or take an expedition yacht out to anchor."
+  },
+  {
+   "at": 14.1,
+   "dur": 2.658,
+   "text": "Real yacht controls. Real physics."
+  },
+  {
+   "at": 17.1,
+   "dur": 5.586,
+   "text": "It's free, in your browser. Practise your Med moor before the season, and tag a captain who needs it."
+  }
+ ],
+ "chart": [
+  {
+   "at": 0.1,
+   "dur": 2.89,
+   "text": "See this magenta line? It's where you'll be in three minutes."
+  },
+  {
+   "at": 3.1,
+   "dur": 1.983,
+   "text": "Tap what-if, and see every way out."
+  },
+  {
+   "at": 6.1,
+   "dur": 2.616,
+   "text": "Real charts. Real depths. Every sounding."
+  },
+  {
+   "at": 9.1,
+   "dur": 1.766,
+   "text": "At night, the lights flash for real."
+  },
+  {
+   "at": 11.6,
+   "dur": 2.278,
+   "text": "Live AIS, with close-quarters warnings."
+  },
+  {
+   "at": 14.1,
+   "dur": 2.712,
+   "text": "Bow and stern speeds, to the centimetre a second."
+  },
+  {
+   "at": 17.1,
+   "dur": 1.444,
+   "text": "From the sea buoy to the berth."
+  },
+  {
+   "at": 19.1,
+   "dur": 2.435,
+   "text": "Free, in your browser. Can you read the future?"
+  }
+ ]
+}

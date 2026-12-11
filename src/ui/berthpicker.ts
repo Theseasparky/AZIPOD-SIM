@@ -16,7 +16,7 @@ export function targetFor(sc: Scenario): typeof S.berth.target {
   if (ref) return { ...berthPose(ref, sc.berthRef!.side, SHIP, sc.berthRef!.along), name: ref.name, id: ref.id, side: sc.berthRef!.side };
   if (!sc.berth) return null;
   const nb = sc.berths?.length ? nearestBerth(sc.berths, sc.berth.n, sc.berth.e, 90) : null;
-  return { ...sc.berth, name: nb?.berth.name ?? 'Berth', id: nb?.berth.id, side: sc.mooringSide };
+  return { ...sc.berth, name: sc.berthName ?? nb?.berth.name ?? 'Berth', id: sc.berthName ? undefined : nb?.berth.id, side: sc.mooringSide };
 }
 
 /** What a berth is fitted with, in a line. */

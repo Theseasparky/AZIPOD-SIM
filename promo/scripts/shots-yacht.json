@@ -1,0 +1,47 @@
+[
+ {
+  "name": "y01-hero",
+  "q": "scenario=split-medmoor&ship=superyacht&view=3d&cam=chase&tod=dusk",
+  "frames": 90,
+  "setup": "A.S.pred.mode=0;A.S.pred.tracks=[];",
+  "per": "const l=A.v3.look.chase;l.yaw=-120+p*50;l.pitch=8-p*2;l.zoom=1.05+p*0.25;"
+ },
+ {
+  "name": "y02-anchor",
+  "q": "scenario=split-medmoor&ship=superyacht&view=3d&cam=chase&tod=day",
+  "frames": 60,
+  "warm": 5,
+  "setup": "A.S.pred.mode=0;A.S.pred.tracks=[];A.S.rt.anchor(0,'letgo');A.S.rt.anchor(1,'letgo');A.S.cmd.pods.forEach(q=>q.rpm=-0.35);",
+  "per": "const l=A.v3.look.chase;l.yaw=35+p*25;l.pitch=22;l.zoom=1.5;"
+ },
+ {
+  "name": "y04-top",
+  "q": "scenario=split-medmoor&ship=superyacht&view=3d&cam=chase&tod=day",
+  "frames": 90,
+  "setup": "A.S.pred.mode=0;A.S.pred.tracks=[];A.S.rt.anchor(0,'letgo');A.S.rt.anchor(1,'letgo');A.S.cmd.pods.forEach(q=>q.rpm=-0.3);",
+  "per": "const l=A.v3.look.chase;l.yaw=-180+p*15;l.pitch=60;l.zoom=0.75+p*0.15;if(f===10){A.S.rt.anchor(0,'walk');A.S.rt.anchor(1,'walk');}for(let i=0;i<3;i++)A.tick(33.333);",
+  "warm": 12
+ },
+ {
+  "name": "y05-pearl",
+  "q": "scenario=anchorage&ship=paspaley-pearl&view=3d&cam=chase&tod=dusk",
+  "frames": 60,
+  "setup": "A.S.pred.mode=0;A.S.pred.tracks=[];",
+  "per": "const l=A.v3.look.chase;l.yaw=-140+p*45;l.pitch=12;l.zoom=0.7;"
+ },
+ {
+  "name": "y06-night",
+  "q": "scenario=split-medmoor&ship=superyacht&view=3d&cam=chase&tod=night",
+  "frames": 60,
+  "setup": "A.S.pred.mode=0;A.S.pred.tracks=[];",
+  "per": "const l=A.v3.look.chase;l.yaw=-60+p*30;l.pitch=12;l.zoom=0.95;"
+ },
+ {
+  "name": "y07-pearl-day",
+  "q": "scenario=trials&ship=paspaley-pearl&view=3d&cam=chase&tod=day",
+  "frames": 60,
+  "setup": "A.S.pred.mode=0;A.S.pred.tracks=[];A.S.cmd.pods.forEach(q=>q.rpm=0.9);",
+  "warm": 6,
+  "per": "const l=A.v3.look.chase;l.yaw=-150+p*60;l.pitch=14;l.zoom=0.65;"
+ }
+]

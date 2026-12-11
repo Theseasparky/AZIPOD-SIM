@@ -13,7 +13,8 @@ import { RHO, ShipSpec } from './ship';
 import { buildHull } from './contact';
 import type { Wrench } from './sim';
 
-export interface TrafficSetup { ship: string; label: string; start: { n: number; e: number; psi: number; kn: number } }
+/** moored: a boat lying in a slot (a neighbour in a marina): never moves, kept off the AIS list. */
+export interface TrafficSetup { ship: string; label: string; start: { n: number; e: number; psi: number; kn: number }; moored?: boolean }
 
 /** What own ship's AIS display shows for a target (filled by the display, read by the chart). */
 export interface AisView { range: number; brg: number; cpa: number; tcpa: number; sog: number; cog: number; danger: boolean }

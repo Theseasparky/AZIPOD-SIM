@@ -17,6 +17,7 @@ import { buildScenery, parseScenery } from './scenery';
 import { HarbourKit } from './harbourkit';
 import { Aids3D } from './aids3d';
 import { Lock3D, chamberHole } from './lock3d';
+import { Bridge3D } from './bridge3d';
 import { chartOf } from '../ui/chart';
 import { completeAid } from '../ui/chart/marks';
 import { solidTest } from '../physics/berths';
@@ -27,7 +28,8 @@ import { Wake } from './wake';
 import { SPEEDS } from '../ui/state';
 import type { PodSpec, ShipSpec } from '../physics/ship';
 import { SHIP } from '../physics/ship';
-import { HULL, setHull } from '../physics/contact';
+import { HULL, hullOverhang, setHull, type Pt } from '../physics/contact';
+import { marinaGear, PONTOON_DECK } from '../scenes/marinas';
 import { setShip } from '../physics/ship';
 import { LINE, tugEngaged } from '../physics/mooring';
 import { S } from '../ui/state';
@@ -161,8 +163,10 @@ export class View3D {
   private lamps: THREE.Object3D[] = [];
   private lit: THREE.MeshStandardNodeMaterial[] = [];
   private kit: HarbourKit | null = null;
+  /** Her own fenders, hung over the side (one cylinder each, rebuilt when the set changes, squeezed live). */
+  private shipFenderG = new THREE.Group(); private shipFenderSig = ''; private shipFenderMat: THREE.Material | null = null;
   private aids: Aids3D | null = null;
-  private lock3d: Lock3D | null = null; private holeAt = '';
+  private lock3d: Lock3D | null = null; private bridge3d: Bridge3D | null = null; private holeAt = '';
   private tugs: THREE.Group[] = [];
   private tugLines: THREE.Line[] = [];
   private lines: THREE.Line[] = [];
@@ -377,7 +381,7 @@ export class View3D {
   private harbourGen = 0;
   private harbourLights: { lit: THREE.MeshStandardNodeMaterial[]; lamps: THREE.Object3D[] } = { lit: [], lamps: [] };
   private buildHarbour() {
-    const g = this.harbour; this.clear(g); this.kit = null; this.aids = null; this.lock3d = null; this.harbourGen++;
+    const g = this.harbour; this.clear(g); this.kit = null; this.aids = null; this.lock3d = null; this.bridge3d = null; this.harbourGen++;
     this.sceneryLit = null;
     const sc = S.sc, LH = sc.landHeight ?? 2;
     const quayM = this.mat(0x858176, { rough: 0.95 }), pierM = this.mat(0x7a756b, { rough: 0.95 });
@@ -400,14 +404,34 @@ export class View3D {
         return sh;
       };
       const geos: THREE.BufferGeometry[] = [];
+      // a marina's floating zones: the chart's structures there are pontoons, their deck just above the water
+      const zones = marinaGear(sc.area ?? '')?.floats ?? [];
+      const inRing = (r: Pt[], n: number, e: number) => { let k = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > e) !== (r[j][1] > e) && n < (r[j][0] - r[i][0]) * (e - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) k = !k; return k; };
+      const lowered = (geo: THREE.BufferGeometry) => {
+        const pos = geo.getAttribute('position'); let any = false;
+        for (let i = 0; i < pos.count; i++) if (pos.getY(i) > PONTOON_DECK && zones.some(z => inRing(z, -pos.getZ(i), pos.getX(i)))) { pos.setY(i, PONTOON_DECK); any = true; }
+        if (any) { pos.needsUpdate = true; geo.computeVertexNormals(); }
+      };
       for (const poly of chartLand) {
         if (poly[0].length < 3) continue;
         const geo = new THREE.ExtrudeGeometry(shape(poly as [number, number][][]), { depth: LH + 4, bevelEnabled: false, curveSegments: 1 });
-        geo.rotateX(-Math.PI / 2); geo.translate(0, -4, 0); geos.push(geo);
+        geo.rotateX(-Math.PI / 2); geo.translate(0, -4, 0);
+        if (zones.length) lowered(geo);
+        geos.push(geo);
       }
-      for (const ob of sc.obstacles) if (ob.name === 'dolphin') {
+      // dolphins, and the fixed finger piers the chart leaves out
+      for (const ob of sc.obstacles) if (ob.name === 'dolphin' || ob.name === 'finger') {
         const geo = new THREE.ExtrudeGeometry(new THREE.Shape(ob.poly.map(([n, e]) => new THREE.Vector2(e, n))), { depth: LH + 4, bevelEnabled: false });
         geo.rotateX(-Math.PI / 2); geo.translate(0, -4, 0); geos.push(geo);
+      }
+      // pontoons the chart leaves out (a marina's floating piers): a deck just above the water
+      const pons = sc.obstacles.filter(ob => ob.name === 'pontoon').map(ob => {
+        const geo = new THREE.ExtrudeGeometry(new THREE.Shape(ob.poly.map(([n, e]) => new THREE.Vector2(e, n))), { depth: PONTOON_DECK + 0.4, bevelEnabled: false });
+        geo.rotateX(-Math.PI / 2); geo.translate(0, -0.4, 0); return geo;
+      });
+      if (pons.length) {
+        const m = new THREE.Mesh(mergeGeometries(pons), this.mat(0xc9c1ae, { rough: 0.9 }));
+        m.userData.noShadow = true; g.add(m);
       }
       if (geos.length) {
         // kilometres of land: no shadows on it (the shadow map covers only the ship's surroundings)
@@ -435,12 +459,18 @@ export class View3D {
       fender: this.mat(0x1d1d1f, { rough: 0.7 }), bollard: this.mat(0x24272a, { rough: 0.5, metal: 0.4 }),
       pole: this.mat(0x4a4d50, { rough: 0.6, metal: 0.3 }), lamp: new THREE.MeshBasicNodeMaterial({ color: 0xffd9a0 }),
       floating: this.mat(0xd8b23a, { rough: 0.6, metal: 0.2 }),
+      piling: this.mat(0x6b5843, { rough: 0.95 }), cap: this.mat(0xf2f2ee, { rough: 0.6 }), buoy: this.mat(0xf4f4f0, { rough: 0.4 }),
     });
     g.add(kit.group); this.kit = kit;
     // a worked lock: its gates, lights and the chamber's own water
     if (S.water?.lock && this.water) {
       this.lock3d = new Lock3D(S.water.lock, this.water.mesh.material as THREE.Material, sc.tide ?? 0, LH, this.mat(0x5d6166, { rough: 0.6, metal: 0.5 }), this.mat(0x4a4d50, { rough: 0.6, metal: 0.3 }));
       g.add(this.lock3d.group);
+    }
+    // bridges: fixed decks, bascule leaves and swing spans
+    if (S.rt?.bridges.length) {
+      this.bridge3d = new Bridge3D(S.rt.bridges, sc.tide ?? 0, this.mat(0xa3a29c, { rough: 0.85 }), this.mat(0x4f6f86, { rough: 0.55, metal: 0.4 }), this.mat(0x8d8b84, { rough: 0.9 }));
+      g.add(this.bridge3d.group);
     }
     if (kit.lampHeads) this.lamps.push(kit.lampHeads);
     // buoys, beacons and lights of the chart (lights on a quay or pier stand at its height)
@@ -789,23 +819,25 @@ export class View3D {
     const fh = Math.min(18, f.h - fb + 0.5);              // from the deck up (low craft have short funnels)
     const fun = new THREE.Mesh(new THREE.BoxGeometry(f.w, fh, f.l), this.mat(L.super, { rough: 0.5 }));
     fun.position.set(0, f.h - fh / 2, -f.x); g.add(fun);
-    const band = new THREE.Mesh(new THREE.BoxGeometry(f.w + 0.2, 3, f.l + 0.2), capM);
-    band.position.set(0, f.h - 1.5, -f.x); g.add(band);
+    const small = Math.min(1, SHIP.L / 80), bandH = Math.min(3, 0.4 * fh);   // small craft: a stub mast, a thin band
+    const band = new THREE.Mesh(new THREE.BoxGeometry(f.w + 0.2, bandH, f.l + 0.2), capM);
+    band.position.set(0, f.h - bandH / 2, -f.x); g.add(band);
     // mast + navigation lights (COLREG: masthead, sidelights, stern)
-    const mastH = Math.max(topH, L.bridgeH) + 9;
+    const mastH = Math.max(topH, L.bridgeH) + 9 * small;
     const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.35, mastH - L.bridgeH, 6), roofM);
-    mast.position.set(0, (mastH + L.bridgeH) / 2, -(bx - 3)); g.add(mast);
+    mast.position.set(0, (mastH + L.bridgeH) / 2, -(bx - 3 * small)); g.add(mast);
     const lamp = (c: number, x: number, y: number, z: number) => {
       const m = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 6), new THREE.MeshBasicNodeMaterial({ color: c }));
       m.position.set(y, z, -x); g.add(m); this.navLights.push(m);
     };
     const [hxa, hxb] = hullX();
-    lamp(0xfff6e0, bx - 3, 0, mastH + 0.5);
+    lamp(0xfff6e0, bx - 3 * small, 0, mastH + 0.5);
     lamp(0xfff6e0, hxb - 8, 0, fb + 12);
     lamp(0xff2a2a, bx, -wingW / 2 - 0.2, L.bridgeH - 1);
     lamp(0x22ff66, bx, wingW / 2 + 0.2, L.bridgeH - 1);
     lamp(0xfff6e0, hxa + 1, 0, fb + 2);
-    if (own) { this.ship.userData.eyeH = L.bridgeH - 1.4; this.ship.userData.eyeX = undefined; }
+    // a yacht is conned from the flybridge, standing above the wheelhouse roof
+    if (own) { this.ship.userData.eyeH = SHIP.station === 'yacht' ? L.bridgeH + 1.6 : L.bridgeH - 1.4; this.ship.userData.eyeX = undefined; }
     this.loadShipModel(g, own, gen);
   }
   private modelFailed = new Set<string>();
@@ -835,18 +867,19 @@ export class View3D {
       if (g.userData.gen !== gen) return;                         // ship changed while loading
       const obj = scene.clone();
       // the model is fitted to its reference ship: stretch it to this one (length, beam, draught)
-      const f = m.fit, over = Math.max(5, spec.LOA - spec.L);
+      const f = m.fit, over = hullOverhang(spec.L, spec.LOA);
       const stem = spec.L / 2 + over * 0.8 - spec.xg, stern = -spec.L / 2 - over * 0.2 - spec.xg;
       const kx = (stem - stern) / (f.stem - f.stern), kb = spec.B / f.beam;
       // a model built long and low for its length can be stretched in height (keel kept at the draught)
       const ky = kx * (m.vscale ?? 1);
       obj.scale.set(kb, ky, kx);
-      obj.position.set(0, f.draught * ky - spec.T, -(stem - f.stem * kx));
+      const lift = m.lift ?? 0;
+      obj.position.set(0, (f.draught + lift) * ky - spec.T, -(stem - f.stem * kx));
       if (spec.look.paint) paintModel(obj, spec, stem, stern, m.eye ? stem - (f.stem - m.eye.x) * kx + 3 : spec.bridgeX + 3, m.zones);
       for (const o of procedural) { g.remove(o); o.traverse(c => { const me = c as THREE.Mesh; if (me.geometry) me.geometry.dispose(); }); }
       g.add(obj);
       if (own && m.eye) {
-        this.ship.userData.eyeH = (m.eye.h + f.draught) * ky - spec.T;   // eye.h is above the model's waterline
+        this.ship.userData.eyeH = (m.eye.h + f.draught + lift) * ky - spec.T;   // eye.h is above the model's waterline
         this.ship.userData.eyeX = stem - (f.stem - m.eye.x) * kx;
       }
     }).catch(err => {
@@ -1052,6 +1085,37 @@ export class View3D {
     this.scene.background = on ? this.underFog.color : this.aboveBg;
   }
 
+  /** Her own pneumatic fenders: floating at the waterline against her side, flattened by the load on them. */
+  private updateShipFenders() {
+    const sf = S.rt.world.shipFenders ?? [], g = this.shipFenderG;
+    if (g.parent !== this.ship) this.ship.add(g);
+    const sig = sf.map(f => `${f.x.toFixed(2)},${f.y.toFixed(2)},${f.height}`).join(';');
+    if (sig !== this.shipFenderSig) {
+      this.shipFenderSig = sig;
+      g.children.forEach(m => (m as THREE.Mesh).geometry.dispose()); g.clear();
+      this.shipFenderMat ??= this.mat(0x2a2a2c, { rough: 0.8 });
+      for (const f of sf) {
+        // a cylinder lying along her side; body (x fwd, y stbd) → ship group (y, up, −x)
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(f.height / 2, f.height / 2, f.width * 0.8, 20, 1), this.shipFenderMat);
+        const ends = new THREE.Mesh(new THREE.SphereGeometry(f.height / 2, 16, 10), this.shipFenderMat); ends.scale.set(1, f.width * 0.12 / (f.height / 2) + 0.4, 1);
+        const pod = new THREE.Group(); pod.add(m);
+        for (const k of [-1, 1]) { const c = ends.clone(); c.position.y = k * f.width * 0.4; pod.add(c); }
+        pod.userData.f = f;
+        g.add(pod);
+      }
+    }
+    const defl = new Map<number, number>();
+    for (const c of S.rt.ci.shipFenders ?? []) defl.set(c.i, c.defl);
+    g.children.forEach((pod, i) => {
+      const f = sf[i]; if (!f) return;
+      const d = Math.min(defl.get(i) ?? 0, 0.9 * f.height), h = f.height - d, k = h / f.height;
+      pod.position.set(f.y + f.ny * h / 2, f.height * 0.3, -(f.x + f.nx * h / 2));
+      // pod axes: x outboard (flattened by the load), y along her side (the cylinder's axis), z down
+      const N = new THREE.Vector3(f.ny, 0, -f.nx), T = new THREE.Vector3(f.nx, 0, f.ny);
+      pod.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(N, T, new THREE.Vector3().crossVectors(N, T)));
+      pod.scale.set(k, 1, 1);
+    });
+  }
   render() {
     const rt = S.rt, st = rt.state, psi = st.psi;
     const now = performance.now(), dtReal = this.lastT ? Math.min(0.1, (now - this.lastT) / 1000) : 0;
@@ -1071,6 +1135,7 @@ export class View3D {
     this.ship.rotation.y = -psi;
     this.ship.rotation.x = -(dm?.trim ?? 0);
     this.ship.rotation.z = -(rt.roll?.phi ?? 0) - (dm?.list ?? 0);
+    this.updateShipFenders();
     rt.traffic.forEach((tr, k) => { const g = this.trafficG[k]; if (!g) return; g.position.set(tr.st.e, lvAt(tr.st.n, tr.st.e), -tr.st.n); g.rotation.y = -tr.st.psi; });
     const esc = rt.escort;
     this.other.visible = !!esc;
@@ -1091,6 +1156,7 @@ export class View3D {
     const LH = S.sc.landHeight ?? 2;
     if (wtr) this.kit?.ride((n, e) => { if (lock) { const [ls, lw] = lock.local(n, e); if (ls >= 0 && ls <= lock.L && Math.abs(lw) <= lock.def.width / 2 + 3) return lock.eta - still; } return lvAt(n, e); });
     if (lock && this.water) this.lock3d?.update(lock, this.water.mesh.material as THREE.Material);
+    this.bridge3d?.update(rt.bridges);
     const lz = rt.harbour.lineZ?.(st);
 
     // mooring lines: catenary-ish sag from tension
@@ -1293,6 +1359,10 @@ interface ModelEntry {
   zones?: { lifeboat?: number[] };
   /** Height stretch for a model that is too low for the ship it stands in for. */
   vscale?: number;
+  /** How far to raise the model above its fitted keel [m, model scale]: the keel goes to the ship's draught, which
+   *  on a yacht is to the bottom of her propellers (left out of the model), and some models are cut off flat below
+   *  the waterline. Raised, the swim platform and the cockpit sit above the water as they do afloat. */
+  lift?: number;
 }
 
 export async function createView(canvas: HTMLCanvasElement) {

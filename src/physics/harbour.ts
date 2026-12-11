@@ -48,13 +48,21 @@ export function squat(spec: ShipSpec, speed: number, depth: number, confined = 0
   const V = Math.abs(speed) / KN;
   const hT = depth / spec.T;
   const shallow = hT < 1.5 ? 1 : hT > 4 ? 0 : (4 - hT) / 2.5; // effect fades out in deep water
-  return shallow * spec.Cb * V * V / (100 - 50 * confined);
+  // Barrass's rule is for displacement speeds. Past a length Froude number of about 0.3 a fast hull rides up on
+  // her own bow wave and, planing, runs on top of the water: the sinkage falls away (none at Fn 0.6 and over).
+  // No merchant ship gets there (Fn 0.3 is 32 kn for a 300 m ship); a motor yacht does at 6 to 9 kn. (Yachts only:
+  // the records of the fast ferries and the other ships are kept as they were.)
+  const Fn = Math.abs(speed) / Math.sqrt(9.81 * spec.L), hump = spec.type !== 'yacht' || Fn <= 0.3 ? 1 : Fn >= 0.6 ? 0 : (0.6 - Fn) / 0.3;
+  return hump * shallow * spec.Cb * V * V / (100 - 50 * confined);
 }
 
 /** Sample points along the keel for grounding checks (body x). */
 export function keelPoints(spec: ShipSpec): number[] {
   const L = spec.L;
-  return [L / 2 - 6, L / 4, 0, -L / 4, -L / 2 + 4].map(x => x - spec.xg);
+  // the forefoot and the heel: 6 m and 4 m in from the ends of a ship; a tenth and a twelfth of a small craft's
+  // length (on a 10 m yacht, 6 m in from the bow is abaft amidships)
+  const f = L < 40 ? 0.1 * L : 6, a = L < 40 ? L / 12 : 4;
+  return [L / 2 - f, L / 4, 0, -L / 4, -L / 2 + a].map(x => x - spec.xg);
 }
 
 /** Grounding: soft-bottom penetration → large friction against motion at aground points. */

@@ -1,5 +1,6 @@
 // Chart rendering: ECDIS-style harbour, own ship at the sensed position, predictions,
 // docking aids (quay distance lines), mooring lines, tugs.
+import { tideAt } from '../physics/levels';
 import { DEG, KN, SHIP } from '../physics/ship';
 import type { PodSpec } from '../physics/ship';
 import { HULL } from '../physics/contact';
@@ -132,7 +133,11 @@ export function drawChartMarks() {
   // provenance, always on screen
   ctx.font = `500 10px ${C.fontNum}`; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.fillStyle = C.muted;
   const m = model.meta;
-  const note = `${m.synthetic ? 'SCHEMATIC CHART' : `CHART ${m.source.toUpperCase()}`} · DEPTHS m ${m.datum.toUpperCase()}${S.sc.tide ? ` · TIDE +${S.sc.tide.toFixed(1)} m` : ''} · IALA ${m.iala} · NOT FOR NAVIGATION`;
+  // a tide that runs through the scenario (one water, no lock): the height now, and whether it is falling
+  const live = S.water && S.sc.levels?.tide && !S.sc.lockDef ? S.water.level('outer') : null;
+  const fall = live !== null && S.sc.levels!.tide ? tideAt(S.sc.levels!.tide, S.rt.state.t + (S.sc.levels!.tideT0 ?? 0) + 60) < live : false;
+  const tide = live !== null ? ` · TIDE +${live.toFixed(2)} m ${fall ? 'FALLING' : 'RISING'}` : S.sc.tide ? ` · TIDE +${S.sc.tide.toFixed(1)} m` : '';
+  const note = `${m.synthetic ? 'SCHEMATIC CHART' : `CHART ${m.source.toUpperCase()}`} · DEPTHS m ${m.datum.toUpperCase()}${tide} · IALA ${m.iala} · NOT FOR NAVIGATION`;
   const nx0 = LAY.split === 'left' ? LAY.splitAt + 12 : LAY.padL, ny0 = LAY.trayTop - 36;
   ctx.fillStyle = C['panel-solid']; ctx.globalAlpha = 0.8; ctx.fillRect(nx0 - 3, ny0 - 13, ctx.measureText(note).width + 6, 15); ctx.globalAlpha = 1;
   ctx.fillStyle = C.muted; ctx.fillText(note, nx0, ny0);
@@ -161,11 +166,12 @@ export function drawStructures() {
   // the chart draws the land; structures the berth rules put up (a jetty's dolphins and platform) are drawn here
   const charted = !!chartOf(S.sc);
   for (const o of S.sc.obstacles) {
-    if (charted && o.name !== 'dolphin' && o.name !== 'lock gate') continue;
+    if (charted && o.name !== 'dolphin' && o.name !== 'lock gate' && o.name !== 'pontoon' && o.name !== 'finger') continue;
     polyPath(o.poly); ctx.fillStyle = C.land; ctx.fill();
     ctx.strokeStyle = C['land-edge']; ctx.lineWidth = px(1.5); ctx.stroke();
   }
   drawLock();
+  drawBridges();
   // fender units at their live compression (only those in view; one path per state)
   const defl = new Map<number, number>();
   for (const f of rt.ci.fenders) defl.set(f.i, Math.max(defl.get(f.i) ?? 0, f.defl));
@@ -233,6 +239,59 @@ function drawLock() {
       ctx.strokeStyle = on ? col : C.muted; ctx.lineWidth = px(1); ctx.stroke();
     }
   }
+}
+
+/** Bridges: fixed spans as a hatched deck, movable ones as their deck down or their leaves (a bascule's) or span
+ *  (a swing bridge's) as far open as they are; in the warning colour where she is too tall to pass under, with
+ *  the clearance at this tide on a tag once close enough to read. */
+function drawBridges() {
+  const rt = S.rt; if (!rt?.bridges.length) return;
+  const level = rt.bridgeLevel(), [vn0, ve0, vn1, ve1] = viewBounds, tags: [number, number, string, boolean][] = [];
+  for (const b of rt.bridges) {
+    const [a0, a1, a2, a3] = b.obstacle.bbox!;
+    if (a2 < vn0 - 20 || a0 > vn1 + 20 || a3 < ve0 - 20 || a1 > ve1 + 20) continue;
+    const d = b.def, blocks = b.blocks(rt.air, level), low = rt.air > b.closedClearance(level);
+    const col = blocks ? C.warn : C.muted;
+    if (d.kind === 'fixed' || !d.a || !d.b) {
+      polyPath(d.poly); ctx.fillStyle = col; ctx.globalAlpha = blocks ? 0.28 : 0.16; ctx.fill(); ctx.globalAlpha = 1;
+      ctx.strokeStyle = col; ctx.lineWidth = px(1.2); ctx.stroke();
+    } else {
+      const w = d.width ?? 10, mid: [number, number] = [(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2];
+      const leaves: [number, number][][] = [];
+      if (d.kind === 'swing') {
+        // the span turns on its pivot pier in the middle, to lie along the channel when open
+        const th = b.p * Math.PI / 2, c = Math.cos(th), sn = Math.sin(th);
+        const rot = ([n, e]: [number, number]): [number, number] => { const dn = n - mid[0], de = e - mid[1]; return [mid[0] + dn * c - de * sn, mid[1] + dn * sn + de * c]; };
+        leaves.push(spanPolyAt(d.a, d.b, w).map(rot));
+        ctx.beginPath(); ctx.arc(mid[1], mid[0], Math.max(w * 0.6, px(3)), 0, Math.PI * 2); ctx.fillStyle = C.land; ctx.fill();
+      } else {
+        // bascule leaves lift on their hinges at the banks: seen from above they shorten
+        const k = Math.cos(b.p * 80 * Math.PI / 180);
+        for (const h of [d.a, d.b]) leaves.push(spanPolyAt(h, [h[0] + (mid[0] - h[0]) * k, h[1] + (mid[1] - h[1]) * k], w));
+      }
+      for (const lf of leaves) {
+        polyPath(lf); ctx.fillStyle = b.p >= 1 ? C.ok : col; ctx.globalAlpha = 0.55; ctx.fill(); ctx.globalAlpha = 1;
+        ctx.strokeStyle = b.p >= 1 ? C.ok : col; ctx.lineWidth = px(1.2); ctx.stroke();
+      }
+    }
+    if (S.view.scale > 0.35) {
+      const c = b.clearance(level), [n, e] = d.a && d.b ? [(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2] : [(a0 + a2) / 2, (a1 + a3) / 2];
+      tags.push([n, e, isFinite(c) ? `${c.toFixed(1)} m${d.kind !== 'fixed' && b.p > 0 ? ' ▲' : ''}` : 'OPEN', low && isFinite(c)]);
+    }
+  }
+  if (!tags.length) return;
+  ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.font = `500 10px ${C.fontNum}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const [n, e, txt, warn] of tags) {
+    const [x, y] = toScr(n, e), w = ctx.measureText(txt).width + 6;
+    ctx.fillStyle = C['panel-solid']; ctx.globalAlpha = 0.85; ctx.fillRect(x - w / 2, y - 7, w, 14); ctx.globalAlpha = 1;
+    ctx.fillStyle = warn ? C.warn : C.ink; ctx.fillText(txt, x, y);
+  }
+  ctx.restore();
+}
+function spanPolyAt(a: [number, number], b: [number, number], width: number): [number, number][] {
+  const un = b[0] - a[0], ue = b[1] - a[1], L = Math.hypot(un, ue) || 1, vn = -ue / L * width / 2, ve = un / L * width / 2;
+  return [[a[0] + vn, a[1] + ve], [b[0] + vn, b[1] + ve], [b[0] - vn, b[1] - ve], [a[0] - vn, a[1] - ve]];
 }
 
 // ---------------------------------------------------------------- current streaks
@@ -516,6 +575,7 @@ export function drawTraffic() {
       ctx.fillStyle = C.hull; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = px(a.danger ? 2.4 : 1.6); ctx.stroke();
       ctx.restore();
     }
+    if (tr.setup.moored) continue;                  // a boat in her berth: the hull only, no AIS label or vector
     ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     const [sx, sy] = toScr(st.n, st.e);
     // course and speed over the ground, as long as the own ship's vector setting
@@ -590,6 +650,19 @@ export function drawShip() {
       if (z.side === 0) ctx.setLineDash([px(5), px(4)]);
       const y = z.side * B * 0.44;
       ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke(); ctx.setLineDash([]);
+    }
+  }
+  // her own fenders, hung over the side: squeezed by the load on them, coloured as the quay's are
+  const sf = rt.world.shipFenders;
+  if (sf?.length) {
+    const defl = new Map<number, number>();
+    for (const f of rt.ci.shipFenders ?? []) defl.set(f.i, f.defl);
+    for (let i = 0; i < sf.length; i++) {
+      const f = sf[i], d = Math.min(defl.get(i) ?? 0, f.height), over = d > f.dRated * f.height, h = Math.max(0.3, f.height - d);
+      ctx.save(); ctx.translate(f.x + f.nx * h / 2, f.y + f.ny * h / 2); ctx.rotate(Math.atan2(f.ny, f.nx) + Math.PI / 2);
+      ctx.beginPath(); ctx.roundRect(-f.width / 2, -h / 2, f.width, h, h / 2);
+      ctx.fillStyle = over ? C.warn : d > 0 ? C.own : C.ink; ctx.fill();
+      ctx.restore();
     }
   }
   // fairleads
@@ -678,6 +751,18 @@ function fenderStandoff(n: number, e: number) {
   return h;
 }
 /** Distance from bow and stern shoulders to the nearest structure, with closing speed. */
+/** Choosing a start on the chart: a ghost of her hull where she would lie, green with water enough under her, red without. */
+export function drawStartGhost(p: { n: number; e: number; psi: number; kn: number } | null, ok: boolean) {
+  if (!p) return;
+  ctx.save(); bodyTransform({ n: p.n, e: p.e, psi: p.psi * Math.PI / 180 } as Pose);
+  hullPath();
+  ctx.globalAlpha = 0.28; ctx.fillStyle = ok ? C.stbd : C.warn; ctx.fill(); ctx.globalAlpha = 1;
+  ctx.strokeStyle = ok ? C.stbd : C.warn; ctx.lineWidth = px(2); ctx.setLineDash([px(5), px(4)]); ctx.stroke(); ctx.setLineDash([]);
+  // her head: a line out ahead of the bow
+  const bow = Math.max(...HULL.map(q => q[0]));
+  ctx.beginPath(); ctx.moveTo(bow, 0); ctx.lineTo(bow + Math.max(20, SHIP.L * 0.25), 0); ctx.stroke();
+  ctx.restore();
+}
 export function updateQuayLines(dt: number) {
   const est = shownPose();
   const refs = [SHIP.L * 0.35 - SHIP.xg, -SHIP.L * 0.4 - SHIP.xg];
@@ -734,30 +819,6 @@ export function drawOverlay() {
     ctx.fillStyle = C['panel-solid']; ctx.globalAlpha = 0.85; ctx.fillRect(x - w / 2, y - 8, w, 16); ctx.globalAlpha = 1;
     ctx.fillStyle = col; ctx.fillText(txt, x, y);
   };
-  // forward and aft side speed: the two numbers a docking officer watches
-  for (const [x, lab] of [[SHIP.L * 0.42 - SHIP.xg, 'FWD'], [-SHIP.L * 0.42 - SHIP.xg, 'AFT']] as [number, string][]) {
-    const lat = est.v + est.r * x;
-    const moving = Math.abs(lat) > 0.005, side = lat >= 0 ? 1 : -1;
-    const [ax, ay] = toScr(...bodyToWorld(est, x, side * SHIP.B / 2));
-    const [bx, by] = toScr(...bodyToWorld(est, x, side * (SHIP.B / 2 + 1)));
-    const ux = (bx - ax) / (Math.hypot(bx - ax, by - ay) || 1), uy = (by - ay) / (Math.hypot(bx - ax, by - ay) || 1);
-    const col = !moving ? C.ink : lat < 0 ? C.port : C.stbd;
-    const len = moving ? Math.min(64, 14 + Math.abs(lat) * 160) : 0;
-    const x0 = ax + ux * 6, y0 = ay + uy * 6, x1 = x0 + ux * len, y1 = y0 + uy * len;
-    if (moving) {
-      ctx.strokeStyle = ctx.fillStyle = col; ctx.lineWidth = 4; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
-      const ang = Math.atan2(uy, ux);
-      ctx.beginPath(); ctx.moveTo(x1 + ux * 6, y1 + uy * 6);
-      ctx.lineTo(x1 - 8 * Math.cos(ang - 0.6), y1 - 8 * Math.sin(ang - 0.6)); ctx.lineTo(x1 - 8 * Math.cos(ang + 0.6), y1 - 8 * Math.sin(ang + 0.6));
-      ctx.closePath(); ctx.fill(); ctx.lineCap = 'butt';
-    }
-    ctx.font = `600 14px ${C.fontNum}`;
-    const txt = `${lab} ${latFmt(lat)}`, tw = ctx.measureText(txt).width + 10;
-    const lx = x1 + ux * (tw / 2 + 10), ly = y1 + uy * 16;
-    ctx.fillStyle = C['panel-solid']; ctx.globalAlpha = 0.9; ctx.fillRect(lx - tw / 2, ly - 10, tw, 20); ctx.globalAlpha = 1;
-    ctx.fillStyle = col; ctx.fillText(txt, lx, ly);
-  }
   ctx.font = `500 11px ${C.fontNum}`;
   const placed: [number, number][] = [];
   for (const g of ghostLabels) {
