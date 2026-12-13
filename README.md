@@ -2,7 +2,7 @@
 
 *Formerly Azipod Bridge.*
 
-**Learn to handle ships, from a small harbour tug to a giant container ship, right in your web browser.**
+**Learn to handle ships and boats, from a 40 ft motor yacht to a giant container ship, right in your web browser.**
 
 👉 **Open it:** https://shipshape.skipjack.app
 
@@ -18,13 +18,16 @@ Read more: [the fleet](https://shipshape.skipjack.app/ships/) · [places and sce
 
 You stand on the bridge of a full-size ship and bring her into port: through a narrow channel, around a tight turn, and gently alongside the quay. The ship drifts with the wind and the current, slows down in shallow water, and doesn't stop just because you let go of the controls, just like the real thing.
 
-It started as a trainer for cruise ships with *Azipods* (propellers in pods under the ship that turn in any direction). It now has 25 ships, each with the controls its real crew would use.
+It started as a trainer for cruise ships with *Azipods* (propellers in pods under the ship that turn in any direction). It now has 29 ships and boats, each with the controls its real crew would use: cargo ships, ferries and tugs, and motor yachts with shift-and-throttle levers.
 
 ## What you can do
 
-- **Steer 25 different ships**: cruise ships, an expedition yacht, ferries, tankers, container ships, tugs, an icebreaker and more (see the list below).
-- **Sail in real places, on their real charts.** PortMiami from the sea buoy in, with around 13,000 real buildings, the causeway bridges and the container cranes; the Ports of Los Angeles and Long Beach, through Angels Gate to Pier 400 and the crude jetty; IJmuiden, from the North Sea through the world's largest sea lock and up the Noordzeekanaal to Amsterdam. Every chart has its depth contours, soundings, buoys, beacons and lights (flashing in their real rhythm at night), and every berth has its fenders and bollards. Practice harbours, a river, an oil terminal, an ice field and the open sea too.
+- **Steer 29 different ships and boats**: cruise ships, an expedition yacht, ferries, tankers, container ships, tugs, an icebreaker, three motor yachts and a trawler, and more (see the list below).
+- **Sail in real places, on their real charts.** PortMiami from the sea buoy in, with around 13,000 real buildings, the causeway bridges and the container cranes; the Ports of Los Angeles and Long Beach, through Angels Gate to Pier 400 and the crude jetty; IJmuiden, from the North Sea through the world's largest sea lock and up the Noordzeekanaal to Amsterdam. Every chart has its depth contours, soundings, buoys, beacons and lights (flashing in their real rhythm at night), and every berth has its fenders and bollards. Marinas too: ACI Marina Split, Miami Beach Marina, Dinner Key, and Fort Lauderdale's Bahia Mar, New River, Marina Bay and Las Olas canals, with finger piers, pilings and boats moored in the slips. Practice harbours, a river, an oil terminal, an ice field and the open sea too.
 - **Anchor.** Every ship carries two bow anchors (and a stern anchor on the ferries, yachts and the river convoy), on chain worked by a windlass: let go, walk out, hold on the brake, heave in. The chain lies on the bottom and lifts as she falls back; too short a scope and the anchor drags. Use them to anchor off, or for a Mediterranean moor, stern-to the quay with both anchors down ahead.
+- **Put her anywhere.** Tap PLACE, then tap the chart, turn her and pick a speed: she is there at once and the run carries on. Or keep the spot as the scenario's start.
+- **Mind the tide.** In Florida the runs start at high water (2.4 ft range) and the tide falls through the run, shown live on the chart. The tidal stream ebbs and floods with it, slack at high and low water; Environment → Tide sets where it stands at the start.
+- **Get under the bridges.** Fort Lauderdale's bridges are on the water: fixed spans and low canal bridges, bascules that open on signal, Las Olas on its half-hourly schedule, the railway bridge that comes down for trains and the SW 11th Avenue swing bridge. Each boat has an air draft and the clearance goes with the tide; too tall, and she must call the tender (BRIDGES) and wait, or she strikes the span.
 - **Work a real lock.** Call the IJmuiden Zeesluis on VHF, wait for the green light, go in, make fast, and feel the lines pull as the lock master levels you down to the canal or up to the sea. The gates roll shut behind you; the tide outside rises and falls.
 - **Look out of the window in 3D.** See the view from the wheelhouse or either bridge wing, follow the ship from behind, or go underwater and watch the propellers turn. Day, dusk and night, with ship lights and lit-up windows after dark.
 - **See where you're heading.** A forecast line on the water shows where your ship will be in the next few minutes, so you can correct early.
@@ -42,16 +45,19 @@ It started as a trainer for cruise ships with *Azipods* (propellers in pods unde
 | Cargo ships | The 183 m oil and chemical tanker *CB Baltic* (loaded or in ballast, set up from her own papers), an oil supertanker (loaded or empty), a gas carrier, a medium and a huge 24,000-container ship, a bulk carrier (also a version with tall spinning *rotor sails*) | Engine telegraph and steering wheel, like a real cargo ship |
 | Tugs | Three harbour tugs of different designs | Tug controls, with a towline you can pay out and release |
 | Offshore | A platform supply ship, an anchor-handling tug | *Dynamic positioning*: the computer holds position while you set where to go |
+| Motor yachts | 40, 50 and 90 ft twin-screw motor yachts and a 42 ft trawler | Shift-and-throttle levers, twin rudders, bow and stern thrusters |
 | Special | An icebreaker, a river push boat with four barges, a navy frigate, a 90 m superyacht | Each with its own controls |
 
 Every ship (except the barge convoy) is shown with a detailed 3D model, so it looks like the kind of ship it is.
 
 ## Where you can sail
 
-Thirty scenarios, from easy to tricky. In the menu they are grouped by place, and the ships by kind, with a search box over both.
+Forty-eight scenarios, from easy to tricky. In the menu they are grouped by place, and the ships by kind, with a search box over both.
 
 - **Split** (built from open data): a Ro-Pax ferry to Gat sv. Duje among the island ferries; a cruise ship to the breakwater; a fast catamaran into the city port; a superyacht stern-to on the north quay, Mediterranean style.
 - **PortMiami** (real chart): Terminal V; in from the sea buoy to Berth 4; a container ship to Fisherman's Channel.
+- **Marinas, Split and Miami** (real charts): stern-to and bow-to Mediterranean mooring at ACI Marina Split; bow-in, stern-in and a T-head at Miami Beach Marina; backing into a pile slip and leaving in a crosswind at Dinner Key.
+- **Fort Lauderdale** (real NOAA chart): alongside Bahia Mar's outer wharf and into a slip in its basin; up the New River to the downtown docks; a 90-footer and a 50-footer into Marina Bay Marina; into a Las Olas canal to a seawall; and free practice, with the tide, the tidal stream and the bridges.
 - **Los Angeles and Long Beach** (real chart): a 400 m container ship to Pier 400; a laden supertanker up the 23 m channel to the crude jetty; a cruise ship to the World Cruise Center; Angels Gate with other ships coming out.
 - **IJmuiden, the Noordzeekanaal and Amsterdam** (real chart): in from the sea across the tidal stream at the pier heads; through the Zeesluis inbound and outbound; a supertanker in ballast with 6 m either side in the lock; up the canal to the Amerikahaven.
 - **Practice harbours**: the Amsterdam passenger terminal, a training quay, a dredged channel where the banks pull at the ship, and a swing basin to turn around in.
@@ -80,7 +86,7 @@ The app updates itself. When a new version is ready, it shows a **RELOAD** butto
 On a phone or tablet, just use the levers and wheels on screen. On a computer you can also use the keyboard:
 
 - **Azipod ships:** `A` `D` turn the left pod, `W` `S` set its power; `J` `L` and `I` `K` do the same for the right pod; `Q` `E` push the bow sideways; arrow keys use the joystick.
-- **Cargo ships and lever ships:** `W` `S` faster or slower, `A` `D` steer, `X` stop the engine, `M` centre the rudder.
+- **Cargo ships, motor yachts and lever ships:** `W` `S` faster or slower, `A` `D` steer, `X` stop the engine, `M` centre the rudder.
 - **Everywhere:** `V` switches between chart, split screen and 3D; `C` changes the 3D camera; `H` turns the chart with the ship.
 
 ## What's new
