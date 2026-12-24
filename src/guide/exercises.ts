@@ -5,7 +5,7 @@
 import { fmtKn, fmtPct, sgn } from '../ui/fmt';
 import { approachSpeed, displacement } from '../physics/berths';
 import { DEG, KN } from '../physics/consts';
-import type { Runtime } from '../physics/runtime';
+import type { Runtime, Touch } from '../physics/runtime';
 import { wrapAngle } from '../physics/ship';
 import { PUBLISHED } from '../physics/validation';
 import { TUG_FADE } from '../physics/mooring';
@@ -23,7 +23,7 @@ export interface Acc {
 }
 
 /** x against its limit: over it by up to half is borderline (the closing-speed tip speaks up at the same 1.5×). */
-const judge = (x: number, limit: number, word: Verdict, edge = 1.5 * limit): Verdict | undefined => (Number.isNaN(x) ? undefined : x <= limit ? 'OK' : x <= edge ? 'borderline' : word);
+export const judge = (x: number, limit: number, word: Verdict, edge = 1.5 * limit): Verdict | undefined => (Number.isNaN(x) ? undefined : x <= limit ? 'OK' : x <= edge ? 'borderline' : word);
 /** The run as a whole: no better than its worst figure; null where nothing was judged. */
 export function overall(rows: readonly Row[]): Verdict | null {
   const v = rows.flatMap(r => r.verdict ?? []);
@@ -43,6 +43,19 @@ export function stopRows(L: number, path: number, time: number, heading: number)
     { label: 'Time', you: mmss(time) },
     { label: 'Heading change', you: `${sgn(heading / DEG, 1)}°`, ref: 'a manual stop wanders unless the heading is watched (Nowicki)' },
   ];
+}
+
+// ---- lines the exercises and the scorecard of any run share
+export const fenderRow = (worst: number): Row => ({ label: 'Fender squeeze', you: Number.isNaN(worst) ? '–' : `${fmtPct(worst)} of rated`, ref: 'rated deflection is 100 %', verdict: judge(worst, 1, 'overloaded', 1) });
+/** Where she lies from the berth's mark. */
+export function liesRow(c: Ctx): Row {
+  if (!c.berth) return { label: 'Where she lies', you: 'no berth' };
+  const t = tolFor(c.spec), { along, off, dpsi } = c.berth, m = (x: number) => `${Math.abs(x).toFixed(1)} m`, turn = Math.abs(dpsi) / DEG;
+  return {
+    label: 'Where she lies', you: `${m(along)} ${along < 0 ? 'short of' : 'past'} the mark, ${m(off)} off the line, ${turn.toFixed(0)}° out`,
+    ref: `the simulator counts her as berthed within ${t.along.toFixed(1)} m, ${t.off.toFixed(1)} m and ${t.hdg}°`,
+    verdict: Math.abs(along) <= t.along && Math.abs(off) <= t.off && turn <= t.hdg ? 'OK' : 'too far',
+  };
 }
 
 /** Metrics by id: each makes a fresh accumulator for a run that starts in situation `c0`. */
@@ -79,11 +92,11 @@ export const METRICS: Record<string, (c0: Ctx) => Acc> = {
   },
   /** The speed she landed at, from the first contact with the fenders. */
   landing: c0 => {
-    let vn = NaN;
+    let vn = NaN, at: number | undefined;
     return {
-      update: (_c, rt) => { const ev = rt.contactLog.filter(e => e.t >= c0.t); if (Number.isNaN(vn) && ev.length) vn = ev[ev.length - 1].vn; },      // the log is newest first
+      update: (_c, rt) => { const ev = rt.contactLog.filter(e => e.t >= c0.t); if (Number.isNaN(vn) && ev.length) ({ vn, t: at } = ev[ev.length - 1]); },      // the log is newest first
       row: c => ({
-        label: 'Landing speed', you: Number.isNaN(vn) ? 'not landed' : `${(vn * 100).toFixed(0)} cm/s`,
+        at, label: 'Landing speed', you: Number.isNaN(vn) ? 'not landed' : `${(vn * 100).toFixed(0)} cm/s`,
         ref: `the simulator's limit for her displacement is ${(approachSpeed(displacement(c.spec)) * 100).toFixed(0)} cm/s`,
         verdict: judge(vn, approachSpeed(displacement(c.spec)), 'too fast'),
       }),
@@ -91,18 +104,18 @@ export const METRICS: Record<string, (c0: Ctx) => Acc> = {
   },
   /** The most the fenders were squeezed, as a share of what they are rated for. */
   fender: c0 => {
-    let worst = NaN;
+    let worst = NaN, at: number | undefined;
     return {
-      update: (_c, rt) => { for (const e of rt.contactLog) if (e.t >= c0.t && !(worst >= e.maxDefl)) worst = e.maxDefl; },
-      row: () => ({ label: 'Fender squeeze', you: Number.isNaN(worst) ? '–' : `${fmtPct(worst)} of rated`, ref: 'rated deflection is 100 %', verdict: judge(worst, 1, 'overloaded', 1) }),
+      update: (_c, rt) => { for (const e of rt.contactLog) if (e.t >= c0.t && !(worst >= e.maxDefl)) { worst = e.maxDefl; at = e.t; } },
+      row: () => ({ ...fenderRow(worst), at }),
     };
   },
   /** The worst closing speed in the last 30 m, against the guideline for that distance. */
   closing: () => {
-    let worst = NaN;
+    let worst = NaN, at: number | undefined;
     return {
-      update: c => { for (const q of c.quay) if (Number.isFinite(q.d) && q.d < 30 && q.d > 1) worst = Math.max(worst || 0, q.closing / guideSpeed(c.spec, q.d)); },
-      row: () => ({ label: 'Closing speed in the last 30 m', you: Number.isNaN(worst) ? 'never that near' : `${worst.toFixed(1)}× the guideline`, ref: 'the guideline is half the distance in cm/s (Ishihata): 1.0× is on it', verdict: judge(worst, 1, 'too fast') }),
+      update: c => { for (const q of c.quay) if (Number.isFinite(q.d) && q.d < 30 && q.d > 1) { const x = Math.max(0, q.closing / guideSpeed(c.spec, q.d)); if (!(worst >= x)) { worst = x; at = c.t; } } },
+      row: () => ({ label: 'Closing speed in the last 30 m', at, you: Number.isNaN(worst) ? 'never that near' : `${worst.toFixed(1)}× the guideline`, ref: 'the guideline is half the distance in cm/s (Ishihata): 1.0× is on it', verdict: judge(worst, 1, 'too fast') }),
     };
   },
 };
@@ -111,11 +124,11 @@ export const METRICS: Record<string, (c0: Ctx) => Acc> = {
 Object.assign(METRICS, {
   /** The hardest touch on anything: a finger, a piling, a quay or another boat. */
   touch: (c0: Ctx) => {
-    let hard: { with: string; vn: number } | null = null, moored: Runtime['traffic'] = [];
+    let hard: Touch | null = null, moored: Runtime['traffic'] = [];
     return {
       update: (_c: Ctx, rt: Runtime) => { moored = rt.traffic; for (const e of rt.contactLog) if (e.t >= c0.t) for (const h of e.hits) if (!hard || h.vn > hard.vn) hard = h; },
       row: (): Row => ({
-        label: 'Hardest touch', you: hard ? `${(hard.vn * 100).toFixed(0)} cm/s on ${hard.with === 'fender' ? 'the fenders' : thing(hard.with, moored)}` : 'none',
+        at: hard?.t, label: 'Hardest touch', you: hard ? `${(hard.vn * 100).toFixed(0)} cm/s on ${hard.with === 'fender' ? 'the fenders' : thing(hard.with, moored)}` : 'none',
         ref: `the simulator calls ${(TOUCH * 100).toFixed(0)} cm/s and less a gentle touch`, verdict: judge(hard?.vn ?? 0, TOUCH, 'too fast', 2 * TOUCH),
       }),
     };
@@ -123,15 +136,7 @@ Object.assign(METRICS, {
   /** Where she lies from the berth's mark. */
   lies: () => ({
     update: () => {},
-    row: (c: Ctx): Row => {
-      if (!c.berth) return { label: 'Where she lies', you: 'no berth' };
-      const t = tolFor(c.spec), { along, off, dpsi } = c.berth, m = (x: number) => `${Math.abs(x).toFixed(1)} m`, turn = Math.abs(dpsi) / DEG;
-      return {
-        label: 'Where she lies', you: `${m(along)} ${along < 0 ? 'short of' : 'past'} the mark, ${m(off)} off the line, ${turn.toFixed(0)}° out`,
-        ref: `the simulator counts her as berthed within ${t.along.toFixed(1)} m, ${t.off.toFixed(1)} m and ${t.hdg}°`,
-        verdict: Math.abs(along) <= t.along && Math.abs(off) <= t.off && turn <= t.hdg ? 'OK' : 'too far',
-      };
-    },
+    row: liesRow,
   }),
 });
 /** She lies at her berth, stopped. */
@@ -141,18 +146,18 @@ const berthed = (c: Ctx) => { const t = tolFor(c.spec), b = c.berth; return !!b 
 Object.assign(METRICS, {
   /** The worst heel, against the angle at which the deck edge goes under. */
   heel: () => {
-    let worst = 0, edge = NaN;
+    let worst = 0, edge = NaN, at: number | undefined;
     return {
-      update: (c: Ctx) => { if (c.heel) { worst = Math.max(worst, Math.abs(c.heel.phi)); edge = c.heel.edge; } },
-      row: (): Row => ({ label: 'Peak heel', you: `${(worst / DEG).toFixed(0)}° (deck edge at ${(edge / DEG).toFixed(0)}°)`, ref: 'every escort tug has a maximum allowable heel angle in its stability book (Robert Allan)' }),
+      update: (c: Ctx) => { if (c.heel) { const x = Math.abs(c.heel.phi); if (x > worst) { worst = x; at = c.t; } edge = c.heel.edge; } },
+      row: (): Row => ({ at, label: 'Peak heel', you: `${(worst / DEG).toFixed(0)}° (deck edge at ${(edge / DEG).toFixed(0)}°)`, ref: 'every escort tug has a maximum allowable heel angle in its stability book (Robert Allan)' }),
     };
   },
   /** The worst tension in the towline, against its breaking load. */
   tension: () => {
-    let worst = 0, mbl = NaN;
+    let worst = 0, mbl = NaN, at: number | undefined;
     return {
-      update: (c: Ctx) => { if (c.tow) { worst = Math.max(worst, c.tow.T); mbl = c.tow.mbl; } },
-      row: (): Row => ({ label: 'Peak line tension', you: `${(worst / 9.81e3).toFixed(0)} t (${fmtPct(worst / mbl)} of its breaking load)`, verdict: judge(worst / mbl, 0.8, 'too much', 1), ref: 'a line at up to 45° to the ship can put 140 % of the bollard pull on the deck fitting (Robert Allan)' }),
+      update: (c: Ctx) => { if (c.tow) { if (c.tow.T > worst) { worst = c.tow.T; at = c.t; } mbl = c.tow.mbl; } },
+      row: (): Row => ({ at, label: 'Peak line tension', you: `${(worst / 9.81e3).toFixed(0)} t (${fmtPct(worst / mbl)} of its breaking load)`, verdict: judge(worst / mbl, 0.8, 'too much', 1), ref: 'a line at up to 45° to the ship can put 140 % of the bollard pull on the deck fitting (Robert Allan)' }),
     };
   },
   /** Whether the line was let go. */

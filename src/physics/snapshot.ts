@@ -51,25 +51,30 @@ export class Recorder {
   }
 }
 
-/** The last few minutes, a moment every so often: the oldest goes as a new one comes. */
+/** The last few minutes, a moment every so often: the oldest goes as a new one comes. What led up to a moment that is still
+ *  spoken of (`marks`) stays, however long ago. */
 export class Tape {
-  private rec = new Recorder(); private snaps: Snap[] = [];
-  constructor(readonly length = 180, readonly every = 0.5) {}
-  get moments(): readonly Snap[] { return this.snaps; }
+  private rec = new Recorder(); private snaps: Snap[] = []; private kept: Snap[] = [];
+  constructor(readonly length = 180, readonly every = 0.5, readonly lead = 15) {}
+  get moments(): readonly Snap[] { return this.kept.length ? [...this.kept, ...this.snaps] : this.snaps; }
   /** How far back it reaches from a time [s]. */
   reach(t: number) { return this.snaps.length ? t - this.snaps[0].t : 0; }
   /** Note this moment, if it is time for one. */
-  step(t: number, roots: () => readonly object[]) {
+  step(t: number, roots: () => readonly object[], marks: () => readonly number[] = () => []) {
     const last = this.snaps.at(-1);
     if (last && t - last.t < this.every - 1e-6 && t >= last.t) return;
     this.mark(t, roots());
-    while (this.snaps[0].t < t - this.length - 1e-6) this.snaps.shift();
+    const by = this.kept.length || this.snaps[0].t < t - this.length - 1e-6 ? marks() : [], spoken = (s: Snap) => by.some(m => s.t > m - this.lead && s.t < m + 1);
+    if (this.kept.length) this.kept = this.kept.filter(spoken);
+    while (this.snaps[0].t < t - this.length - 1e-6) { const s = this.snaps.shift()!; if (spoken(s)) this.kept.push(s); }
   }
+  /** There is a moment within a second of this one. */
+  has(t: number) { return this.moments.some(s => Math.abs(s.t - t) <= 1); }
   /** This moment, whether or not one is due. */
   mark(t: number, roots: readonly object[]) { const s = this.rec.take(t, roots); if (this.snaps.at(-1)?.t === t) this.snaps.pop(); this.snaps.push(s); return s; }
   /** The last moment at or before a time; the oldest there is if it reaches no further back. */
-  at(t: number) { let s: Snap | undefined; for (const x of this.snaps) { if (x.t > t + 1e-6 && s) break; s = x; } return s; }
+  at(t: number) { let s: Snap | undefined; for (const x of this.moments) { if (x.t > t + 1e-6 && s) break; s = x; } return s; }
   /** She goes on from here: what came after is gone. */
-  cut(t: number) { while (this.snaps.length && this.snaps.at(-1)!.t > t + 1e-6) this.snaps.pop(); }
-  clear() { this.snaps = []; }
+  cut(t: number) { while (this.snaps.length && this.snaps.at(-1)!.t > t + 1e-6) this.snaps.pop(); this.kept = this.kept.filter(s => s.t <= t + 1e-6); }
+  clear() { this.snaps = []; this.kept = []; }
 }

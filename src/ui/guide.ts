@@ -41,7 +41,7 @@ const coach = new Coach(CONTENT.cards, RULES);
 type Tab = 'hints' | 'drills' | 'debrief';
 type Session = { kind: 'proc'; runner: Runner; proc: Procedure } | { kind: 'ex'; run: ExRun; ex: Exercise };
 /** What a finished drill or exercise measured, kept until the page is left. */
-interface Result { kind: Session['kind']; it: Procedure | Exercise; ship: string; at: string; tail: string; rows: Row[] }
+interface Result { run: number; kind: Session['kind']; it: Procedure | Exercise; ship: string; at: string; tail: string; rows: Row[] }
 const KEEP = 6;
 const results: Result[] = [];
 let tab: Tab = 'hints';
@@ -55,8 +55,8 @@ let byTip = false;            // the open panel was opened by a tip, and closes 
 let lastT = NaN;
 let stickS: JoyInput = { x: 0, y: 0, r: 0 }, haveStick = false;       // the docking stick, smoothed so the outlines don't jitter
 let needIndep = false;                                                // a suggestion is waiting for INDEP mode
-let hooks: { placePanels(): void; closeOthers(): void; openMenu(): void; startExercise(ex: Exercise): Promise<void> } =
-  { placePanels() {}, closeOthers() {}, openMenu() {}, startExercise: async () => {} };
+let hooks: { placePanels(): void; closeOthers(): void; openMenu(): void; startExercise(ex: Exercise): Promise<void>; runNo(): number; canSee(t: number): boolean; see(at: { t: number; what: string; back(): void }): void } =
+  { placePanels() {}, closeOthers() {}, openMenu() {}, startExercise: async () => {}, runNo: () => 0, canSee: () => false, see() {} };
 
 // ---------------------------------------------------------------- text
 function claimHtml(c: Claim) {
@@ -84,8 +84,9 @@ function cardHtml(k: Card, level: Level, title = true) {
 }
 const verdictChip = (v: Verdict) => `<span class="gc v-${v === 'OK' ? 'ok' : v === 'borderline' ? 'edge' : 'over'}">${v}</span>`;
 const overallHtml = (rows: Row[]) => { const v = overall(rows); return v ? `<p class="coach-overall">Overall: ${verdictChip(v)}</p>` : ''; };
-const rowsHtml = (rows: Row[]) => `<div class="coach-rows">${rows.map(r =>
-  `<div class="coach-row2"><span class="k">${esc(r.label)}</span><b>${esc(r.you)}${r.verdict ? ` ${verdictChip(r.verdict)}` : ''}</b>${r.ref ? `<span class="ref">${esc(r.ref)}</span>` : ''}</div>`).join('')}</div>`;
+/** `see`: which moments can be looked at again; their lines get a button. */
+const rowsHtml = (rows: Row[], see: (t: number) => boolean = () => false) => `<div class="coach-rows">${rows.map(r =>
+  `<div class="coach-row2"><span class="k">${esc(r.label)}</span><b>${esc(r.you)}${r.verdict ? ` ${verdictChip(r.verdict)}` : ''}</b>${r.at !== undefined && see(r.at) ? `<button class="see" data-see="${r.at}" data-what="${esc(`${r.label}: ${r.you}`)}" aria-label="See it: ${esc(r.label.toLowerCase())}">See it</button>` : ''}${r.ref ? `<span class="ref">${esc(r.ref)}</span>` : ''}</div>`).join('')}</div>`;
 
 // ---------------------------------------------------------------- the panel
 const otherPanelOpen = () => !!document.querySelector('.panel:not([hidden]):not(#p-coach)');
@@ -158,13 +159,16 @@ function debriefPane(): Pane {
   const ex = now.kind === 'ex', again = ex || appliesTo(now.it, SHIP) && !!lastCtx && hasNeeds(now.it as Procedure, lastCtx);
   return {
     at: `${results.length}:${now.it.id}`,
-    body: `${titled(now.it, now.tail)}${note(esc(headOf(now)))}${overallHtml(now.rows)}${rowsHtml(now.rows)}`
+    body: `${titled(now.it, now.tail)}${note(esc(headOf(now)))}${overallHtml(now.rows)}${rowsHtml(now.rows, t => now.run === hooks.runNo() && hooks.canSee(t))}`
       + (ex ? note('Judged against the limit each line names: a published figure, or this model\'s own. Lines without one only report.') : '')
       + (S.guide.level === 'explain' ? `<div class="coach-more">${claimsHtml(now.it.real)}</div>` : '')
       + (old.length ? `<h4 class="coach-h">Earlier</h4><div class="gref-list">${old.map(r => `<details><summary>${esc(r.it.title)}<small>${esc(headOf(r))}</small></summary>${overallHtml(r.rows)}${rowsHtml(r.rows)}</details>`).join('')}</div>` : ''),
     btns: btn('again', 'AGAIN', !again || running()) + btn('close', 'CLOSE') + (now.it.real.length ? more() : ''),
   };
 }
+
+/** The scorecard of a run, as a debrief is set out. */
+export const scoreHtml = (rows: Row[], see: (t: number) => boolean) => overallHtml(rows) + rowsHtml(rows, see) + note('Judged against the limit each line names, this simulator\'s own. Lines without one only report.');
 
 function render(force = false) {
   const body = $('coach-body'), btns = $('coach-btns'), panel = $('p-coach');
@@ -196,6 +200,8 @@ function closePanel() {
 export const exerciseOn = () => session?.kind === 'ex';
 /** An exercise is measuring: she may not be put back in the middle of it. */
 export const exerciseRunning = () => session?.kind === 'ex' && !session.run.finished;
+/** The moments an exercise, or its debrief, speaks of: the tape keeps them. */
+export const exerciseMarks = (): number[] => (session?.kind === 'ex' && !session.run.finished ? lastCtx ? session.run.rows(lastCtx) : [] : results[0]?.run === hooks.runNo() ? results[0].rows : []).flatMap(r => r.at ?? []);
 /** For 30 s after an exercise is over: when its measuring began; else null. */
 export const exerciseOver = (t: number) => { if (session?.kind !== 'ex' || !session.run.finished) return null; const r = session.run; return t >= r.endedAt && t - r.endedAt < 30 ? r.beganAt : null; };
 
@@ -205,7 +211,7 @@ function finish(s: Session) {
   let tail = '';
   if (s.kind === 'proc') { const n = s.runner.states.length, did = s.runner.states.filter(x => x === 'done').length; tail = did === n ? ': done' : `: ${did} of ${n} steps done`; }
   else if (s.run.timedOut) tail = ': time ran out';
-  results.unshift({ kind: s.kind, it, rows, tail, ship: SHIP.name, at: S.sc.name });
+  results.unshift({ run: hooks.runNo(), kind: s.kind, it, rows, tail, ship: SHIP.name, at: S.sc.name });
   results.length = Math.min(results.length, KEEP);
   if (otherPanelOpen()) toast(`${it.title}: over. The figures are in COACH, under Debrief.`);
   else openPanel('debrief');
@@ -378,6 +384,10 @@ export function initGuide(h: typeof hooks) {
   ($('g-vec') as HTMLInputElement).onchange = e => { g.vectors = (e.target as HTMLInputElement).checked; if (!g.vectors) { g.ghost = null; g.tugs = null; haveStick = false; needIndep = false; } showBtGhost(); showTugGhost(); syncMenu(); };
   $('seg-glevel').querySelectorAll('button').forEach(b => ((b as HTMLButtonElement).onclick = () => { g.level = b.dataset.v as Level; syncMenu(); if (panelOpen()) render(); }));
   $('g-forget').onclick = () => { g.seen.clear(); coach.reset(); syncMenu(); answer('Every tip can show again.'); };
+  $('p-coach').addEventListener('click', e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-see]'); if (!b) return;
+    const see = b.dataset.see!; hooks.see({ t: +see, what: b.dataset.what!, back: () => { openPanel('debrief'); $('coach-body').querySelector<HTMLElement>(`[data-see="${see}"]`)?.focus(); } });
+  });
   $('p-coach').addEventListener('click', e => { const a = (e.target as HTMLElement).closest('button')?.dataset.a; if (a) onButton(a); });      // the buttons in the list and the row below it
   mark = tabRow($('coach-tabs'), t => { byTip = false; show(t as Tab); }) as typeof mark;
   $('coach-draft').hidden = !UNREAD;

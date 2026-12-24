@@ -65,6 +65,11 @@ test('the tape: twice a second, three minutes, cut where she goes on from', () =
   assert.equal(tape.moments.length, 361); assert.equal(Math.round(tape.reach(400)), 180); assert.equal(Math.round(tape.at(370)!.t * 2) / 2, 370); assert.equal(Math.round(tape.at(0)!.t), 220);
   Recorder.restore(tape.at(370)!); assert.ok(Math.abs(o.t - 370) < 0.51); tape.cut(o.t); assert.equal(tape.moments.at(-1)!.t, o.t); assert.ok(Math.abs(tape.reach(o.t) - 150) < 1);
 });
+test('what led up to a moment that is spoken of stays, however long ago, and goes when it is no longer', () => {
+  const o = { t: 0 }, tape = new Tape(); let marks = [50]; const to = (a: number, b: number) => { for (let i = a * 20; i <= 20 * b; i++) { o.t = i * 0.05; tape.step(o.t, () => [o], () => marks); } };
+  to(0, 600); assert.ok(tape.has(50) && tape.has(36) && !tape.has(100) && !tape.has(30)); assert.equal(Math.round(tape.reach(600)), 180); assert.ok(Math.abs(tape.at(50)!.t - 50) < 0.51); assert.ok(tape.moments.length < 361 + 40, `${tape.moments.length}`);
+  Recorder.restore(tape.at(50)!); assert.ok(Math.abs(o.t - 50) < 0.51); tape.cut(o.t); assert.ok(!tape.has(60) && tape.has(45)); to(50, 300); assert.ok(tape.has(50)); marks = [300]; to(300, 301); assert.ok(!tape.has(50) && tape.has(300));
+});
 test('it is light: a few megabytes at the most, and a moment is noted in a millisecond or so', () => {
   const rt = start(SCENARIOS.find(s => s.id === 'quai27')!), tape = new Tape(); let ms = 0;
   for (let i = 0; i < 360; i++) { watch(rt, 0.5); const t0 = performance.now(); tape.step(rt.state.t, () => [rt]); ms += performance.now() - t0; }

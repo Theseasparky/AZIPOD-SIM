@@ -109,7 +109,7 @@ export class Watch {
   }
 }
 /** The contacts of a run, in a line: the first touch, and the hardest where that was another. */
-export function touchText(log: readonly ContactEvent[], traffic: Runtime['traffic'], from = 0) {
+export function touchText(log: readonly Pick<ContactEvent, 't' | 'hits'>[], traffic: Runtime['traffic'], from = 0) {
   const hits = log.filter(e => e.t >= from).flatMap(e => e.hits).sort((a, b) => a.t - b.t);
   if (!hits.length) return 'No contact';
   const cm = (h: Touch) => `${(h.vn * 100).toFixed(0)} cm/s`, first = hits[0], top = hits.reduce((a, b) => (b.vn > a.vn ? b : a)), on = (h: Touch) => (h.with === 'fender' ? 'the fenders' : thing(h.with, traffic));

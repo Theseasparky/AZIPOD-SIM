@@ -569,22 +569,40 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
 /* rewind: the slider, and where on it she is */
 #p-replay { gap: 10px; }
 .rw-at { flex: 1; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.rw-what { margin: 0; font-size: var(--text-sm); color: var(--color-ink-2); }
 #p-replay .goal-go { flex-wrap: nowrap; gap: 6px; }
 #p-replay .cb { padding: 0 10px; white-space: nowrap; }
 @media (max-height: 520px) { #p-replay { gap: 6px; } }
 #rw { width: 100%; }
 /* how it went: the same card, in the flag's place */
+.score { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; flex: 1 1 auto; min-height: 0; padding-top: 5px; color: var(--color-ink); border-top: var(--rule-hair) solid var(--color-rule); }
+.score .hint { position: static !important; margin-top: 6px; }
+/* narrower than the guide's panel: the name and what can be pressed on one line, what she did on the next */
+.score .coach-row2 { grid-template-columns: 1fr auto !important; }
+.score .coach-row2 b { grid-column: 1 / -1; grid-row: 2; text-align: left; }
+.score .see { grid-column: 2; grid-row: 1; }
+.end.wide > :not(.score) { flex: none; }
+.end h2 { flex: 1; min-width: 0; }
+#end-score { flex: none; height: 28px; padding: 0 10px; font-size: var(--text-xs); }
+#end-score[aria-expanded="true"] { border-color: var(--color-accent); color: var(--color-accent); }
+.coach-rows:has(.see) .coach-row2 { grid-template-columns: minmax(34%, max-content) 1fr 52px; }
+.see { grid-column: 3; justify-self: end; height: 26px; padding: 0 2px; border: 0; background: none; color: var(--color-accent); font: inherit; font-size: var(--text-xs); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; white-space: nowrap; position: relative; }
+.see::after { content: ""; position: absolute; inset: -4px 0; }
 .end[data-kind="aground"] h2, .end[data-kind="struck"] h2 { color: var(--color-warn); }
 .end[data-kind="done"] h2 { color: var(--color-stbd); }
 @media (max-width: 600px), (max-height: 520px) {
   .goal-go .cb { height: 34px; padding: 0 12px; }
   .end { gap: 5px; padding: 8px 10px 9px 12px; }
   .end .goal-head { align-items: center; }
-  .end h2 { font-size: var(--text-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .end h2 { font-size: var(--text-sm); line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .end #end-text { font-size: var(--text-xs); }
   .end .goal-go { flex-wrap: nowrap; gap: 6px; }
-  .end .goal-go .cb { white-space: nowrap; padding: 0 10px; height: 32px; }
+  .end .goal-go .cb { white-space: nowrap; padding: 0 9px; height: 32px; }
+  .end.wide #end-text, .score .ref, .score .hint { display: none; }
 }
+/* a low screen has room for the list or the other buttons: they are back when it is folded */
+@media (max-height: 520px) { .end.wide .goal-go { display: none; } }
+@media (max-height: 520px) and (max-width: 640px) { .end .goal-go .cb { padding: 0 7px; font-size: var(--text-xs); } }
 /* a phone on its side: the right half, from the readouts down, as the panels do; the alerts keep to the left half */
 @media (orientation: landscape) and (max-height: 520px) and (min-width: 480px) {
   .alerts { right: 50%; }

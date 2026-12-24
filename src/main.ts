@@ -12,11 +12,11 @@ import { initChips, restartUpFront } from './ui/chips';
 import { helmKeyed, initAlerts, updateAlerts } from './ui/alerts';
 import { drawFold, folded, initFold } from './ui/fold';
 import { calm } from './ui/motion';
-import { initEndCard, resetEnd, updateEnd } from './ui/endcard';
+import { initEndCard, resetEnd, runScore, updateEnd } from './ui/endcard';
 import { keepOwn, linkTo, readLink, savedLast, saveLast, shipOf, type Weather } from './link';
 import { askOpen, askPlace } from './ui/suit';
 import { consoleUp, helpOpen, initHelp, nameChip, nameChips, openHelp, tickHints } from './ui/help';
-import { cancelReplay, clearTape, initReplay, openReplay, record, rewind } from './ui/replay';
+import { canSee, cancelReplay, clearTape, initReplay, openReplay, record, rewind, runNo } from './ui/replay';
 import { drawGoal, hideGoal, initGoal, showGoal } from './ui/goal';
 import { initLayers, showLayers } from './ui/layers';
 import { initReadouts, setPreset, showReadouts } from './ui/readouts';
@@ -30,13 +30,13 @@ import { addShipFenderAt, clearShipFenders, cycleShipFenderSize, loadShipFenders
 import { SPEEDS_KN, pick as startPick, saveStart, savedStart } from './ui/startpick';
 import { initLockPanel, updateLockPanel } from './ui/lockpanel';
 import { initBridgePanel, updateBridgePanel } from './ui/bridgepanel';
-import { exerciseOn, initGuide, resetGuide, updateGuide } from './ui/guide';
+import { exerciseMarks, exerciseOn, initGuide, resetGuide, updateGuide } from './ui/guide';
 import type { Exercise } from './guide/types';
 import { small, takesTugs } from './guide/families';
 import { displacement, type BerthSpec } from './physics/berths';
 import { IceState } from './physics/ice';
 import { HeelGauge, buildDpStation, buildJetStation, buildStation, buildTugStation, Station, POD_ROWS, thrusterSaid } from './ui/stations';
-import { buildHull, setHull } from './physics/contact';
+import { HULL, buildHull, setHull } from './physics/contact';
 import { AZ_LIMIT, makeState, thrusterWeak, wrap } from './physics/sim';
 import { DT, LeverMode, Runtime } from './physics/runtime';
 import { byHand, LINE, WinchMode, lineMBL, linePull, lineSide } from './physics/mooring';
@@ -837,7 +837,7 @@ function onRewound(kept: unknown) {
   const fleet = rt.traffic.map(t => t.setup.label).join(); if (fleet !== fleetDrawn) { fleetDrawn = fleet; build3d(); }
   if (S.traffic.sel && !rt.traffic.includes(S.traffic.sel)) S.traffic.sel = null;
   syncAis(); syncEnvUI(); uiSyncs.forEach(f => f());
-  resetEnd(); updateHud();
+  updateHud();
 }
 let fleetDrawn = '';
 const btIn = $('bt') as HTMLInputElement;
@@ -1210,7 +1210,7 @@ function toTarget() { const tg = S.berth.target; if (tg) lookAt(tg.n, tg.e); }
 function lookAt(n: number, e: number) { S.view.follow = false; S.view.at = [0, 0]; S.view.cN = n; S.view.cE = e; syncButtons(); }
 initAlerts(lookAt);
 $('b-target').onclick = toTarget;
-initEndCard({ restart: () => restart(), rewind: () => rewind(), open: sc => { void openScenario(sc, { keep: 'place' }); } });
+initEndCard({ restart: () => restart(), rewind: () => rewind(), open: sc => { void openScenario(sc, { keep: 'place' }); }, hull: () => HULL });
 initGoal({ showBerth: toTarget, changed: () => syncButtons() });
 $('b-follow').onclick = () => { S.view.follow = !S.view.follow || Math.hypot(...S.view.at) > 40; S.view.at = [0, 0]; syncButtons(); };
 $('b-view').onclick = () => { S.view.headUp = !S.view.headUp; syncButtons(); };
@@ -1221,9 +1221,9 @@ const togglePause = () => { if (pause.has('place') || pause.has('replay')) retur
 $('b-pause').onclick = togglePause;
 const restart = () => { void openScenario(S.sc, { pick: false }); };
 $('b-restart').onclick = restart;
-$('b-rewind').onclick = openReplay;
+$('b-rewind').onclick = () => openReplay();
 initHelp({ rows: () => station?.rows ?? POD_ROWS, changed: () => syncButtons() });
-initReplay({ console: () => station?.save?.() ?? null, restored: onRewound, opened: () => { openPanel(null); syncButtons(); }, closed: syncButtons });
+initReplay({ console: () => station?.save?.() ?? null, restored: onRewound, opened: () => { openPanel(null); syncButtons(); }, closed: syncButtons, wentOn: resetEnd, score: runScore, marks: () => [...runScore().marks(), ...exerciseMarks()] });
 let askedAt = -Infinity;
 /** The key sits among the keys that steer: with a run worth keeping behind her, a slip only asks. */
 function restartKey() {
@@ -1804,7 +1804,7 @@ initGuide({
   placePanels,
   closeOthers: () => { openPanel(null); },
   openMenu: () => { if (sheet.hidden) $('b-menu').click(); },
-  startExercise,
+  startExercise, runNo, canSee, see: openReplay,
 });
 // nothing asked for in the address: on where she was last time
 const lastTime = link.scenario || link.ship || CAPTURE ? null : savedLast();

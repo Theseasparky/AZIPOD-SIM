@@ -121,9 +121,9 @@ export interface Exercise {
 }
 
 /** One line of a debrief: what the player did, and what to set it beside. */
-export interface Row { label: string; you: string; ref?: string; verdict?: Verdict }
+export interface Row { label: string; you: string; ref?: string; verdict?: Verdict; /** When it was reached [s of the run]: the moment can be looked at again. */ at?: number }
 /** How a figure stands against the limit its row names: within it, just over it, or past it and how. */
-export type Verdict = 'OK' | 'borderline' | 'too fast' | 'too far' | 'overloaded' | 'too much';
+export type Verdict = 'OK' | 'borderline' | 'too fast' | 'too far' | 'overloaded' | 'too much' | 'aground';
 
 export interface Content { cards: Card[]; procedures: Procedure[]; exercises: Exercise[] }
 
