@@ -346,13 +346,15 @@ export const SPIRIT: ShipSpec = {
 };
 
 export const SHIPS: Record<string, ShipSpec> = { becancour: BECANCOUR, lady: LADY, spirit: SPIRIT, kvlcc2: KVLCC2, 'kvlcc2-ballast': KVLCC2_BALLAST, kcs: KCS, panamax: PANAMAX, ulcv: ULCV, lng: LNG, ropax: ROPAX, 'cruise-shaft': CRUISE_CONV, 'asd-tug': ASD_TUG, 'vsp-tug': VSP_TUG, 'rotor-tug': ROTOR_TUG, 'hsc-cat': HSC_CAT, psv: PSV, ahts: AHTS, icebreaker: ICEBREAKER, 'push-convoy': PUSH_CONVOY, frigate: FRIGATE, superyacht: SUPERYACHT, 'panamax-rotor': PANAMAX_ROTOR, 'paspaley-pearl': PASPALEY_PEARL, 'cb-baltic': CB_BALTIC, 'cb-baltic-ballast': CB_BALTIC_BALLAST, my40: MY40, my50: MY50, my90: MY90, gb42: GB42 };
+/** Is this one of the fleet? For ids that come from outside: the page's address, saved settings (SHIPS['__proto__'] is not a ship). */
+export const hasShip = (id: unknown): id is string => typeof id === 'string' && Object.hasOwn(SHIPS, id);
 /** Small craft (the motor yachts under 40 m) lie in marinas: they are no design ship for a quay, a pier or a jetty. */
 export const isSmallCraft = (s: ShipSpec) => s.type === 'yacht' && s.LOA < 40;
 /** The fleet that commercial berths are fitted out for. */
 export const berthFleet = () => Object.values(SHIPS).filter(s => !isSmallCraft(s));
 /** The ship in use. A live binding: importers see the new ship after setShip(). */
 export let SHIP: ShipSpec = BECANCOUR;
-export function setShip(id: string) { SHIP = SHIPS[id] ?? BECANCOUR; return SHIP; }
+export function setShip(id: string) { SHIP = hasShip(id) ? SHIPS[id] : BECANCOUR; return SHIP; }
 
 export interface Hydro {
   m: number; Iz: number; xg: number;

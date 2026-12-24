@@ -1864,6 +1864,32 @@ import { safeStart, startDepthOk } from '../src/scenarios';
 }
 
 
+console.log('a state that is not a number');
+{
+  const openSea = { obstacles: [], fenders: [], bollards: [], depthAt: () => Infinity };
+  for (const id of ['spirit', 'panamax', 'psv', 'hsc-cat', 'vsp-tug']) test(`${id}: any bad figure puts her back at the start, and she carries on`, () => {
+    const spec = setShip(id); setHull(buildHull(spec.L, spec.B, spec.xg, spec.LOA));
+    const poison: [string, (rt: Runtime) => void][] = [
+      ['u', rt => { rt.state.u = NaN; }], ['n', rt => { rt.state.n = Infinity; }], ['clock', rt => { rt.state.t = NaN; }],
+      ['a pod', rt => { rt.state.pods[0].rpm = NaN; }], ['an order', rt => { rt.cmd.pods[0].rpm = NaN; rt.cmd.pods[0].alpha = NaN; }],
+    ];
+    for (const [what, spoil] of poison) {
+      const st = makeState(spec, 100, -50, 40, 4);
+      const rt = new Runtime(spec, st, { pods: spec.pods.map(() => ({ alpha: 0, rpm: 0.3 })), bt: 0, mode: 'twin' }, { ...calm, windSpeed: 5 }, openSea);
+      for (let i = 0; i < 200; i++) rt.step();
+      const t = rt.state.t;
+      spoil(rt);
+      for (let i = 0; i < 200; i++) rt.step();
+      const s = rt.state, e = rt.sensors.out.est;
+      assert.ok([s.t, s.n, s.e, s.psi, s.u, s.v, s.r, s.pods[0].rpm, e.n, e.u, e.r].every(Number.isFinite), `${what}: ${JSON.stringify(s)}`);
+      assert.ok(rt.alerts.some(a => a.text === 'Simulation reset: invalid state'), `${what}: said so`);
+      assert.ok(Math.hypot(s.n - 100, s.e + 50) < 60, `${what}: near the start, ${s.n.toFixed(0)} ${s.e.toFixed(0)}`);
+      if (what !== 'clock') assert.ok(s.t > t, `${what}: the clock runs on`);
+    }
+  });
+  setShip(SHIP.id); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
+}
+
 import { BridgeSim, airDraftOf } from '../src/physics/bridges';
 import { FTL_BRIDGES } from '../src/scenes/ftlbridges';
 import { FLORIDA_TIDE, FLORIDA_HW, FLORIDA_MLW, streamAt, TIDE_STAGES } from '../src/physics/levels';

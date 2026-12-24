@@ -50,6 +50,14 @@ export interface HarbourSetup {
   bridges?: BridgeDef[]; bridgeLevel?: () => number;
 }
 
+const copyState = (s: ShipState): ShipState => ({ ...s, pods: s.pods.map(p => ({ ...p, ...(p.eng ? { eng: { ...p.eng } } : {}) })) });
+/** Every figure of the ship's state is a number (a sum of them is finite only when each of them is). */
+function finiteState(s: ShipState) {
+  let sum = s.t + s.n + s.e + s.psi + s.u + s.v + s.r + s.bt + (s.sbt ?? 0);
+  for (const p of s.pods) sum += p.alpha + p.rpm + (p.pitch ?? 0) + (p.bucket ?? 0);
+  return Number.isFinite(sum);
+}
+
 export class Runtime {
   model: Model;
   gust = new Gust();
@@ -91,10 +99,12 @@ export class Runtime {
   /** The bridges, their tenders, and her height above the water (air draft). */
   bridges: BridgeSim[] = [];
   air: number;
+  private home: ShipState;                 // where and how she started, for a reset when the numbers go bad
   private bridgeWarned = new Set<BridgeSim>(); private bridgeNear = new Map<BridgeSim, number>(); private bridgeHit = new Set<BridgeSim>();
 
   constructor(public spec: ShipSpec, public state: ShipState, public cmd: Command,
               public env: Env, public harbour: HarbourSetup) {
+    this.home = copyState(state);
     this.model = new Model(spec, env.depth);
     this.bd = emptyBreakdown(spec.pods.length);
     this.status = emptyStatus(spec.pods.length);
@@ -113,11 +123,13 @@ export class Runtime {
     this.reindex();
     this.sensors.step(state, 0, env.current(state.n, state.e), this.wind());
     if (spec.roll) this.roll = rollInit();
-    if (spec.station === 'dp') {
-      const M = this.model.h.M;
-      this.dps = new DpSystem(spec, [M[0], M[4], M[8]]);
-      this.dps.hold(this.sensors.out.est);
-    }
+    this.fitDp();
+  }
+  private fitDp() {
+    if (this.spec.station !== 'dp') return;
+    const M = this.model.h.M;
+    this.dps = new DpSystem(this.spec, [M[0], M[4], M[8]]);
+    this.dps.hold(this.sensors.out.est);
   }
 
   wind() {
@@ -277,8 +289,35 @@ export class Runtime {
     return true;
   }
 
+  /** The state holds a number that is not one (a bad order, a bad saved value, a runaway force): back to the start. */
+  private restore() {
+    const st = this.state, h = this.home, t = Number.isFinite(st.t) ? st.t : 0;
+    Object.assign(st, copyState(h), { t });
+    this.cmd.pods.forEach((c, i) => {
+      if (!Number.isFinite(c.alpha)) c.alpha = 0;
+      if (!Number.isFinite(c.rpm)) c.rpm = h.pods[i].rpm;
+      if (c.pitch !== undefined && !Number.isFinite(c.pitch)) c.pitch = h.pods[i].pitch ?? 0;
+      if (c.bucket !== undefined && !Number.isFinite(c.bucket)) c.bucket = h.pods[i].bucket ?? 0;
+    });
+    if (!Number.isFinite(this.cmd.bt)) this.cmd.bt = 0;
+    if (this.cmd.sbt !== undefined && !Number.isFinite(this.cmd.sbt)) this.cmd.sbt = 0;
+    this.joy = { x: 0, y: 0, r: 0 };
+    this.damage = new Damage(this.spec);
+    this.bd = emptyBreakdown(this.spec.pods.length);
+    this.gust = new Gust();
+    this.world.dmgDraught = undefined; this.world.squat = this.sq = 0; this.world.ext = { X: 0, Y: 0, N: 0 };
+    const tow = this.escort;
+    this.escort = null; this.world.tow = undefined;
+    this.placeAt(h.n, h.e, h.psi, h.u);
+    st.v = h.v; st.r = h.r;
+    this.fitDp();
+    if (tow) this.attachEscort(tow.setup, tow.spec);
+    this.alert('Simulation reset: invalid state', 'heavy');
+  }
+
   step(dt = DT) {
     const st = this.state, spec = this.spec;
+    if (!finiteState(st)) this.restore();
     const cur = this.env.current(st.n, st.e);
     const wind = this.wind();
     this.sensors.step(st, dt, cur, wind);

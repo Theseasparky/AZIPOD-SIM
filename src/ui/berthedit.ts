@@ -20,18 +20,23 @@ const copyB = (b: Pt[]) => b.map(p => [p[0], p[1]] as Pt);
 const near = (a: Pt, n: number, e: number, tol = 0.05) => Math.abs(a[0] - n) < tol && Math.abs(a[1] - e) < tol;
 const empty = (): Diff => ({ v: 2, addF: [], addB: [], delF: [], delB: [] });
 
+/** Saved entries are only used when they are whole: a point, or a fender with every figure in place. */
+const okP = (p: unknown): p is Pt => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]);
+const okF = (f: Fender | null): f is Fender => !!f && [f.n, f.e, f.nn, f.ne, f.width, f.height, f.dRated, f.Rr, f.Er, f.mu].every(Number.isFinite);
 function read(sc: Scenario): Diff | null {
   try {
     const v = JSON.parse(localStorage.getItem(KEY2(sc.id)) ?? 'null');
-    if (v && v.v === 2 && Array.isArray(v.addF) && Array.isArray(v.addB) && Array.isArray(v.delF) && Array.isArray(v.delB)) return v as Diff;
+    if (v && v.v === 2 && Array.isArray(v.addF) && Array.isArray(v.addB) && Array.isArray(v.delF) && Array.isArray(v.delB))
+      return { v: 2, addF: v.addF.filter(okF), addB: v.addB.filter(okP), delF: v.delF.filter(okP), delB: v.delB.filter(okP) };
   } catch { /* storage blocked or garbled: the scenario's own layout */ }
   return null;
 }
 /** A layout saved by an earlier version (the whole of it): turn it into changes to the scenario's own gear. */
 function migrate(sc: Scenario, o: { fenders: Fender[]; bollards: Pt[] }): Diff | null {
-  let v: { fenders?: Fender[]; bollards?: Pt[] } | null = null;
+  let v: { fenders: Fender[]; bollards: Pt[] } | null = null;
   try { v = JSON.parse(localStorage.getItem(KEY1(sc.id)) ?? 'null'); } catch { return null; }
   if (!v || !Array.isArray(v.fenders) || !Array.isArray(v.bollards)) return null;
+  v = { fenders: v.fenders.filter(okF), bollards: v.bollards.filter(okP) };
   const own = sc.ownGear ?? { fenders: o.fenders.length, bollards: o.bollards.length };
   const ownF = o.fenders.slice(0, own.fenders), ownB = o.bollards.slice(0, own.bollards);
   const d = empty();

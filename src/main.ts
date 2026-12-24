@@ -1,9 +1,9 @@
 import './style.css';
-import { initApp, persist, toast } from './app';
+import { forget, forgetAll, initApp, persist, toast } from './app';
 addEventListener('azb-model-failed', e => toast(`Couldn't download the 3D model of ${(e as CustomEvent<string>).detail}, so it is drawn in plain shapes. Check the connection${location.hostname === 'volartech.github.io' ? ', and open SHIPSHAPE from its new address' : ''}.`,
   location.hostname === 'volartech.github.io' ? { label: 'OPEN', run: () => location.assign('https://shipshape.skipjack.app/') } : undefined, 9000));
 import type { View3D } from './view3d/view';
-import { DEG, KN, SHIP, SHIPS, propulsionSummary, setShip, type ShipSpec } from './physics/ship';
+import { DEG, KN, SHIP, SHIPS, hasShip, propulsionSummary, setShip, type ShipSpec } from './physics/ship';
 import { Traffic } from './physics/traffic';
 import { TrafficAI, groundVel, makeTraffic } from './physics/aitraffic';
 import { AisMap, computeAis } from './ui/ais';
@@ -36,6 +36,7 @@ import { countUse } from './stats';
 import { ANCHOR, SHACKLE } from './physics/anchor';
 onFeel(uiTick);
 import { S, SPEEDS, ghostInterval } from './ui/state';
+import { sanitizeSettings, type Settings } from './ui/settings-schema';
 import * as D from './ui/draw';
 import { renderModel, renderPoster, renderTrials, renderValidation, drawPosterPlots } from './ui/sheet';
 import PredictWorker from './predict.worker?worker&inline';
@@ -60,7 +61,7 @@ function applyEnv() {
 
 /** Load a scenario: at its start, or (practice off a berth) at a given pose. */
 function loadScenario(sc: Scenario, at?: { n: number; e: number; psi: number; kn: number }) {
-  S.sc = sc;
+  S.sc = sc; ff.left = 0;
   loadBerth();                                            // this device's own fenders and bollards, if any
   postHarbour();                                          // …and the predictor worker sees the same ones
   setEdit(null); closeStartPick();
@@ -892,7 +893,8 @@ $('st-right').onclick = () => turnStart(10);
 $('st-speed').onclick = () => { const p = startPick.pose; if (!p) return; p.kn = SPEEDS_KN[(SPEEDS_KN.indexOf(p.kn) + 1) % SPEEDS_KN.length]; startHint(); };
 $('st-go').onclick = () => {
   const p = startPick.pose; if (!p) return;
-  saveStart(S.sc, { ...p }); closeStartPick();
+  if (!saveStart(S.sc, { ...p })) { toast('That is off the chart: tap nearer the port.'); return; }
+  closeStartPick();
   loadScenario(S.sc);                                   // takes the saved start, and says if it is shallow
 };
 // put her there now: the run carries on (clock, tide, wind and traffic), her lines and anchors in
@@ -1004,7 +1006,7 @@ function syncButtons() {
   $('b-3d').textContent = ({ '2d': '2D', split: 'SPLIT', '3d': '3D' })[S.disp.view];
   $('b-3d').classList.toggle('on', S.disp.view !== '2d');
   $('b-cam').hidden = S.disp.view === '2d';
-  $('b-cam').textContent = CAMS.find(c => c[0] === S.disp.cam)![1];
+  $('b-cam').textContent = CAMS.find(c => c[0] === S.disp.cam)?.[1] ?? 'BRIDGE';
   $('b-pause').textContent = S.paused ? 'RUN' : 'PAUSE';
   $('b-speed').textContent = SPEEDS[S.speedIdx] + '×';
   $('b-hdg').setAttribute('aria-pressed', String(S.rt?.dp.hdgHold ?? false));
@@ -1200,6 +1202,10 @@ const syncers = [
 ($('s-static') as HTMLInputElement).onchange = e => { S.pred.staticArc = (e.target as HTMLInputElement).checked; };
 ($('s-truth') as HTMLInputElement).onchange = e => { S.disp.truth = (e.target as HTMLInputElement).checked; };
 ($('s-latspd') as HTMLInputElement).onchange = e => { S.disp.latSpd = (e.target as HTMLInputElement).checked; };
+$('b-forget').onclick = () => {
+  if (!confirm('Reset all settings? Your ship, display choices, own starting places, berth edits and fenders on this device go back to how the app comes.')) return;
+  forgetAll(); location.reload();
+};
 // sound & haptics
 const sndIn = $<HTMLInputElement>('s-sound'), volIn = $<HTMLInputElement>('s-vol'), hapIn = $<HTMLInputElement>('s-hap');
 const canVibrate = 'vibrate' in navigator;
@@ -1281,11 +1287,25 @@ let last = performance.now(), acc = 0, slowT = 0, drawT = 0, frameEma = 16, slow
 // ?capture: no animation loop; a recorder advances time with __azb.tick(ms) and grabs each frame
 const CAPTURE = new URLSearchParams(location.search).has('capture');
 let capT = 0;
+// ?t=<s>: run on that far before handing over, a slice at a time so that the page stays alive
+let ff = { left: 0, total: 0 };
+const mmss = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function fastForward(seconds: number) {
+  ff.left = ff.total = Math.round(seconds / DT);
+  if (CAPTURE) while (ff.left > 0) { S.rt.step(DT); ff.left--; }      // a recorder drives the clock itself: there first, then the frames
+}
+function stepFastForward() {
+  for (let i = 0; i < 200 && ff.left > 0; i++) { S.rt.step(DT); ff.left--; }
+  if (ff.left > 0) toast(`Fast-forwarding ${mmss((ff.total - ff.left) * DT)} / ${mmss(ff.total * DT)}`, undefined, 0);
+  else { $('toast').hidden = true; acc = 0; }
+}
 function frame(now: number) {
   if (!CAPTURE) requestAnimationFrame(frame);
+  if (!S.rt) return;                                      // no place could be opened: the toast says why
   const dtReal = Math.min(0.1, (now - last) / 1000); last = now;
   keyControl(dtReal);
-  if (!S.paused) {
+  if (!S.paused && ff.left > 0) stepFastForward();
+  else if (!S.paused) {
     acc += dtReal * SPEEDS[S.speedIdx];
     let n = 0;
     while (acc >= DT && n < 200) { S.rt.step(DT); acc -= DT; n++; }
@@ -1361,21 +1381,25 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => setT
 new MutationObserver(() => setTimeout(() => { D.readTheme(); drawPosterPlots(); }, 30)).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { last = performance.now(); suspendAudio(); } syncWakeLock(); });
 addEventListener('resize', resize);
-persist('azb-settings',
-  () => ({ ship: S.shipId, traffic: S.traffic.level, aisOpen: S.traffic.open, disp: { ...S.disp }, sens: S.sensMode, pred: { mode: S.pred.mode, count: S.pred.count, intervalIdx: S.pred.intervalIdx, source: S.pred.source, staticArc: S.pred.staticArc, alts: [...S.pred.alts] }, speedIdx: S.speedIdx }),
-  v => {
-    if (typeof v.ship === 'string' && SHIPS[v.ship]) S.shipId = v.ship;
-    if (v.traffic === 'off' || v.traffic === 'light' || v.traffic === 'busy') S.traffic.level = v.traffic;
-    if (typeof v.aisOpen === 'boolean') S.traffic.open = v.aisOpen;
-    if (v.disp) Object.assign(S.disp, v.disp);
-    S.disp.view = '2d';                                   // always opens on the chart (?view= can still ask for another)
-    if (v.sens) S.sensMode = v.sens;
-    if (v.pred) { const { alts, ...rest } = v.pred; Object.assign(S.pred, rest); if (alts) S.pred.alts = new Set(alts); }
-    if (typeof v.speedIdx === 'number') S.speedIdx = v.speedIdx;
-    if (S.disp.palette !== 'auto') document.documentElement.setAttribute('data-palette', S.disp.palette);
-  });
+const settingsNow = (): Settings => ({ ship: S.shipId, traffic: S.traffic.level, aisOpen: S.traffic.open, disp: { ...S.disp }, sens: S.sensMode, pred: { mode: S.pred.mode, count: S.pred.count, intervalIdx: S.pred.intervalIdx, source: S.pred.source, staticArc: S.pred.staticArc, alts: [...S.pred.alts] }, speedIdx: S.speedIdx });
+function applySettings(v: Partial<Settings>) {
+  if (v.ship !== undefined) S.shipId = v.ship;
+  if (v.traffic) S.traffic.level = v.traffic;
+  if (v.aisOpen !== undefined) S.traffic.open = v.aisOpen;
+  Object.assign(S.disp, v.disp);
+  S.disp.view = '2d';                                     // always opens on the chart (?view= can still ask for another)
+  if (v.sens) S.sensMode = v.sens;
+  if (v.pred) { const { alts, ...rest } = v.pred; Object.assign(S.pred, rest); if (alts) S.pred.alts = new Set(alts); }
+  if (v.speedIdx !== undefined) S.speedIdx = v.speedIdx;
+  if (S.disp.palette === 'auto') document.documentElement.removeAttribute('data-palette'); else document.documentElement.setAttribute('data-palette', S.disp.palette);
+}
+const factorySettings = settingsNow();                    // as the app comes, before anything saved is read
+persist('azb-settings', settingsNow, v => applySettings(sanitizeSettings(v)));
 persist('azb-menu', () => ({ tab: menu.tab, open: menu.open }),
-  v => { if (v.open && typeof v.open === 'object') menu.open = v.open; setMenuTab(v.tab === 'places' || v.tab === 'settings' ? v.tab : 'ships'); });
+  v => {
+    if (typeof v.open === 'object' && v.open) for (const [k, o] of Object.entries(v.open)) if (typeof o === 'boolean') menu.open[k] = o;
+    setMenuTab(v.tab === 'places' || v.tab === 'settings' ? v.tab : 'ships');
+  });
 persist('azb-guide',
   () => ({ on: S.guide.on, tips: S.guide.tips, steps: S.guide.steps, vectors: S.guide.vectors, level: S.guide.level, seen: [...S.guide.seen] }),
   v => {
@@ -1409,21 +1433,39 @@ initGuide({
   openMenu: () => { if ($('sheet').hidden) $('b-menu').click(); },
   startExercise,
 });
-if (qShip && SHIPS[qShip]) S.shipId = qShip;
+if (hasShip(qShip)) S.shipId = qShip;
 if (qView === '2d' || qView === 'split' || qView === '3d') S.disp.view = qView;
 if (qCam && CAMS.some(([c]) => c === qCam)) S.disp.cam = qCam as typeof S.disp.cam;
 if (qTod === 'day' || qTod === 'dusk' || qTod === 'night') { S.disp.palette = qTod; document.documentElement.setAttribute('data-palette', qTod); D.readTheme(); }
-openScenario(SCENARIOS.find(s => s.id === Q.get('scenario')) ?? SCENARIOS[0]).then(() => {
-  for (let i = 0, n = Math.min(36000, +(Q.get('t') ?? 0) / DT); i < n; i++) S.rt.step(DT);
-  const qz = +(Q.get('zoom') ?? 0); if (qz > 0) S.view.scale *= qz;
+/** The controls and the menu show what was read back, or asked for in the address. */
+function syncSettingsUI() {
   uiSyncs.forEach(f => f());
   ($('s-static') as HTMLInputElement).checked = S.pred.staticArc;
   ($('s-truth') as HTMLInputElement).checked = S.disp.truth;
   ($('s-latspd') as HTMLInputElement).checked = S.disp.latSpd;
   renderModel(S.rt.model.h);
   syncEnvUI();
+}
+async function start() {
+  const asked = SCENARIOS.find(s => s.id === Q.get('scenario')) ?? SCENARIOS[0];
+  try {
+    await openScenario(asked);
+    const qt = +(Q.get('t') ?? 0), qz = +(Q.get('zoom') ?? 0);
+    if (Number.isFinite(qt) && qt > 0) fastForward(Math.min(1800, qt));
+    if (Number.isFinite(qz) && qz > 0) zoomTo(S.view.scale * qz);
+    syncSettingsUI();
+  } catch (err) {
+    // whatever it was, it must not come back on every reload: start again as the app comes
+    console.error(err);
+    forget('azb-settings'); applySettings(factorySettings); D.readTheme();
+    await openScenario(SCENARIOS[0]);
+    syncSettingsUI();
+    toast('Your saved settings could not be read and were reset.');
+  }
+}
+start().catch(err => console.error(err)).finally(() => {
   if (!CAPTURE) requestAnimationFrame(t => { last = t; frame(t); }); else last = 0;
-  if (S.disp.view !== '2d') set3d(S.disp.view);
+  if (S.rt && S.disp.view !== '2d') set3d(S.disp.view);
 });
 syncWakeLock();
 initApp(() => { last = performance.now(); });

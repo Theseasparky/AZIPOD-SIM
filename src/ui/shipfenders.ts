@@ -14,7 +14,7 @@ export function cycleShipFenderSize() {
   return SHIP_FENDER_SIZES.find(z => z.id === size)!.label;
 }
 
-const valid = (f: ShipFender) => [f.x, f.y, f.nx, f.ny, f.width, f.height, f.Rr, f.Er, f.dRated, f.mu].every(v => typeof v === 'number' && isFinite(v));
+const valid = (f: ShipFender | null) => !!f && [f.x, f.y, f.nx, f.ny, f.width, f.height, f.Rr, f.Er, f.dRated, f.mu].every(v => typeof v === 'number' && isFinite(v));
 function read(ship: string): ShipFender[] {
   try {
     const v = JSON.parse(localStorage.getItem(KEY(ship)) ?? '[]');

@@ -93,10 +93,22 @@ function renderAbout() {
   };
 }
 
-/** Remember display and predictor choices between sessions. */
-export function persist<T extends object>(key: string, snapshot: () => T, apply: (v: Partial<T>) => void) {
+/** Forget everything kept on this device (settings, own starts, berth edits, ship fenders, tips seen), except that the first-run card was read. */
+export function forgetAll() {
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith('azb-') && k !== 'azb-gate') localStorage.removeItem(k);
+  } catch { /* storage blocked: nothing is kept anyway */ }
+}
+export const forget = (key: string) => { try { localStorage.removeItem(key); } catch { /* storage blocked */ } };
+
+/** Remember display and predictor choices between sessions. What was saved is only as good as whatever wrote it:
+ *  `apply` gets a plain object (or is not called), and checks each value itself. */
+export function persist(key: string, snapshot: () => object, apply: (v: Record<string, unknown>) => void) {
   const raw = store.get(key);
-  if (raw) { try { apply(JSON.parse(raw)); } catch { /* ignore */ } }
+  if (raw) {
+    try { const v: unknown = JSON.parse(raw); if (typeof v === 'object' && v !== null && !Array.isArray(v)) apply(v as Record<string, unknown>); }
+    catch (err) { console.warn(`${key} could not be read:`, err); }
+  }
   let last = '';
   setInterval(() => { const s = JSON.stringify(snapshot()); if (s !== last) { last = s; store.set(key, s); } }, 2000);
 }
