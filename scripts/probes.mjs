@@ -1483,6 +1483,34 @@ probe('P6-03', 'taken away a second time at once, or no new one to be had: back 
   await p.reload(); await p.waitForFunction(() => globalThis.__azb?.S.rt); await in3d(p, 1); await p.evaluate(() => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return /webgl|webgpu/.test(k) ? null : g.call(this, k, ...a); }; }); await lose3d(p, false); await chart('no new one');
 }, true);
 
+/** Watches the chart: how often its still part is drawn anew, and how it is laid down ('whole' px, or 'bent'). */
+const watchChart = p => p.evaluate(() => { const g = CanvasRenderingContext2D.prototype, d = g.drawImage, map = document.getElementById('map'), w = globalThis.__laid = { whole: 0, bent: 0, drawn: 0 }; g.drawImage = function (c, ...a) { if (this.canvas === map && c instanceof HTMLCanvasElement && c.width > map.width) { const t = this.getTransform(); w[t.b === 0 && t.a === 1 && Number.isInteger(a[0]) && Number.isInteger(a[1]) ? 'whole' : 'bent']++; } return d.call(this, c, ...a); }; const f = g.clearRect; g.clearRect = function (...a) { if (!this.canvas.isConnected && this.canvas.width > map.width) w.drawn++; return f.apply(this, a); }; });
+const laid = p => p.evaluate(() => { const w = { ...globalThis.__laid }; Object.assign(globalThis.__laid, { whole: 0, bent: 0, drawn: 0 }); return w; });
+const ticks = (p, n, ms = 33) => p.evaluate(([n, ms]) => { for (let i = 0; i < n; i++) globalThis.__azb.tick(ms); }, [n, ms]);
+probe('P6-04', 'the still part of the chart is drawn once and laid down on whole pixels while she is followed; again for another scale, palette, ship or size of window', async open => {
+  const p = await open('?scenario=miami-terminal-v&ship=spirit&capture', { vp: { width: 1000, height: 700 } }); await p.waitForTimeout(1200); await ticks(p, 9); await watchChart(p);
+  const said = async (t, f) => { const w = await laid(p); ok(f(w), `${t}: ${JSON.stringify(w)}`); };
+  await ticks(p, 90); await said('followed', w => w.whole === 90 && !w.bent && !w.drawn);
+  await p.evaluate(() => { globalThis.__azb.S.view.scale *= 1.1; }); await ticks(p, 1); await said('zoomed a little', w => w.bent === 1 && !w.drawn); await ticks(p, 9); await said('then at rest', w => w.drawn === 1 && w.whole >= 5);
+  await p.evaluate(() => { globalThis.__azb.S.view.scale *= 1.4; }); await ticks(p, 1); await said('zoomed by a button', w => w.drawn === 1 && w.whole === 1);
+  await p.evaluate(() => { const v = globalThis.__azb.S.view; v.follow = false; v.cE += 60 / v.scale; }); await ticks(p, 1); await said('dragged 60 px', w => !w.drawn && w.whole === 1); await p.evaluate(() => { const v = globalThis.__azb.S.view; v.cE += 200 / v.scale; }); await ticks(p, 1); await said('dragged 260 px', w => w.drawn === 1 && w.whole === 1);
+  const water = () => p.evaluate(() => { const c = document.getElementById('map'); return [...c.getContext('2d').getImageData(c.width / 2, c.height / 2, 1, 1).data].join(); });
+  await p.evaluate(() => { const s = globalThis.__azb.S; s.view.cN += 3e5; }); await ticks(p, 1); const day = await water(); await laid(p); await p.evaluate(() => { globalThis.__azb.S.disp.palette = 'night'; document.documentElement.dataset.theme = 'dark'; }); await p.waitForTimeout(50); await ticks(p, 1); ok(await water() !== day, 'night, and the same water'); await said('night', w => w.drawn === 1);
+  await p.setViewportSize({ width: 900, height: 640 }); await p.waitForTimeout(100); await ticks(p, 1); await said('another window', w => w.drawn + w.whole >= 1); 
+}, true);
+probe('P6-04', 'head-up the chart stands still while she does, turns with her smoothly, and is drawn sharp again when she steadies', async open => {
+  const p = await open('?scenario=trials&ship=lady&capture', { vp: { width: 1000, height: 700 } }); await p.click('#b-view'); await p.evaluate(() => { const s = globalThis.__azb.S.rt.state; s.u = 0; s.v = 0; s.r = 0; }); await ticks(p, 60); await watchChart(p);
+  const rot = await p.evaluate(() => { const a = globalThis.__azb, out = new Set(); let off = 0; for (let i = 0; i < 300; i++) { a.S.rt.state.r = 0; a.tick(33); out.add(a.S.view.rot); off = Math.max(off, Math.abs(a.S.view.rot - a.S.rt.sensors.out.est.psi)); } return [out.size, off * 180 / Math.PI]; }), w0 = await laid(p); ok(rot[0] < 75 && rot[1] < 0.35 && w0.bent < 80, `steady: ${rot[0]} headings in 300 frames, ${rot[1].toFixed(2)}° off at most, ${JSON.stringify(w0)}`);
+  const turn = await p.evaluate(() => { const a = globalThis.__azb, d = []; for (let i = 0; i < 200; i++) { a.S.rt.state.r = 0.01; const was = a.S.view.rot; a.tick(33); d.push((a.S.view.rot - was) * 180 / Math.PI); } return d.slice(60).sort((x, y) => x - y); }), w1 = await laid(p); ok(turn[0] > 0 && turn.at(-1) < 0.08 && w1.bent > 100 && w1.drawn < 20, `turning at 34° a minute: ${turn[0].toFixed(3)} to ${turn.at(-1).toFixed(3)}° a frame, ${JSON.stringify(w1)}`);
+  await p.evaluate(() => { const a = globalThis.__azb; for (let i = 0; i < 200; i++) { a.S.rt.state.r = 0; a.tick(33); } }); await laid(p); await ticks(p, 30); const w2 = await laid(p); ok(w2.whole >= 15, `steadied: ${JSON.stringify(w2)}`);
+}, true);
+probe('P6-04', 'fenders and bollards: the ones leant on are drawn squeezed, and what the berth editor adds is there', async open => {
+  const p = await open('?scenario=quai27&ship=lady&capture', { vp: { width: 1000, height: 700 } }), px = (n, e) => p.evaluate(([n, e]) => { const a = globalThis.__azb, [x, y] = a.D.toScr(n, e), c = document.getElementById('map'), r = a.D.DPR; return [...c.getContext('2d').getImageData(Math.round(x * r), Math.round(y * r), 1, 1).data].slice(0, 3).join(); }, [n, e]);
+  const f = await p.evaluate(() => { const a = globalThis.__azb, f = a.S.sc.fenders[40]; a.S.view.follow = false; a.S.view.scale = 8; a.S.view.cN = f.n; a.S.view.cE = f.e; a.tick(33); return { n: f.n - f.nn * f.height / 2, e: f.e - f.ne * f.height / 2, i: 40 }; }); await ticks(p, 2); const idle = await px(f.n, f.e);
+  const press = by => p.evaluate(([i, by]) => { const a = globalThis.__azb, c = a.S.rt.ci, was = c.fenders; a.S.paused = true; c.fenders = by ? [{ i, defl: by * a.S.sc.fenders[i].height }] : []; a.tick(100); c.fenders = was; }, [f.i, by]);
+  await press(0.2); const leant = await px(f.n, f.e); await press(0); ok(leant !== idle && await px(f.n, f.e) === idle, `idle ${idle}, leant on ${leant}, after ${await px(f.n, f.e)}`);
+});
+
 // ---------------------------------------------------------------- run them, a few pages at a time
 const only = process.env.ONLY?.split(','), list = probes.filter(p => !only || only.some(o => p.id.startsWith(o)));
 let failed = 0; const lines = [];

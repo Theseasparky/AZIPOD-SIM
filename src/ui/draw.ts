@@ -1,12 +1,14 @@
 // Chart rendering: ECDIS-style harbour, own ship at the sensed position, predictions,
 // docking aids (quay distance lines), mooring lines, tugs.
 import { calm } from './motion';
+import { Density } from './density';
 import { landing } from '../outcome';
 import { fmtDeg, fmtKn } from './fmt';
 import { tideAt } from '../physics/levels';
 import { DEG, KN, SHIP } from '../physics/ship';
 import type { PodSpec } from '../physics/ship';
 import { HULL } from '../physics/contact';
+import type { Fender, Obstacle } from '../physics/contact';
 import { unitAxis } from '../physics/units/kinds';
 import { nearestStructure } from '../physics/harbour';
 import { fenIndexed } from '../physics/spatial';
@@ -16,12 +18,12 @@ import type { Traffic } from '../physics/traffic';
 import { S, SPEEDS, full } from './state';
 import { closingSpeed, guideSpeed } from '../guide/align';
 import { pivotPoint } from '../guide/vectors';
-import { chartOf, drawChartBase, drawChartMarks as drawMarks } from './chart';
+import { Layer, Rest, chartOf, drawChartBase, drawMarks, fit, marginOf, placeMarks, type ChartModel, type Marks, type Mat, type Picture } from './chart';
 
 export const C: Record<string, string> = {};
 /** The berth editor is open: fenders and bollards are ringed on the chart. */
 export let editing = false;
-export function setEditing(v: boolean) { editing = v; }
+export function setEditing(v: boolean) { editing = v; gear = null; }
 export let podColors = ['#c00', '#0a0'];
 export function readTheme() {
   const cs = getComputedStyle(document.documentElement);
@@ -30,7 +32,7 @@ export function readTheme() {
   C.fontNum = cs.getPropertyValue('--font-num');
   C.fontLabel = cs.getPropertyValue('--font-label');
   podColors = [C.port, C.stbd];
-  readConsole();
+  readConsole(); looks++;
 }
 /** Console palette, read from the tray, where the console tokens are set: dark by day and dusk, amber on black by night,
  *  light by day when that is asked for. Read once each time the palette changes. */
@@ -60,10 +62,11 @@ export const altColor = (a: Alt) => ({ current: C.predict, port: C.port, stbd: C
 export const cv = document.getElementById('map') as HTMLCanvasElement;
 export const ctx = cv.getContext('2d')!;
 export let W = 0, H = 0, DPR = 1;
-export let dprCap = 2;
-export function lowerDpr() { if (dprCap <= 1) return false; dprCap = Math.max(1, dprCap - 0.5); resizeCanvas(); return true; }
+/** How finely the chart is drawn here, and how finely at best. */
+export const density = new Density();
+export const bestDpr = () => Math.min(2, devicePixelRatio || 1);
 export function resizeCanvas() {
-  DPR = Math.min(dprCap, devicePixelRatio || 1);
+  DPR = density.ratio(bestDpr());
   W = cv.clientWidth; H = cv.clientHeight;
   cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
 }
@@ -100,13 +103,14 @@ export function chartCentre() {
   if (LAY.split === 'left') return [(LAY.splitAt + W) / 2, (LAY.chipsBottom + bot) / 2] as const;
   return [W / 2, (LAY.chipsBottom + bot) / 2] as const;
 }
-let M = [1, 0, 0, 1, 0, 0];
+let M: Mat = [1, 0, 0, 1, 0, 0];
 export function setWorld() {
   const s = S.view.scale, th = S.view.rot, [ox, oy] = chartCentre();
   const a = s * Math.cos(th), c = -s * Math.sin(th), b = -s * Math.sin(th), d = -s * Math.cos(th);
   M = [a, b, c, d, ox - (a * S.view.cE + c * S.view.cN), oy - (b * S.view.cE + d * S.view.cN)];
-  ctx.setTransform(M[0] * DPR, M[1] * DPR, M[2] * DPR, M[3] * DPR, M[4] * DPR, M[5] * DPR);
+  world(ctx);
 }
+const world = (g: CanvasRenderingContext2D) => g.setTransform(M[0] * DPR, M[1] * DPR, M[2] * DPR, M[3] * DPR, M[4] * DPR, M[5] * DPR);
 export const toScr = (n: number, e: number): [number, number] => [M[0] * e + M[2] * n + M[4], M[1] * e + M[3] * n + M[5]];
 export function fromScr(x: number, y: number): [number, number] {
   const det = M[0] * M[3] - M[1] * M[2], dx = x - M[4], dy = y - M[5];
@@ -159,12 +163,35 @@ export function shownPose(): Pose & { u: number; v: number; r: number } {
 }
 
 // ---------------------------------------------------------------- chart
-let viewBounds: [number, number, number, number] = [0, 0, 0, 0];
+type Bounds = [number, number, number, number];
+let viewBounds: Bounds = [0, 0, 0, 0];
+/** The world seen in the view and `m` px beyond it. */
+function boundsOf(m = 0): Bounds {
+  const c = [fromScr(-m, -m), fromScr(W + m, H + m), fromScr(W + m, -m), fromScr(-m, H + m)], n = c.map(p => p[0]), e = c.map(p => p[1]);
+  return [Math.min(...n), Math.min(...e), Math.max(...n), Math.max(...e)];
+}
+/** The still part of the chart, kept as pictures (./chart/kept). `looks`: counts what changes them all, the palette and the fonts. */
+const base = new Layer(true), rest = new Rest();
+let pic: Picture | null = null, picBounds: Bounds = viewBounds, picOf: ChartModel | null = null, picKey = '', marks: Marks | null = null, looks = 0;
+document.fonts?.addEventListener?.('loadingdone', () => { looks++; });
+const chartView = (g = ctx, bounds = viewBounds) => ({ ctx: g, px, scale: S.view.scale, C, bounds, toScr, rot: S.view.rot, text: textK() });
+/** Depth shades, contours, land and quays: the picture of them, moved to where the view is; or a new one. */
+function layBase(model: ChartModel, now: number) {
+  const key = [W, H, DPR, SHIP.T, textK(), looks].join(), rests = rest.step(S.view.scale, S.view.rot, now);
+  const at = pic && picOf === model && picKey === key ? fit(pic, M, rests) : null;
+  if (!at) {
+    pic = { M, w: W, h: H, dpr: DPR, margin: marginOf(W, H, DPR) }; picOf = model; picKey = key;
+    const all = picBounds = boundsOf(pic.margin);
+    base.draw(pic, g => { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = C.water; g.fillRect(0, 0, g.canvas.width, g.canvas.height); g.restore(); drawChartBase(model, chartView(g, all)); });
+    marks = placeMarks(model, chartView(ctx, all)); world(ctx);
+  } else if (at !== 'bent') { M = at; world(ctx); }
+  base.lay(ctx, M);
+}
 /** Real-chart soundings, aids and names: screen-space marks above the depth shades. */
 export function drawChartMarks() {
-  const model = chartOf(S.sc); if (!model) return;
+  if (!marks || picOf !== chartOf(S.sc)) return;
   ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  drawMarks(model, { ctx, px, scale: S.view.scale, C, bounds: viewBounds, toScr, rot: S.view.rot, text: textK() });
+  drawMarks(marks, chartView());
   ctx.restore();
 }
 const DISCLAIMER = 'NOT FOR NAVIGATION';
@@ -213,14 +240,13 @@ function drawNote() {
   });
   ctx.restore();
 }
-export function drawChart() {
-  ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.fillStyle = C.water; ctx.fillRect(0, 0, W, H); ctx.restore();
-  const [n0, e0] = fromScr(0, 0), [n1, e1] = fromScr(W, H), [n2, e2] = fromScr(W, 0), [n3, e3] = fromScr(0, H);
-  const nMin = Math.min(n0, n1, n2, n3), nMax = Math.max(n0, n1, n2, n3), eMin = Math.min(e0, e1, e2, e3), eMax = Math.max(e0, e1, e2, e3);
-  viewBounds = [nMin, eMin, nMax, eMax];
+/** `now`: the frame's clock [ms]. */
+export function drawChart(now: number) {
   // real chart: ENC depth shades, contours, land and structures replace the plain water and grid
   const model = chartOf(S.sc);
-  if (model) { drawChartBase(model, { ctx, px, scale: S.view.scale, C, bounds: viewBounds, toScr }); return; }
+  if (model) { layBase(model, now); viewBounds = boundsOf(); return; }
+  ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.fillStyle = C.water; ctx.fillRect(0, 0, W, H); ctx.restore();
+  const [nMin, eMin, nMax, eMax] = viewBounds = boundsOf();
   // shoal areas (depth areas shallower than the charted base)
   for (const sh of S.sc.shoals) { polyPath(sh.poly); ctx.fillStyle = C.shoal; ctx.fill(); ctx.strokeStyle = C.muted; ctx.lineWidth = px(1); ctx.setLineDash([px(4), px(3)]); ctx.stroke(); ctx.setLineDash([]); }
   const step = S.view.scale > 1.5 ? 50 : S.view.scale > 0.4 ? 100 : 500;
@@ -231,39 +257,48 @@ export function drawChart() {
   ctx.stroke();
 }
 
-export function drawStructures() {
-  const rt = S.rt;
+/** What the berths carry, gathered once for the ground the chart's picture covers: the structures the chart does not draw,
+ *  the fenders nothing leans on, and the bollards. */
+interface Gear { of: Picture | null; list: Fender[]; bolls: unknown; n: string; loaded: string; r: number; solids: Obstacle[]; idle: Path2D; bollards: Path2D }
+let gear: Gear | null = null;
+const fenderPath = (P: Path2D, f: Fender, d: number) => {
+  const tN = -f.ne, tE = f.nn, hw = f.width / 2, fn = f.n - f.nn * d, fe = f.e - f.ne * d, bn = f.n - f.nn * f.height, be = f.e - f.ne * f.height;
+  P.moveTo(fe + tE * hw, fn + tN * hw); P.lineTo(fe - tE * hw, fn - tN * hw);
+  P.lineTo(be - tE * hw * 0.6, bn - tN * hw * 0.6); P.lineTo(be + tE * hw * 0.6, bn + tN * hw * 0.6);
+  P.closePath();
+};
+function gearNow(charted: boolean, loaded: Map<number, number>): Gear {
+  const { fenders, bollards, obstacles } = S.sc, r = Math.max(0.9, px(1.6)), n = [fenders.length, bollards.length, obstacles.length].join(), key = [...loaded.keys()].join();
+  if (gear && charted && pic && !editing && gear.of === pic && gear.list === fenders && gear.bolls === bollards && gear.n === n && gear.loaded === key && gear.r === r) return gear;
+  const [n0, e0, n1, e1] = charted && pic ? picBounds : viewBounds, inView = (a: number, b: number, m = 6) => a > n0 - m && a < n1 + m && b > e0 - m && b < e1 + m;
   // the chart draws the land; structures the berth rules put up (a jetty's dolphins and platform) are drawn here
-  const charted = !!chartOf(S.sc);
-  for (const o of S.sc.obstacles) {
-    if (charted && o.name !== 'dolphin' && o.name !== 'lock gate' && o.name !== 'pontoon' && o.name !== 'finger') continue;
+  const solids = obstacles.filter(o => (!charted || o.name === 'dolphin' || o.name === 'lock gate' || o.name === 'pontoon' || o.name === 'finger')
+    && (!o.bbox || (o.bbox[2] > n0 && o.bbox[0] < n1 && o.bbox[3] > e0 && o.bbox[1] < e1)));
+  const idle = new Path2D(), bol = new Path2D();
+  fenders.forEach((f, i) => { if (!loaded.has(i) && inView(f.n, f.e)) fenderPath(idle, f, 0); });
+  // bollards: drawn once they are big enough to see
+  // (a real-chart area has thousands, its quays would read as dotted lines: there, only once close enough to berth)
+  if (S.view.scale > (charted ? 0.7 : 0.25) || editing) for (const [a, b] of bollards) if (inView(a, b)) { bol.moveTo(b + r, a); bol.arc(b, a, r, 0, Math.PI * 2); }
+  return gear = { of: pic, list: fenders, bolls: bollards, n, loaded: key, r, solids, idle, bollards: bol };
+}
+export function drawStructures() {
+  const rt = S.rt, charted = !!chartOf(S.sc);
+  // fender units at their live compression
+  const defl = new Map<number, number>();
+  for (const f of rt.ci.fenders) if (f.defl > 0) defl.set(f.i, Math.max(defl.get(f.i) ?? 0, f.defl));
+  const g = gearNow(charted, defl), [vn0, ve0, vn1, ve1] = viewBounds, inView = (n: number, e: number, m = 6) => n > vn0 - m && n < vn1 + m && e > ve0 - m && e < ve1 + m;
+  for (const o of g.solids) {
     polyPath(o.poly); ctx.fillStyle = C.land; ctx.fill();
     ctx.strokeStyle = C['land-edge']; ctx.lineWidth = px(1.5); ctx.stroke();
   }
   drawLock();
   drawBridges();
-  // fender units at their live compression (only those in view; one path per state)
-  const defl = new Map<number, number>();
-  for (const f of rt.ci.fenders) defl.set(f.i, Math.max(defl.get(f.i) ?? 0, f.defl));
-  const [vn0, ve0, vn1, ve1] = viewBounds, inView = (n: number, e: number, m = 6) => n > vn0 - m && n < vn1 + m && e > ve0 - m && e < ve1 + m;
-  const paths = [new Path2D(), new Path2D(), new Path2D()];       // idle, loaded, over rated deflection
-  S.sc.fenders.forEach((f, i) => {
-    if (!inView(f.n, f.e)) return;
-    const d = Math.min(defl.get(i) ?? 0, f.height), over = d > f.dRated * f.height;
-    const tN = -f.ne, tE = f.nn, hw = f.width / 2;
-    const fn = f.n - f.nn * d, fe = f.e - f.ne * d, bn = f.n - f.nn * f.height, be = f.e - f.ne * f.height;
-    const P = paths[over ? 2 : d > 0 ? 1 : 0];
-    P.moveTo(fe + tE * hw, fn + tN * hw); P.lineTo(fe - tE * hw, fn - tN * hw);
-    P.lineTo(be - tE * hw * 0.6, bn - tN * hw * 0.6); P.lineTo(be + tE * hw * 0.6, bn + tN * hw * 0.6);
-    P.closePath();
-  });
-  [C.ink, C.own, C.warn].forEach((c, k) => { ctx.fillStyle = c; ctx.fill(paths[k]); });
+  ctx.fillStyle = C.ink; ctx.fill(g.idle);
+  const paths = [new Path2D(), new Path2D()];                    // loaded, over rated deflection
+  for (const [i, by] of defl) { const f = S.sc.fenders[i]; if (f) { const d = Math.min(by, f.height); fenderPath(paths[d > f.dRated * f.height ? 1 : 0], f, d); } }
+  [C.own, C.warn].forEach((c, k) => { ctx.fillStyle = c; ctx.fill(paths[k]); });
   ctx.strokeStyle = C['land-edge']; ctx.lineWidth = px(1.2);
-  // bollards: drawn once they are big enough to see
-  const bol = new Path2D(), r = Math.max(0.9, px(1.6));
-  // (a real-chart area has thousands, its quays would read as dotted lines: there, only once close enough to berth)
-  if (S.view.scale > (charted ? 0.7 : 0.25) || editing) for (const [n, e] of S.sc.bollards) if (inView(n, e)) { bol.moveTo(e + r, n); bol.arc(e, n, r, 0, Math.PI * 2); }
-  ctx.stroke(bol);
+  ctx.stroke(g.bollards);
   if (editing) {
     // berth editor: every bollard and fender ringed, so they can be found and tapped at any zoom
     ctx.strokeStyle = C.own; ctx.lineWidth = px(2);

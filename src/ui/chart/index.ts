@@ -5,7 +5,8 @@ import { synthChart } from '../../scenes/synth';
 import { AREAS } from '../../scenes/areas';
 import { fetchAreaChart } from '../../scenes/areafetch';
 export type { ChartModel } from './model';
-export { drawChartBase, drawChartMarks, chartInfo } from './render';
+export { drawChartBase, placeMarks, drawMarks, chartInfo, type Marks } from './render';
+export { Layer, Rest, fit, marginOf, type Mat, type Picture } from './kept';
 
 const loaded = new Map<string, ChartModel>();
 const synth = new WeakMap<Scenario, ChartModel>();

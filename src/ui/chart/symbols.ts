@@ -98,9 +98,24 @@ function sectors(ctx: Ctx, a: Aid, x: number, y: number, r: number, P: SymbolPal
   }
 }
 
-/** One aid: body, topmark, light flare; with its light's characteristic and name once zoomed in. `rot`: the
- *  chart's rotation (head-up), so sectors keep their true bearings. */
-export function drawAid(ctx: Ctx, a: Aid, x: number, y: number, P: SymbolPalette, zoom: number, rot = 0, room?: (box: [number, number, number, number]) => boolean) {
+/** What is written beside an aid: a line each, [text, its middle above or below the mark, muted]. */
+export type AidText = [string, number, boolean][];
+/** Its light's characteristic and its name, once zoomed in: where names crowd, the characteristic is kept and the name
+ *  dropped, and nothing written over another. */
+export function aidText(ctx: Ctx, a: Aid, x: number, y: number, P: SymbolPalette, zoom: number, room: (box: [number, number, number, number]) => boolean): AidText {
+  if (zoom <= 0.3 || a.k === 'MORFAC') return [];
+  const t = [a.light ? lightText(a.light) : '', a.fog ? 'Horn' : ''].filter(Boolean).join(' · ');
+  const nm = a.name?.replace(/^(Miami (Harbor|Main Channel)|Port of [A-Z][a-z]+) /, '').slice(0, 26), k = P.text;
+  ctx.font = aidFont(P); const w = (s?: string) => (s ? ctx.measureText(s).width : 0);
+  if (nm && t && room([x + 8, y - 12.5 * k, x + 10 + Math.max(w(nm), w(t)), y + 12 * k])) return [[nm, -6.5 * k, false], [t, 5.5 * k, true]];
+  if (t) return room([x + 8, y - 4 - 6.5 * k, x + 10 + w(t), y - 4 + 6.5 * k]) ? [[t, -4, true]] : [];
+  return nm && room([x + 8, y - 6 - 6.5 * k, x + 10 + w(nm), y - 6 + 6.5 * k]) ? [[nm, -6, false]] : [];
+}
+const aidFont = (P: SymbolPalette) => `italic 500 ${11 * P.text}px ${P.fontNum}`;
+
+/** One aid: body, topmark, light flare, and what is written beside it. `rot`: the chart's rotation (head-up), so sectors
+ *  keep their true bearings. */
+export function drawAid(ctx: Ctx, a: Aid, x: number, y: number, P: SymbolPalette, zoom: number, rot: number, text: AidText) {
   if (a.k === 'MORFAC') { ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.strokeStyle = P.ink; ctx.lineWidth = 1; ctx.stroke(); return; }
   if (a.light?.sectors?.length && zoom > 0.12) { ctx.save(); ctx.translate(x, y); ctx.rotate(-rot); sectors(ctx, a, 0, 0, 34, P); ctx.restore(); }
   if (a.light) flare(ctx, a, x, y, P);
@@ -111,15 +126,7 @@ export function drawAid(ctx: Ctx, a: Aid, x: number, y: number, P: SymbolPalette
     const h = body(ctx, a, x, y, P);
     topmark(ctx, a, x, y - h, P);
   }
-  if (zoom > 0.3) {
-    const t = [a.light ? lightText(a.light) : '', a.fog ? 'Horn' : ''].filter(Boolean).join(' · ');
-    const nm = a.name?.replace(/^(Miami (Harbor|Main Channel)|Port of [A-Z][a-z]+) /, '').slice(0, 26);
-    const k = P.text; ctx.font = `italic 500 ${11 * k}px ${P.fontNum}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = P.ink;
-    // where names crowd, the characteristic is kept and the name dropped, and nothing written over another
-    const w = Math.max(nm ? ctx.measureText(nm).width : 0, t ? ctx.measureText(t).width : 0);
-    const both = !!nm && !!t && (!room || room([x + 8, y - 12.5 * k, x + 10 + w, y + 12 * k]));
-    if (both) { ctx.fillText(nm!, x + 9, y - 6.5 * k); ctx.fillStyle = P.muted; ctx.fillText(t, x + 9, y + 5.5 * k); }
-    else if (t && (!room || room([x + 8, y - 4 - 6.5 * k, x + 10 + ctx.measureText(t).width, y - 4 + 6.5 * k]))) { ctx.fillStyle = P.muted; ctx.fillText(t, x + 9, y - 4); }
-    else if (nm && !t && (!room || room([x + 8, y - 6 - 6.5 * k, x + 10 + w, y - 6 + 6.5 * k]))) ctx.fillText(nm, x + 9, y - 6);
-  }
+  if (!text.length) return;
+  ctx.font = aidFont(P); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  for (const [t, dy, muted] of text) { ctx.fillStyle = muted ? P.muted : P.ink; ctx.fillText(t, x + 9, y + dy); }
 }

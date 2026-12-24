@@ -6,7 +6,7 @@
 import { SHIP } from '../../physics/ship';
 import type { Aid, ChartModel, Ring } from './model';
 import { completeAid } from './marks';
-import { drawAid, type SymbolPalette } from './symbols';
+import { aidText, drawAid, type AidText, type SymbolPalette } from './symbols';
 
 const TILE = 1000, TOL = [0, 3, 15];
 type Cls = 'it' | 'vs' | 'ms' | 'md' | 'dw';
@@ -202,29 +202,39 @@ export function labelText(t: string) {
 // which names go first where they compete: locks and harbours, then fairways and terminals, then berths
 const RANK: Record<string, number> = { LOKBSN: 0, HRBARE: 1, FAIRWY: 2, WTWAXS: 2, TERMNL: 3, BERTHS: 4 };
 
-/** Soundings, aids to navigation and names. Screen space: call with the context at device-pixel scale. */
-export function drawChartMarks(model: ChartModel, v: ChartView) {
+/** What stands on the chart beside its lines: the aids to navigation, names and soundings there is room for. */
+export interface Marks {
+  aids: { a: Aid; text: AidText }[];
+  names: [number, number, string][];
+  /** [n, e, whole metres, its shift to the left, decimetres (a lowered digit), their shift to the right, shoaler than her safety depth] */
+  soundings: [number, number, string, number, string, number, boolean][];
+}
+const palette = ({ C, text: k = 1 }: ChartView): SymbolPalette => ({ ink: C.ink, port: C.port, stbd: C.stbd, light: C['aid-light'], muted: C.muted, fontNum: C.fontNum, panel: C['panel-solid'], white: C['mark-white'], yellow: C['mark-yellow'], text: k });
+const nameFont = ({ C, text: k = 1 }: ChartView) => `italic 500 ${11 * k}px ${C.fontLabel}`;
+
+/** Give them their places: upright, none over another, in the view `v`. */
+export function placeMarks(model: ChartModel, v: ChartView): Marks {
   const b = get(model);
-  const { ctx, scale, C, bounds: [n0, e0, n1, e1], toScr, text: k = 1 } = v;
-  const room = new Room();
+  const { ctx, scale, bounds: [n0, e0, n1, e1], toScr, text: k = 1 } = v;
+  const room = new Room(), out: Marks = { aids: [], names: [], soundings: [] };
   // aids to navigation first (their names and light characteristics only where there is room for them)
-  const P: SymbolPalette = { ink: C.ink, port: C.port, stbd: C.stbd, light: C['aid-light'], muted: C.muted, fontNum: C.fontNum, panel: C['panel-solid'], white: C['mark-white'], yellow: C['mark-yellow'], text: k };
-  const m = 60 / Math.max(scale, 1e-3);
+  const P = palette(v), m = 60 / Math.max(scale, 1e-3);
   const inView = b.aids.filter(a => !(a.n < n0 - m || a.n > n1 + m || a.e < e0 - m || a.e > e1 + m));
   for (const a of inView) { const [x, y] = toScr(a.n, a.e); room.take([x - 7, y - 16, x + 7, y + 5]); }
-  for (const a of inView) { const [x, y] = toScr(a.n, a.e); drawAid(ctx, a, x, y, P, scale, v.rot ?? 0, bx => room.take(bx)); }
+  for (const a of inView) { const [x, y] = toScr(a.n, a.e); out.aids.push({ a, text: aidText(ctx, a, x, y, P, scale, bx => room.take(bx)) }); }
   // names, the important ones first, each only where it does not run into another
   if (scale > 0.25) {
-    ctx.font = `italic 500 ${11 * k}px ${C.fontLabel}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = C.muted;
+    ctx.font = nameFont(v);
     const ls = b.model.labels.filter(l => l.n >= n0 && l.n <= n1 && l.e >= e0 && l.e <= e1 && (scale > 0.5 || (RANK[l.k] ?? 4) < 4))
-      .map(l => ({ l, t: labelText(l.t), r: RANK[l.k] ?? 4 })).sort((x, y) => x.r - y.r || x.t.length - y.t.length);
+      .map(l => ({ l, t: labelText(l.t), r: RANK[l.k] ?? 4, far: Math.hypot(l.n - (n0 + n1) / 2, l.e - (e0 + e1) / 2) }))
+      .sort((x, y) => x.r - y.r || x.t.length - y.t.length || x.far - y.far);          // of a name charted twice, the one nearer the middle
     const seen = new Set<string>();
     for (const { l, t } of ls) {
       if (!t || seen.has(t)) continue;
       const [x, y] = toScr(l.n, l.e), w = ctx.measureText(t).width;
       if (!room.take([x - w / 2 - 3, y - 8 * k, x + w / 2 + 3, y + 8 * k])) continue;
       seen.add(t);
-      ctx.fillText(t, x, y);
+      out.names.push([l.n, l.e, t]);
     }
   }
   // spot soundings once there is room for them (≈ 1:6 000 and closer): the shoalest first, as on a paper
@@ -235,21 +245,30 @@ export function drawChartMarks(model: ChartModel, v: ChartView) {
       for (const s of b.soundGrid.get(tkey(i, j)) ?? []) if (s[0] >= n0 && s[0] <= n1 && s[1] >= e0 && s[1] <= e1) cand.push(s);
     cand.sort((x, y) => x[2] - y[2]);
     const padX = big ? 5 : 9, padY = big ? 3 : 6;
-    const whole: [number, number, string, boolean][] = [], decs: [number, number, string, boolean][] = [];
     for (const [n, e, d] of cand) {
       const [x, y] = toScr(n, e);
       const w = Math.floor(d), dec = Math.round((d - w) * 10), wd = ((w >= 10 ? 13 : 7) + (dec ? 6 : 0)) * k;
       if (!room.take([x - wd / 2 - padX, y - 6 * k - padY, x + wd / 2 + padX, y + 8 * k + padY])) continue;
-      const shallow = d < b.safetyDepth;
       // chart style: whole metres with the decimetres as a lowered digit
-      whole.push([x - (dec ? 3 * k : 0), y, String(w), shallow]);
-      if (dec && w < 21) decs.push([x + (w >= 10 ? 9 : 5) * k, y + 4 * k, String(dec), shallow]);
+      out.soundings.push([n, e, String(w), dec ? 3 * k : 0, dec && w < 21 ? String(dec) : '', (w >= 10 ? 9 : 5) * k, d < b.safetyDepth]);
     }
-    // one pass for each font: switching fonts per sounding is what made this slow. Shoaler than her safety depth: heavier too
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    for (const shoal of [false, true]) for (const [list, size] of [[whole, 11], [decs, 9]] as const) {
-      ctx.fillStyle = shoal ? C['sound-sh'] : C.sound; ctx.font = `${shoal ? 600 : 500} ${size * k}px ${C.fontNum}`;
-      for (const [x, y, t, sh] of list) if (sh === shoal) ctx.fillText(t, x, y);
+  }
+  return out;
+}
+
+/** Draw them where `toScr` puts them. Screen space: call with the context at device-pixel scale. */
+export function drawMarks(marks: Marks, v: ChartView) {
+  const { ctx, scale, C, toScr, text: k = 1 } = v, P = palette(v);
+  for (const { a, text } of marks.aids) { const [x, y] = toScr(a.n, a.e); drawAid(ctx, a, x, y, P, scale, v.rot ?? 0, text); }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if (marks.names.length) { ctx.font = nameFont(v); ctx.fillStyle = C.muted; for (const [n, e, t] of marks.names) { const [x, y] = toScr(n, e); ctx.fillText(t, x, y); } }
+  if (!marks.soundings.length) return;
+  // one pass for each font: switching fonts per sounding is slow. Shoaler than her safety depth: heavier too
+  for (const shoal of [false, true]) for (const size of [11, 9]) {
+    ctx.fillStyle = shoal ? C['sound-sh'] : C.sound; ctx.font = `${shoal ? 600 : 500} ${size * k}px ${C.fontNum}`;
+    for (const [n, e, whole, left, dec, right, sh] of marks.soundings) if (sh === shoal) {
+      const [x, y] = toScr(n, e);
+      if (size === 11) ctx.fillText(whole, x - left, y); else if (dec) ctx.fillText(dec, x + right, y + 4 * k);
     }
   }
 }

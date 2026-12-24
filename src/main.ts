@@ -1631,7 +1631,7 @@ function startSheetWork() {
 }
 
 // ---------------------------------------------------------------- loop
-let last = performance.now(), acc = 0, slowT = 0, sayT = 0, drawT = 0, frameEma = 16, slowFor = 0;
+let last = performance.now(), acc = 0, slowT = 0, sayT = 0, drawT = 0;
 // ?capture: no animation loop; a recorder advances time with __azb.tick(ms) and grabs each frame
 const CAPTURE = new URLSearchParams(location.search).has('capture');
 let capT = 0;
@@ -1648,6 +1648,7 @@ function stepFastForward() {
   if (ff.left > 0) toast(`Fast-forwarding ${mmss((ff.total - ff.left) * DT)} / ${mmss(ff.total * DT)}`, undefined, 0);
   else { $('toast').hidden = true; acc = 0; }
 }
+let swinging = false;                                     // the chart is turning to its heading
 function frame(now: number) {
   if (!CAPTURE) requestAnimationFrame(frame);
   if (!S.rt) return;                                      // no place could be opened: the toast says why
@@ -1674,13 +1675,18 @@ function frame(now: number) {
   const t0 = performance.now();
   requestPrediction(now);
   const est = D.shownPose();
-  S.view.rot += wrap((S.view.headUp ? est.psi : 0) - S.view.rot) * (calm.matches ? 1 : Math.min(1, dtReal * 6));      // the chart swings round, or is round at once
+  // the chart swings round, or is round at once; head-up it stands still while she holds her heading, or all of it would tremble with the gyro
+  const up = S.view.headUp ? est.psi : 0, off = wrap(up - S.view.rot);
+  if (Math.abs(off) > 0.25 * DEG || (S.view.headUp && Math.abs(est.r) > 0.05 * DEG)) swinging = true;
+  else if (Math.abs(off) < 0.02 * DEG) { swinging = false; if (off) S.view.rot = up; }
+  if (swinging) S.view.rot += off * (calm.matches ? 1 : Math.min(1, dtReal * 6));
   if (S.view.follow && !pinch) D.followShip(est.n, est.e);
   D.updateQuayLines(S.paused ? 0 : dtReal * SPEEDS[S.speedIdx]);
 
+  const t1 = performance.now();
   if (S.disp.view !== '3d') {
     D.setWorld();
-    D.drawChart();
+    D.drawChart(now);
     D.drawIce();
     D.drawParticles(dtReal);
     D.drawWindStreaks(dtReal);
@@ -1699,17 +1705,19 @@ function frame(now: number) {
     D.drawOverlay();
     D.drawEnvGauge();
   }
-  if (v3 && S.disp.view !== '2d') { v3.setTime(timeOfDay()); v3.render(); }
+  const t2 = performance.now(), in3d = v3 && S.disp.view !== '2d' ? v3 : null;
+  if (in3d) { in3d.setTime(timeOfDay()); in3d.render(); }
+  const t3 = performance.now();
   if (station && !folded()) station.draw();
   else { for (const d of dials) d.draw(); for (const l of levers) l.draw(); }
   slowT -= dtReal; sayT -= dtReal;
   if (sayT <= 0) { sayT = 0.5; refreshSliders(); }
   if (slowT <= 0) { slowT = 0.1; updateEnd(); updateHud(); syncPanels(); drawGoal(); placeToast(); tickHints(CAPTURE || modalOpen() || !!editMode || exerciseOn() || ff.left > 0); updateLinesPanel(); updateTugsPanel(); updateAnchorPanel(); updateLockPanel(); updateBridgePanel(); updateGuide(); updateDamage(); if (S.rt.traffic.length) computeAis(); }
   if (S.rt.traffic.length && !$('ais').hidden && $('ais-head').getAttribute('aria-expanded') === 'true') aisMap.draw();
-  // adaptive resolution: if frames run long for 2 s, render at a lower pixel density
-  frameEma += (performance.now() - t0 - frameEma) * 0.05;
-  slowFor = frameEma > 14 ? slowFor + dtReal : 0;
-  if (slowFor > 2) { slowFor = 0; if (D.lowerDpr()) { for (const d of [...dials, ...levers, heelAz]) d.resize(); station?.resize(); } }
+  if (CAPTURE) return;                                    // a recorder takes its time
+  const all = performance.now() - t0;
+  if (S.disp.view !== '3d' && D.density.step(t2 - t1, all, dtReal, D.bestDpr())) { D.resizeCanvas(); for (const d of [...dials, ...levers, heelAz]) d.resize(); station?.resize(); }
+  if (in3d?.ready && in3d.density.step(t3 - t2, all, dtReal, in3d.bestDpr)) in3d.refine();
 }
 
 // keep the screen on while the ship is moving

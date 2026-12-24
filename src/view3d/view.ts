@@ -24,6 +24,7 @@ import { solidTest } from '../physics/berths';
 const SCENERY: Record<string, string> = { 'miami-terminal-v': miamiScnUrl };
 export const sceneryCredit = (id: string) => (SCENERY[id] ? 'Buildings © OpenStreetMap contributors' : '');
 import { calm } from '../ui/motion';
+import { Density } from '../ui/density';
 import { makeWater } from './water';
 import { Wake } from './wake';
 import { SPEEDS } from '../ui/state';
@@ -188,7 +189,7 @@ export class View3D {
   /** Materials are being prepared for a new place, ship or quality: nothing is drawn, or the page would stand still for it. */
   onBusy: (busy: boolean) => void = () => {};
   private wanted: TimeOfDay = 'day';
-  private turn = 0; private ready = false; private loads = new Set<Promise<unknown>>();       // the models and scenery still on their way
+  ready = false; private turn = 0; private loads = new Set<Promise<unknown>>();       // the models and scenery still on their way
   private loading(p: Promise<unknown>) { const all = this.loads; p = p.catch(e => console.error('3D', e)).then(() => { all.delete(p); }); all.add(p); }
   private preCam = new THREE.PerspectiveCamera();
   quality: Quality = 'low';
@@ -279,12 +280,16 @@ export class View3D {
   /** Draws nothing from now on, and lets go of what the renderer holds. */
   end() { this.turn++; this.ready = false; this.builtFor = this.harbourFor = ''; this.shipGen++; this.harbourGen++; Promise.resolve(this.renderer.dispose()).catch(() => {}); }
 
+  /** How finely it is drawn, and how finely at best (a high-quality picture costs more a pixel). */
+  readonly density = new Density();
+  get bestDpr() { return Math.min(devicePixelRatio || 1, this.quality === 'high' ? 1.5 : 1.75); }
+  refine() { this.renderer.setPixelRatio(this.density.ratio(this.bestDpr)); }
   /** Low: phones (sky reflections, 1k shadows). High: planar reflections, ambient occlusion, 2k shadows. */
   setQuality(q: Quality) {
     if (q === this.quality && this.wake) return;
     this.quality = q;
     const high = q === 'high';
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, high ? 1.5 : 1.75));
+    this.refine();
     this.sun.shadow.mapSize.set(high ? 2048 : 1024, high ? 2048 : 1024);
     this.sun.shadow.map?.dispose(); (this.sun.shadow as unknown as { map: null }).map = null;
     if (this.wake) { this.free(this.wake.mesh); this.wake.foam.dispose(); }
