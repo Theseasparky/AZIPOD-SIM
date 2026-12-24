@@ -83,6 +83,16 @@ test('Spirit, full ahead with 20 % of her draught under her: she cannot pass 11.
   const mid = run(2 * sp.T); assert.ok(mid.top < 18 && mid.said === 1, `${mid.top.toFixed(1)} kn, said ${mid.said}`);
   assert.equal(run(Infinity).said, 0);
 });
+test('still water: the log and the GPS agree to within 0.05 kn on average and 0.15 at worst, at rest, under way and while she loses way', () => {
+  const sp = FLEET0.spirit, gap = (kn: number, stop: boolean) => {
+    const st = makeState(sp, 0, 0, 0, kn); st.pods.forEach(p => (p.rpm = kn / sp.vmaxKn));
+    const rt = new Runtime(sp, st, { pods: st.pods.map(() => ({ alpha: 0, rpm: stop ? -1 : kn / sp.vmaxKn })), bt: 0 }, calm, OPEN);
+    let n = 0, sum = 0, worst = 0;
+    for (let i = 0; i < 20 * 240; i++) { rt.step(); if (i < 100) continue; const d = Math.abs(rt.sensors.out.sog - rt.sensors.out.stw) / KN; n++; sum += d; worst = Math.max(worst, d); }
+    return { mean: sum / n, worst };
+  };
+  for (const [kn, stop] of [[0, false], [6, false], [12, true]] as const) { const g = gap(kn, stop); assert.ok(g.mean < 0.05 && g.worst < 0.15, `${kn} kn: mean ${g.mean.toFixed(3)}, worst ${g.worst.toFixed(3)}`); }
+});
 test('Spirit at 12 kn, bow thruster hard over for a minute: she does not answer it', () => {
   const sp = FLEET0.spirit, m = new Model(sp, Infinity), n = 12 / sp.vmaxKn;
   const run = (bt: number) => {
