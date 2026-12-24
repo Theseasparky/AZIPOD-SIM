@@ -154,7 +154,9 @@ export interface ShipSpec {
   /** Roll for heel and girting: metacentric height, CG height above keel, roll radius of gyration,
    *  height of the windage centroid above the waterline, angle of vanishing stability. */
   roll?: { GM: number; KG: number; kxx: number; zWind: number; vanish: number };
-  skeg?: { x: number; A: number };            // lifting skeg: x rel. origin, lateral area [m²]
+  /** Lifting skeg or fin: x rel. origin, lateral area [m²]. hullTurn: share of the hull's own lift damping in yaw
+   *  that is left when the fin is the trailing edge that lift needs (Voith tractor); 1 where it is left out. */
+  skeg?: { x: number; A: number; hullTurn?: number };
   towPoints?: { name: string; x: number; h: number }[];   // tug towing points: x on the centreline, height above WL
   load?: string;              // load case shown with the particulars
   cwMul?: number;             // residuary resistance factor for hulls fuller and shorter than the simple wave term assumes (default 1)
@@ -495,7 +497,7 @@ export function deriveHydro(s: ShipSpec, depth: number): Hydro {
   return {
     m, Iz, xg: xgDyn, Xud, Yvd, Yrd: Ycross, Nvd: Ycross, Nrd,
     M, Minv: inv3(M),
-    kYv: q2 * YvD * (uni ? 1 : fsh), kYr: q3 * YrD, kNv: q3 * NvD, kNr: q4 * NrD * (uni ? 1 : fsh),
+    kYv: q2 * YvD * (uni ? 1 : fsh), kYr: q3 * YrD, kNv: q3 * NvD, kNr: q4 * NrD * (uni ? 1 : fsh) * (s.skeg?.hullTurn ?? 1),
     // Tiny residual linear damping (wave radiation / laminar creep). Kept an order of
     // magnitude below the quadratic terms at berthing speeds; surge term fades out above 1 m/s.
     Xlin: m / 4000, Ylin: (m - Yvd) / 3000, Nlin: (Iz - Nrd) / 3000,

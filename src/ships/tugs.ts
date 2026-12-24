@@ -39,12 +39,12 @@ export const ASD_TUG: ShipSpec = {
 export const VSP_TUG: ShipSpec = {
   ...TUG_COMMON,
   id: 'vsp-tug', name: 'Voith tractor tug 31 m · 70 t', station: 'vsp', load: 'operating draught',
-  note: 'Typical 31.5 × 12.5 m Voith water tractor (two VSP 32R5/265-2 class units, 2 × 2.67 MW, 70 t bollard pull): propulsion forward, a large skeg aft, towing point aft. The cycloidal propellers set their thrust vector directly, in any direction, in a couple of seconds. The hull itself is flat (2.9 m); the propellers, their guard plate and the fin reach 5 m. Hull forces from Clarke\'s regression for the hull (about 680 t), plus the fin as a lifting surface: it keeps her on course and puts the pivot point aft, so thrust at the bow turns her about the fin.',
+  note: 'Typical 31.5 × 12.5 m Voith water tractor (two VSP 32R5/265-2 class units, 2 × 2.67 MW, 70 t bollard pull): propulsion forward, a large skeg aft, towing point aft. The cycloidal propellers set their thrust vector directly, in any direction, in a couple of seconds. The hull itself is flat (2.9 m); the propellers, their guard plate and the fin reach 5 m. Hull forces from Clarke\'s regression for the hull (about 680 t), plus the fin as a lifting surface: it keeps her on course and puts the pivot point aft, so thrust at the bow turns her about the fin. Her turning circle is tuned, not validated: about 3.4 lengths across at full speed, losing a fifth of her speed. No published trial was found to check it against.',
   LOA: 31.5, vmaxKn: 12.5,
   L: 29.5, B: 12.5, T: 5.0, Cb: 0.62, xg: 0, hullT: 2.9,
   pods: [unit('PORT', 'vsp', 5.2, -3.0, 360e3, 2.67e6, 3.2, 5), unit('STBD', 'vsp', 5.2, 3.0, 360e3, 2.67e6, 3.2, 5, 1)],
   podSlew: 30 * DEG, Vzero: 9,
-  skeg: { x: -9, A: 28 },
+  skeg: { x: -9, A: 28, hullTurn: 0.2 },        // tuned: tactical diameter under 3.5 L at full speed (no trial data found)
   windage: { AF: 115, AL: 230, cx: 0.8, cy: 0.9, cn: 0.08, xw: 2 },
   bridgeX: 3,
   roll: { GM: 2.4, KG: 4.6, kxx: 4.75, zWind: 4, vanish: 68 * DEG },

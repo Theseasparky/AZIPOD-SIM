@@ -468,6 +468,7 @@ test('277 m validation: reversal methods within 15 %, pod swing within 30 % of m
 console.log('lady-class + amsterdam');
 import { LADY, SPIRIT, setShip, SHIP as ACTIVE } from '../src/physics/ship';
 import { runTrials as trialsOf } from '../src/physics/trials';
+import { vspForce } from '../src/physics/units/vsp';
 import { contactForces } from '../src/physics/contact';
 test('Lady-class: 100 % rpm gives 20–23 kn (published 20 kn service, 22 kn max)', () => {
   const { Vs } = trialsOf(LADY, Infinity);
@@ -698,6 +699,14 @@ import { stepRoll, rollInit } from '../src/physics/roll';
     for (let t = 0; t < 8; t += 0.05) { updateActuators(sp, st, c, 0.05); minE = Math.min(minE, st.pods[0].rpm); side = Math.max(side, Math.abs(Math.sin(st.pods[0].alpha)) * st.pods[0].rpm); }
     assert.ok(Math.cos(st.pods[0].alpha) < -0.99 && st.pods[0].rpm > 0.9, 'astern at full');
     assert.ok(minE < 0.05 && side < 0.05, `passed through zero (min ${minE.toFixed(2)}, side ${side.toFixed(2)})`);
+  });
+  test('Voith tractor, hard over from full speed: inside 3.5 lengths, slowing down, and the ahead thrust never rises with the steering', () => {
+    const sp = SHIPS['vsp-tug'], { rows } = trialsOf(sp), row = (k: string) => rows.find(r => r.key === k)!;
+    const tact = parseFloat(row('tact').value), vmax = parseFloat(row('vmax').value), turn = parseFloat(row('dst').note!.match(/speed ([\d.]+)/)![1]);
+    assert.ok(tact > 1.5 && tact <= 3.5, `tactical diameter ${tact} L`);
+    assert.ok(turn < vmax - 1, `${vmax} kn, ${turn} kn in the turn`);
+    let last = Infinity;
+    for (let a = 0; a <= 90; a += 10) { const f = vspForce(sp.pods[0], { alpha: a * DEG, rpm: 1 }, 5, 0, 0, sp.Vzero); assert.ok(f.X < last, `${a}°`); last = f.X; }
   });
   test('escort tug hull, skeg and drive legs at 8 kn, 45° to the flow: side force 1.3–2 × bollard pull', () => {
     const sp = SHIPS['asd-tug'], mm = new Model(sp, Infinity), st = makeState(sp, 0, 0, 0, 0);
