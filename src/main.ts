@@ -1447,8 +1447,9 @@ persist('azb-settings', settingsNow, v => applySettings(sanitizeSettings(v)));
 persist('azb-menu', () => ({ tab: menu.tab, open: menu.open }),
   v => {
     if (typeof v.open === 'object' && v.open) for (const [k, o] of Object.entries(v.open)) if (typeof o === 'boolean') menu.open[k] = o;
-    setMenuTab(v.tab === 'places' || v.tab === 'settings' ? v.tab : 'ships');
+    if (v.tab === 'places' || v.tab === 'settings') menu.tab = v.tab;
   });
+setMenuTab(menu.tab);                                     // also when nothing was saved yet
 persist('azb-guide',
   () => ({ on: S.guide.on, tips: S.guide.tips, steps: S.guide.steps, vectors: S.guide.vectors, level: S.guide.level, seen: [...S.guide.seen] }),
   v => {
