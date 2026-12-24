@@ -580,6 +580,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
 #c3d { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
 .v3d-wait { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; background: var(--color-paper); color: var(--color-ink-2); font-size: var(--text-md); }
 .v3d-wait[hidden] { display: none; }
+.v3d-wait:not([hidden]) ~ .v3d-tag { display: none; }    /* written for the picture, not for the cover in front of it */
 .v3d-tag { position: absolute; right: 8px; bottom: 6px; font-size: var(--text-2xs); font-weight: 400; color: var(--color-on-3d); pointer-events: none; }
 
 /* ---------- control stations for telegraph, CPP, tug, jet and DP ships ---------- */
