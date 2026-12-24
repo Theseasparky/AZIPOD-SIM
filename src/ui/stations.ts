@@ -11,6 +11,7 @@ import * as D from './draw';
 import { uiTick } from './audio';
 import { AngleDetent, LinearDetent, detentSlider, dragControl, nudgeAngle, nudgeLinear, nudgeOrder, slotLever } from './controls';
 import { Bench, headButton } from './bench';
+import { icon } from './icons';
 import { nudged, nudgeButton, nudgeSlider } from './nudge';
 import { across, actual, ahead, along, asSlider, lever, refreshSliders, sayValue, turned, wheeled } from './slider';
 import { BAND, jetJoystick, jetToLever, leverToJet } from '../physics/units/jet';
@@ -363,7 +364,7 @@ export function buildStation(host: HTMLElement): Station {
   let helm: Helm | null = null;
   if (ruddered.length) {
     const hc = cell('Helm', ruddered.length > 1 ? `${ruddered.length} RUDDERS<span class="wide"> · LINKED</span>` : 'FOLLOW-UP', 'helm');
-    helm = new Helm(ruddered); const hm = helm; hc.appendChild(nudged(hm.c, 'ends', 'Rudder 5°', () => hm.nudge(-5 * DEG), () => hm.nudge(5 * DEG), ['◀', '▶'], ['to port', 'to starboard'])); canvases.push(helm);
+    helm = new Helm(ruddered); const hm = helm; hc.appendChild(nudged(hm.c, 'ends', 'Rudder 5°', () => hm.nudge(-5 * DEG), () => hm.nudge(5 * DEG), [icon('left'), icon('right')], ['to port', 'to starboard'])); canvases.push(helm);
   }
   // engine room / status
   const sc = cell('Engine room', '', 'status');
@@ -668,7 +669,7 @@ export function buildTugStation(host: HTMLElement, vsp: boolean): Station {
     if (w instanceof CombiLever) {
       box.appendChild(nudged(w.c, 'side', `${p.label} power`, () => w.nudge(-1), () => w.nudge(1)));
       const tr = document.createElement('div'); tr.className = 'nudge ends turn';
-      tr.append(nudgeButton('↺', `${p.label} direction 5° anticlockwise`, () => w.turn(-1)), nudgeButton('↻', `${p.label} direction 5° clockwise`, () => w.turn(1)));
+      tr.append(nudgeButton(icon('ccw'), `${p.label} direction 5° anticlockwise`, () => w.turn(-1)), nudgeButton(icon('cw'), `${p.label} direction 5° clockwise`, () => w.turn(1)));
       box.appendChild(tr);
     } else box.appendChild(w.c);
     row.appendChild(box); ctl.push(w); canvases.push(w);
@@ -913,7 +914,7 @@ export function buildJetStation(host: HTMLElement): Station {
   for (const [, i] of units) { const gq = new JetGauge(i); grow.appendChild(gq.c); canvases.push(gq); }
   // helm and joystick share a cell
   const hc = cell('Helm', 'TRANSIT', 'helm');
-  const helm = new Helm(all, SHIP.pods[all[0]].jet!.nozzleMax); hc.appendChild(nudged(helm.c, 'ends', 'Nozzles 5°', () => helm.nudge(-5 * DEG), () => helm.nudge(5 * DEG), ['◀', '▶'], ['to port', 'to starboard'])); canvases.push(helm);
+  const helm = new Helm(all, SHIP.pods[all[0]].jet!.nozzleMax); hc.appendChild(nudged(helm.c, 'ends', 'Nozzles 5°', () => helm.nudge(-5 * DEG), () => helm.nudge(5 * DEG), [icon('left'), icon('right')], ['to port', 'to starboard'])); canvases.push(helm);
   const joy = new JetJoy(); joy.c.hidden = true; hc.appendChild(joy.c); canvases.push(joy);
   const modeB = headButton(hc, 'levers and helm, or the joystick for the harbour', () => setMode(mode === 'joy' ? 'transit' : 'joy')); modeB.say('TRANSIT');
   const showMode = (m: typeof mode) => {
@@ -1105,7 +1106,7 @@ export function buildDpStation(host: HTMLElement): Station {
   // modes and setpoint
   const mc = cell('DP mode', '', 'dpmode');
   mc.insertAdjacentHTML('beforeend', `<div class="row wrap">${[['joy', 'JOYSTICK'], ['hdg', 'AUTO HDG'], ['auto', 'AUTO POS']].map(([m, t]) => `<button class="cb" data-m="${m}">${t}</button>`).join('')}</div>
-    <div class="row wrap sp">${[['f', '▲ 5 m'], ['a', '▼ 5 m'], ['p', '◀ 5 m'], ['s', '▶ 5 m'], ['l', '↺ 5°'], ['r', '↻ 5°']].map(([k, t]) => `<button class="cb" data-sp="${k}">${t}</button>`).join('')}</div>`);
+    <div class="row wrap sp">${([['f', 'up', '5 m', 'ahead'], ['a', 'down', '5 m', 'astern'], ['p', 'left', '5 m', 'to port'], ['s', 'right', '5 m', 'to starboard'], ['l', 'ccw', '5°', 'to port'], ['r', 'cw', '5°', 'to starboard']] as const).map(([k, i, t, way]) => `<button class="cb" data-sp="${k}" aria-label="Set point ${t} ${way}">${icon(i)} ${t}</button>`).join('')}</div>`);
   mc.append(bench.button);
   const modeBtns = [...mc.querySelectorAll<HTMLButtonElement>('[data-m]')];
   const setMode = (m: 'joy' | 'hdg' | 'auto') => { dps().setMode(m, S.rt.sensors.out.est); uiTick('detent'); };

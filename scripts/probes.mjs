@@ -1333,6 +1333,17 @@ probe('P5-06f', 'less motion asked for: the chart is round at once, the wind and
   a = await clock(); const t = await p.evaluate(() => globalThis.__azb.S.rt.state.t); await p.waitForFunction(t => globalThis.__azb.S.rt.state.t > t + 1, t, { timeout: 15000 }); ok(await clock() === a, `the sea went on: ${a} to ${await clock()}`);
 });
 
+// ---- icons
+probe('P5-07a', 'icons: drawn, one shape for a meaning, none written as a character; a button with one still has its name', async open => {
+  for (const [sc, ship] of [['miami-tstage', 'spirit'], ['dp', 'psv'], ['trials', 'panamax'], ['trials', 'rotor-tug']]) {
+    const p = await open(`?scenario=${sc}&ship=${ship}`); await p.evaluate(() => { document.getElementById('b-place').click(); for (const e of document.querySelectorAll('.legend, .cb.more')) e.click(); }); await p.waitForTimeout(300);
+    const r = await p.evaluate(() => { const uses = [...document.querySelectorAll('use')], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), glyphs = []; for (let n; (n = w.nextNode());) { const m = /[▴▾▲▼◀▶↺↻⟲⟳⚠]/.exec(n.data); if (m) glyphs.push(`${m[0]} in ${n.data.trim().slice(0, 30)}`); }
+      const named = b => (b.getAttribute('aria-label') ?? b.textContent).trim(), withIcon = [...document.querySelectorAll('button')].filter(b => b.querySelector('use'));
+      return { n: withIcon.length, lost: uses.filter(u => !document.querySelector(u.getAttribute('href'))).length, flat: uses.filter(u => u.closest('svg').getClientRects().length && u.closest('svg').getBoundingClientRect().width < 9).length, glyphs, nameless: withIcon.filter(b => !named(b)).length, loud: uses.map(u => u.closest('svg')).filter(s => s.getAttribute('aria-hidden') !== 'true' && !s.getAttribute('aria-label')).length, twins: withIcon.map(named).filter((x, i, a) => /5 m|°/.test(x) && a.indexOf(x) !== i) }; });
+    ok(r.n > 3 && !r.lost && !r.flat && !r.glyphs.length && !r.nameless && !r.loud && !r.twins.length, `${ship}: ${JSON.stringify(r)}`); await p.close();
+  }
+});
+
 // ---------------------------------------------------------------- run them, a few pages at a time
 const only = process.env.ONLY?.split(','), list = probes.filter(p => !only || only.some(o => p.id.startsWith(o)));
 let failed = 0, next = 0; const lines = [];

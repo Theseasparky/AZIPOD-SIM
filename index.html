@@ -33,6 +33,17 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
 </head>
 <body>
+<!-- the icons: one shape for each meaning, in the colour of the text they stand in (src/ui/icons.ts) -->
+<svg hidden>
+  <symbol id="i-down" viewBox="0 0 16 16"><path d="M3.2 5.6h9.6L8 11z" fill="currentColor"/></symbol>
+  <symbol id="i-up" viewBox="0 0 16 16"><path d="M3.2 10.4h9.6L8 5z" fill="currentColor"/></symbol>
+  <symbol id="i-left" viewBox="0 0 16 16"><path d="M11 2.6v10.8L4 8z" fill="currentColor"/></symbol>
+  <symbol id="i-right" viewBox="0 0 16 16"><path d="M5 2.6v10.8L12 8z" fill="currentColor"/></symbol>
+  <symbol id="i-cw" viewBox="0 0 16 16"><path d="M13.2 8.6A5.3 5.3 0 1 1 11.8 4.3M12.4 1.4v3.4H9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-ccw" viewBox="0 0 16 16"><path d="M2.8 8.6A5.3 5.3 0 1 0 4.2 4.3M3.6 1.4v3.4H7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 16 16"><path d="M8 2.2 14.4 13.4H1.6zM8 6.4v3.2M8 11.4v.1" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-zoom" viewBox="0 0 16 16"><path d="M11.4 6.9a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0M10.2 10.2l3.8 3.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+</svg>
 <noscript>
   <h1>SHIPSHAPE · Ship-Handling Simulator</h1>
   <p>SHIPSHAPE is a free ship-handling simulator that runs in the browser. Take the controls of 29 ships, from Azipod cruise ships, an expedition yacht, ferries and harbour tugs to tankers, container ships and an icebreaker, each with the controls her crew would use: Azipod levers and joystick, engine telegraph and wheel, tug drives, waterjets and dynamic positioning.</p>
@@ -65,7 +76,7 @@
     <div class="hud-row env">
       <span id="r-wind">Wind —</span><span id="r-cur">Current —</span><span id="r-depth">—</span><span id="r-heel"></span><span id="r-pwr">Power —</span><span><span id="r-time">00:00</span><b class="held" id="r-held" hidden>PAUSED</b></span>
     </div>
-    <button class="more" id="b-hud" type="button" aria-expanded="false" aria-label="More readouts: wind, current, depth and power"></button>
+    <button class="more" id="b-hud" type="button" aria-expanded="false" aria-label="More readouts: wind, current, depth and power"><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></button>
   </section>
 
   <nav class="mapbtns" aria-label="Chart and simulation">
@@ -116,14 +127,14 @@
   </div>
   <div class="edit-bar" id="start-bar" hidden role="toolbar" aria-label="Place her on the chart">
     <span class="tag">Place her</span>
-    <button class="cb" data-turn="-10" aria-label="Turn 10 degrees to port">⟲ 10°</button><button class="cb" data-turn="-1" aria-label="Turn 1 degree to port">⟲ 1°</button><button class="cb" data-turn="1" aria-label="Turn 1 degree to starboard">1° ⟳</button><button class="cb" data-turn="10" aria-label="Turn 10 degrees to starboard">10° ⟳</button>
+    <button class="cb" data-turn="-10" aria-label="Turn 10 degrees to port"><svg class="i" aria-hidden="true"><use href="#i-ccw"/></svg> 10°</button><button class="cb" data-turn="-1" aria-label="Turn 1 degree to port"><svg class="i" aria-hidden="true"><use href="#i-ccw"/></svg> 1°</button><button class="cb" data-turn="1" aria-label="Turn 1 degree to starboard">1° <svg class="i" aria-hidden="true"><use href="#i-cw"/></svg></button><button class="cb" data-turn="10" aria-label="Turn 10 degrees to starboard">10° <svg class="i" aria-hidden="true"><use href="#i-cw"/></svg></button>
     <button class="cb" id="st-speed">0 kn</button>
     <button class="cb" id="st-now">Move her now</button><button class="cb" id="st-go">Always start here</button><button class="cb" id="st-clear">Back to normal start</button><button class="cb" id="st-cancel">Cancel</button>
     <span class="hint" id="st-hint">Tap the chart where she should be.</span>
   </div>
 
   <aside class="ais" id="ais" hidden aria-label="AIS targets">
-    <div class="ais-head"><span class="tag">AIS</span><button class="ais-rng" id="ais-rng" aria-label="Mini map range">AUTO</button><button class="ais-fold" id="ais-head" aria-expanded="false" aria-label="Show or hide the mini map"><span class="chev" aria-hidden="true"></span></button></div>
+    <div class="ais-head"><span class="tag">AIS</span><button class="ais-rng" id="ais-rng" aria-label="Mini map range">AUTO</button><button class="ais-fold" id="ais-head" aria-expanded="false" aria-label="Show or hide the mini map"><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></button></div>
     <div class="ais-body"><canvas class="ais-map" id="ais-map" role="img" aria-label="AIS mini map: own ship in the middle, tap a ship for its details"></canvas><div class="ais-info" id="ais-info"></div></div>
   </aside>
 

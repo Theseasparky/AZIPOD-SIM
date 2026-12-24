@@ -48,6 +48,7 @@ import { loadChart } from './ui/chart';
 import { haptic, suspendAudio, uiTick, unlockAudio, updateAudio } from './ui/audio';
 import { fmtPowerOf, pad3, pad3d, sgn, signed } from './ui/format';
 import { AngleDetent, LinearDetent, detentSlider, dragControl, holdOnTouch, stepBack, nudgeAngle, nudgeLinear, onFeel } from './ui/controls';
+import { icon } from './ui/icons';
 import { nudgeButton, nudgeSlider } from './ui/nudge';
 import { countUse } from './stats';
 import { ANCHOR, SHACKLE } from './physics/anchor';
@@ -471,13 +472,13 @@ function updateLegend() {
   const shown = S.pred.mode ? S.pred.tracks.filter(t => t.alt === 'current' || (S.pred.mode === 2 && S.pred.alts.has(t.alt))) : [];
   const row = (t: Track) => { const o = D.trackOutcome(t); return `<span class="row"><svg class="sw" viewBox="0 0 30 4" aria-hidden="true"><path d="M0 2h30" style="stroke:${D.altColor(t.alt)}" stroke-dasharray="${D.ALT_DASH[t.alt].join(' ')}"/></svg><span class="nm">${D.ALT_SHORT[t.alt]}</span><span class="oc${o.bad ? ' bad' : ''}">${o.text}</span></span>`; };
   if (legendOpen) {
-    if (S.pred.mode) { rows.push(`<span class="hd">Prediction ${S.pred.count} × ${S.pred.interval} s, ${S.pred.source === 'onboard' ? 'onboard' : 'ideal'} <i aria-hidden="true">▴</i></span>`); shown.forEach(t => rows.push(row(t))); }
+    if (S.pred.mode) { rows.push(`<span class="hd">Prediction ${S.pred.count} × ${S.pred.interval} s, ${S.pred.source === 'onboard' ? 'onboard' : 'ideal'} ${icon('up')}</span>`); shown.forEach(t => rows.push(row(t))); }
     if (fx.length) rows.push(`<span class="hd">Effects</span>` + fx.map(t => `<span class="row"><span class="oc">${t}</span></span>`).join(''));
   } else if (S.pred.mode || fx.length) {
     // collapsed: the as-set track plus anything that ends badly. Up before the first track is worked out too, or the focus would fall off it
     const bad = shown.filter(t => t.alt !== 'current' && D.trackOutcome(t).bad).length;
     const cur = shown.find(t => t.alt === 'current');
-    rows.push(`<span class="hd">Prediction ${S.pred.interval} s${bad ? `, ${bad} what-if ⚠` : ''}${fx.length ? `, ${fx.length} effect${fx.length > 1 ? 's' : ''}` : ''} <i aria-hidden="true">▾</i></span>`);
+    rows.push(`<span class="hd">Prediction ${S.pred.interval} s${bad ? `, ${bad} what-if ${icon('warn', 'warning')}` : ''}${fx.length ? `, ${fx.length} effect${fx.length > 1 ? 's' : ''}` : ''} ${icon('down')}</span>`);
     if (cur) rows.push(row(cur));
   }
   const html = rows.join('');
@@ -730,8 +731,8 @@ const levers = [new RpmLever(0), new RpmLever(1)];
   const side = i ? 'Starboard' : 'Port', row = document.createElement('div'); row.className = 'nudge ends podnudge';
   const az = (d: number) => { if (S.rt.lever !== 'joy') dials[i].write(nudgeAngle(S.cmd.pods[i].alpha, d)); };
   const rpm = (d: number) => { if (S.rt.lever !== 'joy') levers[i].set(nudgeLinear(S.cmd.pods[i].rpm, d)); };
-  row.append(nudgeButton('↺', `${side} pod azimuth 5° anticlockwise`, () => az(-1)), nudgeButton('−', `${side} pod rpm down`, () => rpm(-1)),
-    nudgeButton('+', `${side} pod rpm up`, () => rpm(1)), nudgeButton('↻', `${side} pod azimuth 5° clockwise`, () => az(1)));
+  row.append(nudgeButton(icon('ccw'), `${side} pod azimuth 5° anticlockwise`, () => az(-1)), nudgeButton('−', `${side} pod rpm down`, () => rpm(-1)),
+    nudgeButton('+', `${side} pod rpm up`, () => rpm(1)), nudgeButton(icon('cw'), `${side} pod azimuth 5° clockwise`, () => az(1)));
   $('pr-' + i).closest('.pod')!.appendChild(row);
 });
 

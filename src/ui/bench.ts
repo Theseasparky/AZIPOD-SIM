@@ -1,5 +1,6 @@
 // The console of a ship without twin Azipods: a row of cells. What the ship is steered and stopped with is always
 // there; the gauges and the rest give way when the screen is too narrow for them, and wait behind a button.
+import { icon } from './icons';
 
 /** Cells that can give way, the most dispensable first. */
 const GIVES_WAY = ['dpins', 'dpcap', 'dpref', 'status', 'heelc', 'jetc', 'gauges', 'towl'];
@@ -33,7 +34,7 @@ export class Bench {
   }
   private open(on: boolean) {
     this.more.hidden = !on; this.button.setAttribute('aria-expanded', String(on));
-    this.button.innerHTML = `${this.name} <i aria-hidden="true">${on ? '▴' : '▾'}</i>`;
+    this.button.innerHTML = `${this.name} ${icon(on ? 'up' : 'down')}`;
   }
   cell(title: string, right = '', cls = '') {
     const d = document.createElement('section'); d.className = 'cell ' + cls;

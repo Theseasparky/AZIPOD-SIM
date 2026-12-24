@@ -15,9 +15,9 @@ export function holdRepeat(b: HTMLElement, act: () => void) {
   b.addEventListener('click', e => { if ((e as PointerEvent).pointerType === '' || e.detail === 0) fire(); });
   b.addEventListener('contextmenu', e => e.preventDefault());
 }
-export function nudgeButton(text: string, label: string, act: () => void) {
+export function nudgeButton(face: string, label: string, act: () => void) {
   const b = document.createElement('button');
-  b.type = 'button'; b.className = 'nb'; b.textContent = text; b.setAttribute('aria-label', label);
+  b.type = 'button'; b.className = 'nb'; b.innerHTML = face; b.setAttribute('aria-label', label);
   holdRepeat(b, act);
   return b;
 }
