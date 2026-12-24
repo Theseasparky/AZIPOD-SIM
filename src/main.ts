@@ -482,7 +482,7 @@ function showHeld() {
   if (on) { el.style.right = `${D.LAY.padR + (only3d ? 0 : D.rowEnd)}px`; el.style.bottom = `${innerHeight - D.LAY.trayTop + (only3d ? 26 : 9)}px`; }
 }
 let legendOpen = !matchMedia('(max-width: 600px), (max-height: 520px)').matches;
-let legendHtml = '';
+let legendHtml = '', legendOf = '', legendH = 0;
 function updateLegend() {
   const lg = $('legend'), rt = S.rt;
   const rows: string[] = [];
@@ -508,7 +508,10 @@ function updateLegend() {
   if (html !== legendHtml) { legendHtml = html; lg.innerHTML = html; }
   lg.hidden = rows.length === 0 || (S.disp.detail === 'clean' && S.pred.mode !== 2);
   lg.setAttribute('aria-expanded', String(legendOpen));
-  lg.style.bottom = `${innerHeight - D.LAY.trayTop + 36}px`;
+  // above the chart's note, or over it where there is no room for both
+  const of = `${innerWidth} ${innerHeight} ${lg.hidden} ${html}`; if (of !== legendOf) { legendOf = of; legendH = lg.offsetHeight; }
+  const clear = D.noteTop + 2, room = D.LAY.trayTop - clear - legendH > Math.max(D.LAY.chipsBottom, D.LAY.alertsBottom) + 8;
+  lg.style.bottom = `${innerHeight - D.LAY.trayTop + (room && S.disp.view !== '3d' ? clear : 36)}px`;
 }
 
 // ---------------------------------------------------------------- tray: levers / joystick
@@ -1693,7 +1696,7 @@ function frame(now: number) {
     D.drawParticles(dtReal);
     D.drawWindStreaks(dtReal);
     D.drawStructures();
-    D.drawChartMarks();
+    D.drawChartMarks(now);
     D.drawTrail();
     D.drawPredictions();
     D.drawStaticArc();

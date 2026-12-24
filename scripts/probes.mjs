@@ -1267,7 +1267,7 @@ probe('P5-06b', 'what-if tracks: each has its own dash, the same in the legend, 
 probe('P5-06b', 'a ship that will pass too close has a "!" on the chart, on the plot and under it', async open => {
   const p = await open('?scenario=meet&ship=spirit'); await inked(p); const mine = async () => (await ink(p)).text.filter(t => /CONTAINER/.test(t));
   await p.evaluate(() => { const S = globalThis.__azb.S; S.traffic.open = true; S.traffic.sel = S.rt.traffic[0]; }); await p.click('#ais-head[aria-expanded=false]'); await p.waitForTimeout(400);
-  await p.evaluate(() => { const S = globalThis.__azb.S, t = S.rt.traffic[0]; t.st.n = S.rt.state.n + 900; t.st.e = 0; }); await p.waitForFunction(() => globalThis.__azb.S.rt.traffic[0].ais.danger, null, { timeout: 8000 });
+  await p.evaluate(() => { const S = globalThis.__azb.S, t = S.rt.traffic[0]; S.view.scale *= 0.35; t.st.n = S.rt.state.n + 900; t.st.e = 0; }); await p.waitForFunction(() => globalThis.__azb.S.rt.traffic[0].ais.danger, null, { timeout: 8000 });
   await p.evaluate(() => globalThis.__ink.text.clear()); const m = await mine(); ok(m.length >= 2 && m.every(t => t.startsWith('! ')), m.join(' | ')); await p.waitForFunction(() => /^! /.test(document.querySelector('.ais-info b')?.textContent ?? ''), null, { timeout: 5000 });
 });
 
@@ -1525,6 +1525,40 @@ probe('P6-05', 'offline after the first visit: the page, its prediction and the 
 probe('P6-05', 'a worker whose file does not come: said, and tried again; the menu tries again when it is next opened', async open => {
   const p = await open('?scenario=canal&ship=lady', { ready: false }); let up = false; await p.route(/worker-.*\.js/, r => (up ? r.continue() : r.abort())); await p.reload(); await p.waitForFunction(() => globalThis.__azb?.S.rt); ok(await says(p, /^The predictor could not be loaded\. Trying again\.$/), await toastText(p));
   await p.evaluate(() => document.getElementById('b-menu').click()); await p.waitForFunction(() => /Could not be loaded/.test(document.getElementById('trials').textContent), null, { timeout: 5000 }).catch(() => ok(false, 'menu says nothing')); up = true; await p.evaluate(() => { document.getElementById('b-close')?.click(); }); await p.keyboard.press('Escape'); await p.waitForTimeout(300); await p.evaluate(() => document.getElementById('b-menu').click()); ok(await menuDone(p), `again: ${(await p.textContent('#trials')).slice(0, 80)}`); await p.keyboard.press('Escape'); ok(await predicted(p, 35000), 'no prediction after all');
+}, true);
+
+/** Every word on the chart this frame with its box, live and charted; and the pairs of them that lie over each other. */
+const written = p => p.evaluate(() => {
+  const { D } = globalThis.__azb, m = D.marksNow(), c = document.getElementById('map'), out = D.words.map(o => ({ t: o.text, b: [o.x - o.w / 2, o.y - o.h / 2, o.x + o.w / 2, o.y + o.h / 2] }));
+  for (const o of m?.aids ?? []) if (o.on) out.push({ t: o.text.lines[0][0], b: [o.x + o.text.box[0], o.y + o.text.box[1], o.x + o.text.box[2], o.y + o.text.box[3]] });
+  for (const o of m?.names ?? []) if (o.on) out.push({ t: o.t, b: [o.x - o.half, o.y - 7, o.x + o.half, o.y + 7] });
+  for (const o of m?.soundings ?? []) if (o.on) out.push({ t: o.whole, b: [o.x - o.half, o.y - 6, o.x + o.half, o.y + 8] });
+  const on = out.filter(o => o.b[2] > 0 && o.b[0] < c.clientWidth && o.b[3] > 0 && o.b[1] < c.clientHeight), hits = [];
+  on.forEach((o, i) => { for (const q of on.slice(0, i)) if (o.b[0] < q.b[2] - 0.5 && o.b[2] > q.b[0] + 0.5 && o.b[1] < q.b[3] - 0.5 && o.b[3] > q.b[1] + 0.5) hits.push(`${o.t} over ${q.t}`); });
+  return { n: on.length, live: D.words.map(o => o.text), hits };
+});
+for (const [vp, dpr] of [[{ width: 1280, height: 800 }, 'a desk'], [{ width: 390, height: 844 }, 'a phone']]) probe('P6-06', `no word on the chart lies over another, with traffic and what-if tracks, on ${dpr}`, async open => {
+  for (const [q, zoom] of [['miami-terminal-v&ship=spirit', 0.6], ['ijm-lock-in&ship=becancour', 1.5], ['ftl-newriver&ship=my50', 0.25], ['quai27&ship=lady', 1.2], ['lb-ulcv&ship=ulcv', 1], ['lalb-gates&ship=psv', 1], ['nr-andrews&ship=my50', 0.4]]) {
+    const p = await open(`?scenario=${q}&capture`, { vp, store: { 'azb-settings': { traffic: 'busy', pred: { mode: 2, count: 4 }, disp: { level: 'full' } } } }).catch(() => null); if (!p) { ok(false, `${q} did not open`); continue; }
+    await p.evaluate(z => { globalThis.__azb.S.view.scale *= z; }, zoom); let n = 0; for (let i = 0; i < 6; i++) { await ticks(p, 40); await p.waitForTimeout(40); const w = await written(p); n = Math.max(n, w.live.length); ok(!w.hits.length, `${q}: ${w.hits.slice(0, 3).join('; ')} (${w.n} words)`); } ok(n > 0, `${q}: no live words`); await p.close();
+  }
+});
+probe('P6-06', 'the predicted contact is readable wherever it lies on the chart: not under the readouts, the buttons, the console or a card', async open => {
+  const p = await open('?scenario=aci-pier&ship=my40&capture', { vp: { width: 1280, height: 800 } }); await ticks(p, 30); await p.waitForFunction(() => { globalThis.__azb.tick(33); return globalThis.__azb.S.pred.tracks.some(t => t.contactT !== null); }, null, { timeout: 10000 });
+  for (const [x, y] of [[640, 60], [640, 160], [100, 200], [1200, 420], [640, 700], [20, 480], [640, 300]]) {
+    const r = await p.evaluate(([x, y]) => { const a = globalThis.__azb, v = a.S.view, q = a.S.pred.tracks.find(t => t.alt === 'current').poses.at(-1); v.follow = false; a.D.setWorld(); a.D.pin(q.n, q.e, x, y); a.tick(300); a.tick(33); const w = a.D.words.find(o => /^CONTACT/.test(o.text)); if (!w) return null; const at = [[w.x - w.w / 2 + 2, w.y], [w.x, w.y], [w.x + w.w / 2 - 2, w.y]].map(([x, y]) => document.elementFromPoint(x, y)?.id); return { x: w.x, y: w.y, at }; }, [x, y]);
+    ok(r && r.at.every(id => id === 'map') && r.y < 503, `contact at ${x},${y}: ${JSON.stringify(r)}`);
+  }
+});
+probe('P6-06', 'the key to the forecast tracks does not cover the chart\'s note', async open => {
+  for (const vp of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    const p = await open('?scenario=miami-terminal-v&ship=spirit', { vp, store: { 'azb-settings': { pred: { mode: 2, count: 4 } } } }); await p.waitForFunction(() => globalThis.__azb.S.pred.tracks.length > 1); await p.waitForTimeout(500);
+    const r = await p.evaluate(() => { const a = globalThis.__azb, l = document.getElementById('legend').getBoundingClientRect(); return { foot: l.bottom, note: a.D.LAY.trayTop - a.D.noteTop, shown: l.width > 0 }; }); ok(r.shown && r.foot <= r.note, `${vp.width}: ${JSON.stringify(r)}`); await p.close();
+  }
+});
+probe('P6-06', 'finding every word its place and writing the chart\'s takes at most 2 ms a frame at PortMiami', async open => {
+  const p = await open('?scenario=miami-terminal-v&ship=spirit&capture', { store: { 'azb-settings': { traffic: 'busy' } } }); await p.waitForTimeout(1000); await ticks(p, 40);
+  const ms = await p.evaluate(() => { const { D, tick } = globalThis.__azb, t = []; for (let i = 0; i < 120; i++) { tick(33); D.setWorld(); const a = performance.now(); D.drawChartMarks(1e6 + i * 33); t.push(performance.now() - a); } return t.sort((x, y) => x - y)[60]; }); ok(ms <= 2, `${ms.toFixed(2)} ms`);
 }, true);
 
 // ---------------------------------------------------------------- run them, a few pages at a time

@@ -16,9 +16,10 @@ import { lineMBL, tugEngaged } from '../physics/mooring';
 import type { Alt, Track } from '../physics/predict';
 import type { Traffic } from '../physics/traffic';
 import { S, SPEEDS, full } from './state';
+import { Room, around, hullBoxes, settle, shorten, stacked, type Box } from './labels';
 import { closingSpeed, guideSpeed } from '../guide/align';
 import { pivotPoint } from '../guide/vectors';
-import { Layer, Rest, chartOf, drawChartBase, drawMarks, fit, marginOf, placeMarks, type ChartModel, type Marks, type Mat, type Picture } from './chart';
+import { Layer, Rest, chartOf, drawChartBase, drawMarks, fit, marginOf, placeMarks, settleAids, settleNames, settleSoundings, type ChartModel, type Marks, type Mat, type Picture } from './chart';
 
 export const C: Record<string, string> = {};
 /** The berth editor is open: fenders and bollards are ringed on the chart. */
@@ -163,7 +164,7 @@ export function shownPose(): Pose & { u: number; v: number; r: number } {
 }
 
 // ---------------------------------------------------------------- chart
-type Bounds = [number, number, number, number];
+type Bounds = Box;
 let viewBounds: Bounds = [0, 0, 0, 0];
 /** The world seen in the view and `m` px beyond it. */
 function boundsOf(m = 0): Bounds {
@@ -187,16 +188,18 @@ function layBase(model: ChartModel, now: number) {
   } else if (at !== 'bent') { M = at; world(ctx); }
   base.lay(ctx, M);
 }
-/** Real-chart soundings, aids and names: screen-space marks above the depth shades. */
-export function drawChartMarks() {
-  if (!marks || picOf !== chartOf(S.sc)) return;
+/** Real-chart soundings, aids and names: screen-space marks above the depth shades. `now`: the frame's clock [ms]. */
+export function drawChartMarks(now: number) {
+  const here = marks && picOf === chartOf(S.sc) ? marks : null;
+  placeWords(now, here); if (!here) return;
   ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  drawMarks(marks, chartView());
+  drawMarks(here, chartView());
   ctx.restore();
 }
 const DISCLAIMER = 'NOT FOR NAVIGATION';
 /** How far up from the console the note reaches [px]. */
-let noteTop = 49;
+export let noteTop = 49;
+let noteBoxes: Box[] = [];
 /** How far the row of the scale is taken from the right: the north arrow, and the disclaimer where it lies there. */
 export let rowEnd = 26;
 /** Where the chart is from, always on screen. Where it does not fit on one line it is broken between its parts, and the
@@ -233,6 +236,7 @@ function drawNote() {
   const low = y - row < LAY.chipsBottom + alarm, fits = Math.max(1, Math.floor((y - LAY.chipsBottom - alarm) / row));
   if (low) lines.splice(0, lines.length, DISCLAIMER); else lines.splice(0, lines.length - fits);
   noteTop = 23 + row * (lines.length + 1); rowEnd = 26 + (low ? w(DISCLAIMER) + 10 : 0);
+  noteBoxes = lines.map((l, i): Box => { const yl = low ? LAY.trayTop - 2 : y - row * (lines.length - 1 - i), xl = low ? W - LAY.padR - 26 - w(l) : x; return [xl - 3, yl - row, xl + w(l) + 3, yl + 2]; });
   lines.forEach((l, i) => {
     const yl = low ? LAY.trayTop - 2 : y - row * (lines.length - 1 - i), xl = low ? W - LAY.padR - 26 - w(l) : x;
     ctx.fillStyle = C['panel-solid']; ctx.globalAlpha = 0.8; ctx.fillRect(xl - 3, yl - row, w(l) + 6, i < lines.length - 1 ? row : row + 2); ctx.globalAlpha = 1;
@@ -350,9 +354,10 @@ function drawLock() {
 /** Bridges: fixed spans as a hatched deck, movable ones as their deck down or their leaves (a bascule's) or span
  *  (a swing bridge's) as far open as they are; in the warning colour where she is too tall to pass under, with
  *  the clearance at this tide on a tag once close enough to read. */
+let clearances: [number, number, string, boolean][] = [];
 function drawBridges() {
-  const rt = S.rt; if (!rt?.bridges.length) return;
-  const level = rt.bridgeLevel(), [vn0, ve0, vn1, ve1] = viewBounds, tags: [number, number, string, boolean][] = [];
+  const rt = S.rt; clearances = []; if (!rt?.bridges.length) return;
+  const level = rt.bridgeLevel(), [vn0, ve0, vn1, ve1] = viewBounds, tags = clearances;
   for (const b of rt.bridges) {
     const [a0, a1, a2, a3] = b.obstacle.bbox!;
     if (a2 < vn0 - 20 || a0 > vn1 + 20 || a3 < ve0 - 20 || a1 > ve1 + 20) continue;
@@ -385,15 +390,6 @@ function drawBridges() {
       tags.push([n, e, isFinite(c) ? `${c.toFixed(1)} m${d.kind !== 'fixed' && b.p > 0 ? ' ▲' : ''}` : 'OPEN', low && isFinite(c)]);
     }
   }
-  if (!tags.length) return;
-  ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  const h = 14 * textK(); ctx.font = `500 ${chartPx()} ${C.fontNum}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  for (const [n, e, txt, warn] of tags) {
-    const [x, y] = toScr(n, e), w = ctx.measureText(txt).width + 6;
-    ctx.fillStyle = C['panel-solid']; ctx.globalAlpha = 0.85; ctx.fillRect(x - w / 2, y - h / 2, w, h); ctx.globalAlpha = 1;
-    ctx.fillStyle = warn ? C.warn : C.ink; ctx.fillText(txt, x, y);
-  }
-  ctx.restore();
 }
 function spanPolyAt(a: [number, number], b: [number, number], width: number): [number, number][] {
   const un = b[0] - a[0], ue = b[1] - a[1], L = Math.hypot(un, ue) || 1, vn = -ue / L * width / 2, ve = un / L * width / 2;
@@ -456,7 +452,25 @@ export function drawWindStreaks(dtReal: number) {
 // own heading and north, turning with the chart in head-up. Reads the bridge sensors, like the readouts.
 const ENV = { from: 0, wV: 0, peak: 0, set: 0, cV: 0, t: 0 };
 const smoothAng = (a: number, b: number, k: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
-const gauge = { on: false, x: 0, y: 0 };
+const GAUGE_R = 34, GAUGE_W = 116, GAUGE_H = 2 * GAUGE_R + 56, gauge = { on: false, x: 0, y: 0 };
+const gaugeBox = (): Box => [gauge.x, gauge.y, gauge.x + GAUGE_W, gauge.y + GAUGE_H];
+function placeGauge() {
+  gauge.x = W - LAY.padR - GAUGE_W; gauge.y = LAY.trayTop - 3 - noteTop - GAUGE_H;
+  // the AIS mini map hangs down the same side: step left of it when they would overlap
+  if (aisCard && aisCard[3] > gauge.y - 6) gauge.x = Math.min(gauge.x, aisCard[0] - 8 - GAUGE_W);
+  gauge.on = gauge.y >= LAY.chipsBottom + 8 && W >= 300;   // no room: the readouts still show it
+}
+/** What lies over the chart, looked up four times a second (reading the layout on every frame stalls phones). */
+let cards: Box[] = [], aisCard: Box | null = null, cardsAt = -Infinity;
+function lookAtCards(now: number) {
+  if (Math.abs(now - cardsAt) < 250) return;
+  cardsAt = now; aisCard = null; cards = [];
+  for (const el of document.querySelectorAll<HTMLElement>('#ais, #alerts-shown > *, #legend, #toast, #app > .edit-bar, #app > .panel, #app > .goal, #tray-fold')) {
+    if (el.hidden) continue;
+    const r = el.getBoundingClientRect(); if (!r.width) continue;
+    const c: Box = [r.left, r.top, r.right, r.bottom]; cards.push(c); if (el.id === 'ais') aisCard = c;
+  }
+}
 export function drawEnvGauge() {
   const now = performance.now() / 1000, dt = Math.min(0.2, ENV.t ? now - ENV.t : 0); ENV.t = now;
   const r = S.rt.sensors.out, k = Math.min(1, dt * 3);
@@ -464,13 +478,8 @@ export function drawEnvGauge() {
   ENV.peak = Math.max(r.windTrueSpeed, ENV.peak * Math.exp(-dt / 12));             // gust: the recent peak
   const cN = r.curEst[0], cE = r.curEst[1], cs = Math.hypot(cN, cE);
   if (cs > 0.02) ENV.set = smoothAng(ENV.set, Math.atan2(cE, cN), k); ENV.cV += (cs - ENV.cV) * k;
-  const Rg = 34, cw = 116, ch = 2 * Rg + 56;
-  let cx0 = W - LAY.padR - cw; const cy0 = LAY.trayTop - 3 - noteTop - ch;
-  // the AIS mini map hangs down the same side: step left of it when they would overlap
-  const ais = document.getElementById('ais');
-  if (ais && !ais.hidden) { const r = ais.getBoundingClientRect(); if (r.bottom > cy0 - 6) cx0 = Math.min(cx0, r.left - 8 - cw); }
-  gauge.on = cy0 >= LAY.chipsBottom + 8 && W >= 300; gauge.x = cx0; gauge.y = cy0;
-  if (!gauge.on) return;                                  // no room: the readouts still show it
+  if (!gauge.on) return;
+  const Rg = GAUGE_R, cw = GAUGE_W, ch = GAUGE_H, cx0 = gauge.x, cy0 = gauge.y;
   const cx = cx0 + cw / 2, cy = cy0 + Rg + 15, rot = S.view.rot;
   const g = ctx; g.save(); g.setTransform(DPR, 0, 0, DPR, 0, 0);
   // card
@@ -520,11 +529,7 @@ const REF = () => {
   const xb = SHIP.L / 2 + 4 - SHIP.xg, xs = -SHIP.L / 2 - 1 - SHIP.xg, h = SHIP.B / 2;
   return [[xb, 0, 1.6], [xs, 0, 1.6], [-SHIP.xg, -h, 0.9], [-SHIP.xg, h, 0.9]] as [number, number, number][];
 };
-/** `end`: the name at the end of a what-if track, which steps aside for another rather than give way to it. */
-export const ghostLabels: { n: number; e: number; text: string; color: string; end?: boolean }[] = [];
-
 export function drawPredictions() {
-  ghostLabels.length = 0;
   if (S.pred.mode === 0) return;
   const tracks = S.pred.tracks;
   const cur = tracks.find(t => t.alt === 'current');
@@ -535,7 +540,7 @@ export function drawPredictions() {
     ctx.strokeStyle = col; ctx.lineWidth = px(1.8); ctx.setLineDash(ALT_DASH[t.alt].map(px)); ctx.globalAlpha = 0.9;
     ctx.beginPath(); t.poses.forEach((p, i) => (i ? ctx.lineTo(p.e, p.n) : ctx.moveTo(p.e, p.n))); ctx.stroke();
     ctx.setLineDash([]);
-    const end = t.poses[t.poses.length - 1]; ghostLabels.push({ n: end.n, e: end.e, text: ALT_END[t.alt], color: col, end: true });
+    const end = t.poses[t.poses.length - 1];
     ctx.save(); bodyTransform(end); hullPath(); ctx.lineWidth = px(1.2); ctx.globalAlpha = 0.6; ctx.stroke(); ctx.restore();
     ctx.globalAlpha = 1;
     if (t.stopT !== null) {
@@ -544,7 +549,6 @@ export function drawPredictions() {
     }
   }
   if (!cur || cur.poses.length < 2) return;
-  if (ghostLabels.length) { const q = cur.poses[cur.poses.length - 1]; ghostLabels.push({ n: q.n, e: q.e, text: ALT_END.current, color: C.predict, end: true }); }
   // current settings: tracks from bow, stern and both shoulders
   ctx.strokeStyle = C.predict;
   for (const [x, y, w] of REF().filter(r => full() || r[1] === 0)) {
@@ -562,28 +566,43 @@ export function drawPredictions() {
     const p = cur.poses[t];
     ctx.save(); bodyTransform(p); hullPath();
     ctx.lineWidth = px(k === 1 ? 1.6 : 1.2); ctx.globalAlpha = 1 - (k - 1) * 0.13; ctx.stroke(); ctx.restore();
-    if (full()) ghostLabels.push({ n: p.n, e: p.e, text: `+${t} s`, color: C.predict });
   }
   ctx.globalAlpha = 1;
-  const stopAt = cur.contactT ?? (S.rt.aground ? null : cur.groundT);          // on the bottom already: nothing to predict
-  if (stopAt !== null) {
-    const p = cur.poses[cur.poses.length - 1], land = landing(cur, S.berth.target, SHIP), col = land ? C.guide : C.warn;
-    ctx.save(); bodyTransform(p); hullPath(); ctx.strokeStyle = col; ctx.lineWidth = px(2); ctx.setLineDash([px(5), px(3)]); ctx.stroke(); ctx.restore();
-    ghostLabels.push({ n: p.n, e: p.e, text: `${land ? 'LANDING' : cur.contactT !== null ? 'CONTACT' : 'AGROUND'} ${stopAt.toFixed(0)} s`, color: col });
+  const stop = stopOf(cur);
+  if (stop) { ctx.save(); bodyTransform(stop.at); hullPath(); ctx.strokeStyle = stop.col; ctx.lineWidth = px(2); ctx.setLineDash([px(5), px(3)]); ctx.stroke(); ctx.restore(); }
+}
+/** Where the prediction ends against something: contact, the bottom, or her berth. */
+function stopOf(cur: Track) {
+  const t = cur.contactT ?? (S.rt.aground ? null : cur.groundT); if (t === null) return null;          // on the bottom already: nothing to predict
+  const land = landing(cur, S.berth.target, SHIP);
+  return { at: cur.poses[cur.poses.length - 1], col: land ? C.guide : C.warn, text: `${land ? 'LANDING' : cur.contactT !== null ? 'CONTACT' : 'AGROUND'} ${t.toFixed(0)} s` };
+}
+/** What is written along the predicted tracks. `end`: at the end of a what-if track; `stop`: where she would strike or land. */
+function trackWords(): { n: number; e: number; text: string; col: string; kind: 'stop' | 'end' | 'time' }[] {
+  if (S.pred.mode === 0) return [];
+  const out: ReturnType<typeof trackWords> = [], tracks = S.pred.tracks, last = (t: Track) => t.poses[t.poses.length - 1];
+  const cur = tracks.find(t => t.alt === 'current' && t.poses.length > 1), stop = cur && stopOf(cur);
+  if (stop) out.push({ ...stop.at, text: stop.text, col: stop.col, kind: 'stop' });
+  if (S.pred.mode === 2) {
+    const fan = tracks.filter(t => t.alt !== 'current' && S.pred.alts.has(t.alt) && t.poses.length > 1);
+    for (const t of cur && fan.length ? [...fan, cur] : fan) out.push({ ...last(t), text: ALT_END[t.alt], col: altColor(t.alt), kind: 'end' });
   }
+  if (cur && full()) for (let k = 1; k <= S.pred.count && k * S.pred.interval < cur.poses.length; k++) out.push({ ...cur.poses[k * S.pred.interval], text: `+${k * S.pred.interval} s`, col: C.predict, kind: 'time' });
+  if (S.pred.staticArc) { const [n, e] = staticArc().at(-1)!; out.push({ n, e, text: 'ROT arc', col: C.predict, kind: 'time' }); }
+  return out;
 }
 
 /** Static prediction: today's SOG and ROT held constant → circular arc (the classic ECDIS/PPU predictor). */
+function staticArc(): [number, number][] {
+  const r = S.rt.sensors.out, out = [bodyToWorld(r.est, SHIP.bridgeX, 0)];
+  let [n, e] = out[0], cog = r.cog;
+  for (let t = 0; t < S.pred.horizon; t += 2) { n += r.sog * Math.cos(cog) * 2; e += r.sog * Math.sin(cog) * 2; cog += r.rot * 2; out.push([n, e]); }
+  return out;
+}
 export function drawStaticArc() {
   if (!S.pred.staticArc || S.pred.mode === 0) return;
-  const r = S.rt.sensors.out, est = r.est;
-  const [bn, be] = bodyToWorld(est, SHIP.bridgeX, 0);
-  let n = bn, e = be, cog = r.cog;
   ctx.strokeStyle = C.predict; ctx.lineWidth = px(1.4); ctx.setLineDash([px(1.5), px(4)]);
-  ctx.beginPath(); ctx.moveTo(e, n);
-  for (let t = 0; t < S.pred.horizon; t += 2) { n += r.sog * Math.cos(cog) * 2; e += r.sog * Math.sin(cog) * 2; cog += r.rot * 2; ctx.lineTo(e, n); }
-  ctx.stroke(); ctx.setLineDash([]);
-  ghostLabels.push({ n, e, text: 'ROT arc', color: C.predict });
+  ctx.beginPath(); staticArc().forEach(([n, e], i) => (i ? ctx.lineTo(e, n) : ctx.moveTo(e, n))); ctx.stroke(); ctx.setLineDash([]);
 }
 
 // ---------------------------------------------------------------- lines, tugs, ship
@@ -634,13 +653,6 @@ export function drawEscort() {
   ctx.strokeStyle = load > 0.85 ? C.warn : load > 0.05 ? C.own : C.ink; ctx.lineWidth = px(load > 0.05 ? 2 : 1.2);
   if (load <= 0.05) ctx.setLineDash([px(4), px(3)]);
   ctx.beginPath(); ctx.moveTo(b, a); ctx.lineTo(d, c); ctx.stroke(); ctx.setLineDash([]);
-  if (l.T > 5e3) {
-    ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-    const [sx, sy] = toScr((a + c) / 2, (b + d) / 2);
-    ctx.font = `600 ${chartPx(12)} ${C.fontLabel}`; ctx.fillStyle = ctx.strokeStyle; ctx.textAlign = 'left';
-    ctx.fillText(`LINE ${(l.T / 9.81e3).toFixed(0)} t`, sx + 8, sy - 6);
-    ctx.restore();
-  }
 }
 
 /** Level ice: the sheet, thicker bands, and the channel the ship has broken. */
@@ -670,14 +682,16 @@ export function drawIce() {
   ctx.restore();
 }
 
-/** Other ships: hull (or an AIS triangle when she is too small to see), course and speed vector, name and speed.
+type Known = Traffic & { name?: string; anchor?: [number, number] | null; status?: string };
+/** The ring around a dangerous target [px], 0 for another. */
+const ringOf = (tr: Traffic) => (tr.ais.danger ? Math.max(16, tr.spec.L * S.view.scale < 18 ? 0 : tr.spec.L * S.view.scale / 2 + 9) : 0);
+/** Other ships: hull (or an AIS triangle when she is too small to see), course and speed vector.
  *  Dangerous targets (CPA and TCPA inside the limits) in the warning colour, in a ring and with a "!"; the selected one framed. */
 export function drawTraffic() {
   const vecS = S.disp.vecMin * 60;
   for (const tr of S.rt.traffic) {
     const st = tr.st, a = tr.ais, col = a.danger ? C.warn : C.ink, sel = S.traffic.sel === tr;
-    const ai = tr as Traffic & { name?: string; anchor?: [number, number] | null; status?: string };
-    const small = tr.spec.L * S.view.scale < 18;
+    const ai = tr as Known, small = tr.spec.L * S.view.scale < 18;
     if (!small) {
       ctx.save(); bodyTransform(st as Parameters<typeof bodyTransform>[0]);
       ctx.beginPath(); tr.hull.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath();
@@ -706,12 +720,9 @@ export function drawTraffic() {
       ctx.beginPath(); ctx.moveTo(ax, ay - 6); ctx.lineTo(ax, ay + 5); ctx.moveTo(ax - 4, ay - 3); ctx.lineTo(ax + 4, ay - 3);
       ctx.moveTo(ax - 5, ay + 2); ctx.quadraticCurveTo(ax, ay + 8, ax + 5, ay + 2); ctx.stroke();
     }
-    const ring = a.danger ? Math.max(16, small ? 0 : tr.spec.L * S.view.scale / 2 + 9) : 0;
+    const ring = ringOf(tr);
     if (ring) { ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sx, sy, ring, 0, Math.PI * 2); ctx.stroke(); }
     if (sel) { ctx.strokeStyle = C.own; ctx.lineWidth = 2; const r = small ? 14 : Math.max(14, tr.spec.L * S.view.scale / 2 + 6); ctx.strokeRect(sx - r, sy - r, 2 * r, 2 * r); }
-    ctx.font = `600 ${chartPx()} ${C.fontLabel}`; ctx.fillStyle = col; ctx.textAlign = 'left';
-    const name = (a.danger ? '! ' : '') + (ai.name ?? tr.setup.label);
-    ctx.fillText(ai.anchor ? `${name} · at anchor` : `${name} · ${fmtKn(a.sog, 0)}`, sx + Math.max(12, ring + 4), sy - 8);
     ctx.restore();
   }
 }
@@ -922,72 +933,124 @@ export function latFmt(v: number) {
 export const latUnit = () => ({ cm: 'cm/s', ms: 'm/s', kn: 'kn' })[S.disp.unit];
 
 /** Training guide, VECTORS on: the pivot point, where her sideways speed is zero. Drawn only while she turns. */
-function drawPivot(est: Pose & { v: number; r: number }, tag: (x: number, y: number, txt: string, col: string) => void) {
-  const pv = pivotPoint(SHIP, est.v, est.r); if (!pv) return;
+function drawPivot() {
+  const est = shownPose(), pv = S.guide.on && S.guide.vectors ? pivotPoint(SHIP, est.v, est.r) : null; if (!pv) return;
   const [x, y] = toScr(...bodyToWorld(est, pv.x, 0));
   ctx.save();
   ctx.strokeStyle = C.guide; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.moveTo(x - 10, y); ctx.lineTo(x + 10, y); ctx.moveTo(x, y - 10); ctx.lineTo(x, y + 10); ctx.stroke();
   ctx.restore();
-  ctx.font = `500 ${chartPx()} ${C.fontNum}`;
-  tag(x + 34, y - 14, `PIVOT ${pv.fromBow.toFixed(2)} L`, C.guide);
 }
 
 export const rangeText = (m: number) => (m >= 1852 ? `${(m / 1852).toFixed(1)} nm` : `${Math.round(m)} m`);
 export const bearingText = (dn: number, de: number) => fmtDeg(Math.atan2(de, dn) / DEG);
+// ---------------------------------------------------------------- the words on the chart
+/** One of them: its middle and size [CSS px]. `plate`: on a ground of its own. */
+export interface Word { text: string; x: number; y: number; w: number; h: number; font: string; col: string; plate: boolean }
+/** This frame's, in the order they were given their places. */
+export const words: Word[] = [];
+/** The aids, names and soundings of the chart as they stand this frame, for the test handle. */
+export const marksNow = () => marks;
+/** The arrow at the edge towards a berth that is off the chart, and how it points. */
+export let edge: { x: number; y: number; a: number } | null = null;
+/** Which of its places a word had the last time. */
+const held = new Map<string, number>();
+/** The part of the chart that can be seen. */
+const chartArea = (): Box => [LAY.split === 'left' ? LAY.splitAt : 0, LAY.split === 'top' ? LAY.splitAt : LAY.chipsBottom, W, chartBottom()];
+
+/** Give them their places, what matters most first: her own hull is left clear, then what is about to happen to her, the aids
+ *  to navigation, the berths, other ships, the names of places, and last the soundings. */
+function placeWords(now: number, m: Marks | null) {
+  words.length = 0; lookAtCards(now); placeGauge();
+  const k = textK(), H16 = 16 * k, est = shownPose(), room = new Room(), area = chartArea(), [l, t, r, b] = area;
+  const num = `500 ${chartPx()} ${C.fontNum}`, name = `600 ${chartPx()} ${C.fontLabel}`;
+  const onIt = (x: number, y: number) => x > l && x < r && y > t && y < b;
+  /** `texts`: the whole of it, then a shorter one for where that does not fit. */
+  const put = (texts: string[], font: string, col: string, at: (w: number) => [number, number][], o: { must?: boolean; bare?: boolean; id?: string; h?: number } = {}) => {
+    ctx.font = font;
+    for (const [i, text] of texts.entries()) {
+      const w = ctx.measureText(text).width + (o.bare ? 0 : 8), h = o.h ?? H16;
+      const p = settle(room, area, at(w), w, h, o.must && i === texts.length - 1, o.id ? held.get(o.id) : 0);
+      if (!p) continue;
+      if (o.id) held.set(o.id, p.i);
+      words.push({ text, x: p.x, y: p.y, w, h, font, col, plate: !o.bare }); return;
+    }
+    if (o.id) held.delete(o.id);
+  };
+  if (held.size > 200) held.clear();
+  // what lies over the chart, and the scale and north arrow at its foot
+  for (const c of cards) room.hold(c);
+  if (gauge.on) room.hold(gaugeBox());
+  for (const c of noteBoxes) room.hold(c);
+  room.hold(scaleBox); room.hold([W - LAY.padR - 26, LAY.trayTop - 44, W - LAY.padR, LAY.trayTop]);
+  // her
+  const [ox, oy] = toScr(...bodyToWorld(est, hullMid(), 0));
+  for (const c of hullBoxes(ox, oy, SHIP.LOA * S.view.scale, SHIP.B * S.view.scale, est.psi - S.view.rot)) room.hold(c);
+  // what is about to happen
+  const tracks = trackWords(), step = 18 * k, targets = S.rt.traffic.filter(q => !q.setup.moored);
+  const track = (q: (typeof tracks)[number]) => { const [x, y] = toScr(q.n, q.e); if (x > 0 && x < W && y > 0 && y < H) put([q.text], num, q.col, () => (q.kind === 'time' ? [[x, y]] : stacked(x, y, step)), { must: q.kind === 'stop', id: q.kind === 'stop' ? 'stop' : q.text }); };
+  for (const q of tracks) if (q.kind === 'stop') track(q);
+  const ship = (q: Traffic) => {
+    const ai = q as Known, [x, y] = toScr(q.st.n, q.st.e), a = q.ais; if (!onIt(x, y)) return;
+    const full = ai.name ?? q.setup.label, tail = ai.anchor ? ' · at anchor' : ` · ${fmtKn(a.sog, 0)}`, dx = Math.max(12, ringOf(q) + 4), said = (n: number) => `${a.danger ? '! ' : ''}${shorten(full, n)}${tail}`;
+    put([...new Set([said(24), said(9)])], name, a.danger ? C.warn : C.ink, w => around(x, y, dx + w / 2, 8, dx + 10 * k), { must: a.danger, bare: true, id: `ais ${S.rt.traffic.indexOf(q)}` });
+  };
+  for (const q of targets) if (q.ais.danger) ship(q);
+  const tow = S.rt.escort?.line;
+  if (tow && !tow.parted && tow.mode !== 'released' && tow.T > 5e3) {
+    const [a, c] = bodyToWorld(S.rt.state, tow.fairTug[0], tow.fairTug[1]), [d, e] = bodyToWorld(S.rt.escort!.st, tow.fairShip[0], tow.fairShip[1]), [x, y] = toScr((a + d) / 2, (c + e) / 2);
+    put([`LINE ${(tow.T / 9.81e3).toFixed(0)} t`], `600 ${chartPx(12)} ${C.fontLabel}`, tow.T / tow.brake > 0.85 ? C.warn : C.own, w => around(x, y, 8 + w / 2, 6, 16 * k), { must: true, bare: true, id: 'tow' });
+  }
+  for (const q of tracks) if (q.kind !== 'stop') track(q);
+  const pv = S.guide.on && S.guide.vectors ? pivotPoint(SHIP, est.v, est.r) : null;
+  if (pv) { const [x, y] = toScr(...bodyToWorld(est, pv.x, 0)); put([`PIVOT ${pv.fromBow.toFixed(2)} L`], num, C.guide, w => around(x, y, Math.max(34, 12 + w / 2), 14, 24 * k), { must: true, id: 'pivot' }); }
+  // aids to navigation; the depth over a shoal and the height under a bridge belong with them
+  if (m) settleAids(m, toScr, room);
+  for (const sh of S.sc.shoals) if (sh.label) {
+    const [x, y] = toScr(sh.poly.reduce((a, p) => a + p[0], 0) / sh.poly.length, sh.poly.reduce((a, p) => a + p[1], 0) / sh.poly.length);
+    if (onIt(x, y)) put([sh.label], `italic 500 ${chartPx(12)} ${C.fontNum}`, C.ink, () => stacked(x, y, 22 * k, 1), { must: true, bare: true });
+  }
+  for (const [n, e, text, warn] of clearances) { const [x, y] = toScr(n, e); if (onIt(x, y)) put([text], num, warn ? C.warn : C.ink, () => stacked(x, y, step, 1), { must: true, h: 14 * k }); }
+  // berths: hers, how far off the quay is, and the ones the chart names
+  edge = null; placeTarget(put, room, area, est);
+  quayWords(put, est);
+  if (m) settleNames(m, toScr, room, true, k);
+  for (const q of targets) { const [x, y] = toScr(q.st.n, q.st.e); if (onIt(x, y)) room.hold([x - 8, y - 8, x + 8, y + 8]); }
+  for (const q of targets) if (!q.ais.danger) ship(q);
+  if (m) { settleNames(m, toScr, room, false, k); settleSoundings(m, toScr, room, k); }
+}
+/** The middle of her hull, from her reference point. */
+const hullMid = () => (Math.max(...HULL.map(q => q[0])) + Math.min(...HULL.map(q => q[0]))) / 2;
+type Put = (texts: string[], font: string, col: string, at: (w: number) => [number, number][], o?: { must?: boolean; bare?: boolean; id?: string; h?: number }) => void;
+
 /** The berth to make for: its name at the mark, or, while that is off the chart, an arrow at the edge towards it with
  *  the range and true bearing from her. */
-function drawTargetMark() {
+function placeTarget(put: Put, room: Room, area: Box, est: Pose) {
   const tg = S.berth.target; if (!tg) return;
-  const [x, y] = toScr(tg.n, tg.e), est = shownPose(), d = Math.hypot(tg.n - est.n, tg.e - est.e);
-  const l = LAY.split === 'left' ? LAY.splitAt : 0, t = LAY.split === 'top' ? LAY.splitAt : LAY.chipsBottom, r = W, b = chartBottom();
-  ctx.font = `500 ${chartPx()} ${C.fontNum}`; ctx.textBaseline = 'middle';
-  const box = (txt: string, cx: number, cy: number) => {
-    const h = 16 * textK(), w = ctx.measureText(txt).width + 10, x0 = Math.max(l + 4, Math.min(r - 4 - w, cx - w / 2));
-    ctx.globalAlpha = 0.85; ctx.fillStyle = C['panel-solid']; ctx.fillRect(x0, cy - h / 2, w, h); ctx.globalAlpha = 1;
-    ctx.textAlign = 'left'; ctx.fillStyle = C.guide; ctx.fillText(txt, x0 + 5, cy + 0.5);
-  };
+  const [x, y] = toScr(tg.n, tg.e), d = Math.hypot(tg.n - est.n, tg.e - est.e), [l, t, r, b] = area, num = `500 ${chartPx()} ${C.fontNum}`;
   if (x > l + 6 && x < r - 6 && y > t + 6 && y < b - 6) {
-    const a = tg.psi * DEG - S.view.rot, half = (S.view.scale * (Math.abs(Math.cos(a)) * SHIP.LOA + Math.abs(Math.sin(a)) * SHIP.B)) / 2;
-    if (d > SHIP.LOA / 2) box(tg.name, x, y + half + 14 < b - 4 ? y + half + 14 : y - half - 14);       // not over her once she is nearly in
+    const a = tg.psi * DEG - S.view.rot, reach = (p: number, q: number) => (S.view.scale * (Math.abs(p) * SHIP.LOA + Math.abs(q) * SHIP.B)) / 2;
+    const up = reach(Math.cos(a), Math.sin(a)) + 14, side = reach(Math.sin(a), Math.cos(a)) + 8;
+    // not over her once she is nearly in
+    if (d > SHIP.LOA / 2) put([tg.name, shorten(tg.name, 18)], num, C.guide, w => { const cx = Math.max(l + 4 + w / 2, Math.min(r - 4 - w / 2, x)); return [[cx, y + up], [cx, y - up], [x + side + w / 2, y], [x - side - w / 2, y]]; }, { must: true, id: 'berth' });
     return;
   }
-  // where the line towards it from the middle of the chart leaves it, clear of the note, the gauge and the AIS card
+  // where the line towards it from the middle of the chart leaves it, clear of the note and of what lies over the chart
   const [ox, oy] = chartCentre(), dx = x - ox, dy = y - oy, low = b - t > 190 ? 92 : 22;
   const k = Math.min(dx > 0 ? (r - 20 - ox) / dx : dx < 0 ? (l + 20 - ox) / dx : Infinity, dy > 0 ? (b - low - oy) / dy : dy < 0 ? (t + 20 - oy) / dy : Infinity);
   let ax = ox + dx * k, ay = oy + dy * k;
-  if (gauge.on && ax > gauge.x - 14 && ay > gauge.y - 24) { if (gauge.y - 24 > t + 20) ay = gauge.y - 24; else ax = gauge.x - 18; }
-  const ais = document.getElementById('ais');
-  if (ais && !ais.hidden) { const q = ais.getBoundingClientRect(); if (ax > q.left - 14 && ay < q.bottom + 14) ax = q.left - 16; }
-  ctx.save(); ctx.translate(ax, ay); ctx.rotate(Math.atan2(dy, dx));
-  ctx.beginPath(); ctx.moveTo(13, 0); ctx.lineTo(-7, -9); ctx.lineTo(-3, 0); ctx.lineTo(-7, 9); ctx.closePath();
-  ctx.fillStyle = C.guide; ctx.fill(); ctx.strokeStyle = C['panel-solid']; ctx.lineWidth = 1.5; ctx.stroke();
-  ctx.restore();
-  const s = `${rangeText(d)} ${bearingText(tg.n - est.n, tg.e - est.e)}`, w = ctx.measureText(s).width / 2 + 24;
-  box(s, ax + (ax > (l + r) / 2 ? -w : w), ay);
-  edge = { x: ax, y: ay };
-}
-/** Where the arrow towards the berth last stood, for the test handle. */
-export let edge: { x: number; y: number } | null = null;
-
-export function drawOverlay() {
-  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  const est = shownPose();
-  ctx.font = `500 ${chartPx()} ${C.fontNum}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  const tag = (x: number, y: number, txt: string, col: string) => {
-    const h = 16 * textK(), w = ctx.measureText(txt).width + 8;
-    ctx.fillStyle = C['panel-solid']; ctx.globalAlpha = 0.85; ctx.fillRect(x - w / 2, y - h / 2, w, h); ctx.globalAlpha = 1;
-    ctx.fillStyle = col; ctx.fillText(txt, x, y);
-  };
-  ctx.font = `500 ${chartPx()} ${C.fontNum}`;
-  const placed: [number, number][] = [], step = 18 * textK();
-  for (const g of ghostLabels) {
-    const [x, y0] = toScr(g.n, g.e), clear = (y: number) => !placed.some(([px2, py2]) => Math.abs(px2 - x) < 50 * textK() && Math.abs(py2 - y) < step);
-    const y = (g.end ? [0, -1, 1, -2, 2, -3, 3] : [0]).map(d => y0 + d * step).find(clear);
-    if (y === undefined) continue;                        // keep labels legible when ghosts bunch up
-    placed.push([x, y]); tag(x, y, g.text, g.color);
+  const over = [...cards, ...(gauge.on ? [gaugeBox()] : [])], on = (x: number, y: number) => over.find(c => x > c[0] - 16 && x < c[2] + 16 && y > c[1] - 16 && y < c[3] + 16);
+  for (let c = on(ax, ay), i = 0; c && i < 4; c = on(ax, ay), i++) {
+    const [x0, y0, x1, y1] = c, ways = ([[ax, y1 + 17], [ax, y0 - 17], [x0 - 17, ay], [x1 + 17, ay]] as [number, number][]).filter(([x, y]) => x > l + 14 && x < r - 14 && y > t + 14 && y < b - 14);
+    const clear = ways.filter(p => !on(...p)), best = (clear.length ? clear : ways).sort((p, q) => Math.hypot(p[0] - ax, p[1] - ay) - Math.hypot(q[0] - ax, q[1] - ay))[0];
+    if (!best) break; [ax, ay] = best;
   }
-  // quay distances
+  edge = { x: ax, y: ay, a: Math.atan2(dy, dx) }; room.hold([ax - 13, ay - 13, ax + 13, ay + 13]);
+  const s = ax > (l + r) / 2 ? -1 : 1;
+  put([`${rangeText(d)} ${bearingText(tg.n - est.n, tg.e - est.e)}`], num, C.guide, w => [[ax + s * (w / 2 + 19), ay], [ax + s * (w / 2 - 12), ay - 24], [ax + s * (w / 2 - 12), ay + 24], [ax + s * (w / 2 - 12), ay + 49], [ax + s * (w / 2 - 12), ay - 49]], { must: true, id: 'arrow' });
+}
+/** How far bow and stern are off the quay, and how fast that changes. */
+function quayWords(put: Put, est: ReturnType<typeof shownPose>) {
   const gv = S.guide.on && S.guide.vectors;
   for (const [k, q] of S.quay.entries()) {
     if (!isFinite(q.d) || q.d > (full() ? 250 : 60)) continue;  // clean: only once you are close in
@@ -1001,15 +1064,28 @@ export function drawOverlay() {
       txt = full() ? `${k ? 'AFT' : 'FWD'} ${q.d.toFixed(1)} m ▾${latFmt(cl)} / ${latFmt(g)}` : `${q.d.toFixed(1)} m ▾${latFmt(cl)} / ${latFmt(g)}`;
       col = cl > 1.5 * g ? C.warn : C.guide;
     }
-    tag((x0 + x1) / 2, (y0 + y1) / 2, txt, col);
+    // on the line between them; where that is too short, beyond the quay, clear of her side
+    const D0 = Math.hypot(x1 - x0, y1 - y0), a = est.psi - S.view.rot, side = Math.sign((q.pe - est.e) * Math.cos(est.psi) - (q.pn - est.n) * Math.sin(est.psi));
+    const [ux, uy] = D0 > 1 ? [(x1 - x0) / D0, (y1 - y0) / D0] : [Math.cos(a) * side, Math.sin(a) * side];
+    put([txt], `500 ${chartPx()} ${C.fontNum}`, col, w => { const far = Math.abs(ux) * w / 2 + Math.abs(uy) * 8 * textK() + 4; return [[(x0 + x1) / 2, (y0 + y1) / 2], ...[0, 18, 36].map((m): [number, number] => [x1 + ux * (far + m), y1 + uy * (far + m)])]; }, { must: true, id: `quay ${k}` });
   }
-  if (gv) drawPivot(est, tag);
-  // shoal soundings
-  ctx.font = `italic 500 ${chartPx(12)} ${C.fontNum}`;
-  for (const sh of S.sc.shoals) {
-    if (!sh.label) continue;
-    const cn = sh.poly.reduce((a, p) => a + p[0], 0) / sh.poly.length, ce = sh.poly.reduce((a, p) => a + p[1], 0) / sh.poly.length;
-    const [x, y] = toScr(cn, ce); ctx.fillStyle = C.ink; ctx.fillText(sh.label, x, y);
+}
+/** Where the scale stands. */
+let scaleBox: Box = [0, 0, 0, 0];
+
+export function drawOverlay() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  drawPivot();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const o of words) {
+    if (o.plate) { ctx.fillStyle = C['panel-solid']; ctx.globalAlpha = 0.85; ctx.fillRect(o.x - o.w / 2, o.y - o.h / 2, o.w, o.h); ctx.globalAlpha = 1; }
+    ctx.font = o.font; ctx.fillStyle = o.col; ctx.fillText(o.text, o.x, o.y);
+  }
+  if (edge) {
+    ctx.save(); ctx.translate(edge.x, edge.y); ctx.rotate(edge.a);
+    ctx.beginPath(); ctx.moveTo(13, 0); ctx.lineTo(-7, -9); ctx.lineTo(-3, 0); ctx.lineTo(-7, 9); ctx.closePath();
+    ctx.fillStyle = C.guide; ctx.fill(); ctx.strokeStyle = C['panel-solid']; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.restore();
   }
   // scale bar + north arrow
   const trayTop = LAY.trayTop;
@@ -1021,13 +1097,13 @@ export function drawOverlay() {
   ctx.beginPath(); ctx.moveTo(x0, y0 - 4); ctx.lineTo(x0, y0); ctx.lineTo(x0 + L, y0); ctx.lineTo(x0 + L, y0 - 4); ctx.stroke();
   ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
   ctx.fillText(`${nice} m`, x0 + 4, y0 - 4);
-  ctx.fillText(`${(nice / SHIP.L).toFixed(2)} L`, x0 + L + 6, y0 + 2);
+  const inL = `${(nice / SHIP.L).toFixed(2)} L`; ctx.fillText(inL, x0 + L + 6, y0 + 2);
+  scaleBox = [x0 - 2, y0 - 4 - 13 * textK(), x0 + L + 8 + ctx.measureText(inL).width, y0 + 2];
   const nx = W - 14 - LAY.padR, ny = trayTop - 30;
   ctx.save(); ctx.translate(nx, ny); ctx.rotate(-S.view.rot);
   ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(5, 7); ctx.lineTo(0, 3); ctx.lineTo(-5, 7); ctx.closePath(); ctx.fill();
   ctx.restore();
   ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText('N', nx, ny + 10);
-  edge = null; drawTargetMark();
   drawNote();
 }
 
