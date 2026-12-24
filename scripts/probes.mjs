@@ -766,6 +766,37 @@ probe('P4-03', 'the search counts ships and places, finds words of the brief, an
   await p.click('#menu-qx'); ok(await p.inputValue('#menu-q') === '' && await p.textContent('#menu-n') === '' && !await p.isVisible('#menu-qx') && await p.evaluate(() => document.activeElement.id) === 'menu-q', 'cleared'); ok(await p.isVisible('[data-key="place:start"]'), 'Start here is back');
 });
 
+// ---------------------------------------------------------------- P4-04: how it went
+/** Put her somewhere from the berth: metres along (− short) and off (+ to starboard), going ahead at u [m/s]; engines stopped. */
+const offBerth = (p, along, off, u, turn = 0) => p.evaluate(([a, o, u, turn]) => { const { S } = globalThis.__azb, t = S.berth.target, s = S.rt.state, q = t.psi * Math.PI / 180, c = Math.cos(q), n = Math.sin(q);
+  Object.assign(s, { n: t.n + a * c - o * n, e: t.e + a * n + o * c, psi: q + turn * Math.PI / 180, u, v: 0, r: 0 }); S.cmd.pods.forEach(x => (x.rpm = 0)); s.pods.forEach(x => (x.rpm = 0)); S.rt.env.windSpeed = 0; }, [along, off, u, turn]);
+const card = p => p.evaluate(() => (document.getElementById('end').hidden ? null : `${document.getElementById('end-name').textContent} | ${document.getElementById('end-text').textContent}`));
+probe('P4-04', 'bow-in to the slip: she runs in and stops at the mark, and the card says so', async open => {
+  const p = await open('?scenario=mbm-bowin'); await p.waitForFunction(() => globalThis.__azb.S.berth.target); await offBerth(p, -14, 0.1, 0.6); ok(!await card(p), 'a card before she is there');
+  // a hand on the levers: a touch ahead to keep her coming, then astern as she nears the mark
+  await p.evaluate(() => { const { S } = globalThis.__azb, t = S.berth.target, q = t.psi * Math.PI / 180, r = S.rt; S.env.gusts = false; for (let i = 0; i < 20 * 90; i++) { const s = r.state, a = (s.n - t.n) * Math.cos(q) + (s.e - t.e) * Math.sin(q), want = Math.max(-0.2, Math.min(0.5, -a * 0.12)), o = Math.max(-0.4, Math.min(0.3, (want - s.u) * 1.5)); S.cmd.pods.forEach(x => (x.rpm = Math.abs(o) < 0.03 ? 0 : o)); r.step(); if (Math.abs(a) < 0.5 && Math.abs(s.u) < 0.05) break; } S.cmd.pods.forEach(x => (x.rpm = 0)); });
+  await p.waitForFunction(() => !document.getElementById('end').hidden, null, { timeout: 15000 }); const s = await card(p);
+  ok(/^Berthed at Dock A · slip, port side to the finger \| \d\.\d m off the mark, \d° off heading\. (No contact|Touched|First touch)/.test(s), s); ok(await p.isVisible('#end-next') && await p.isVisible('#end-free'), 'buttons');
+  await p.click('#end-free'); await p.waitForFunction(() => globalThis.__azb.S.sc.id === 'mbm-practice'); ok(!await card(p), 'the card came along');
+});
+probe('P4-04', 'a moored yacht hit at half a metre a second is named, and Restart starts again', async open => {
+  const p = await open('?scenario=mbm-bowin'); await p.waitForFunction(() => globalThis.__azb.S.rt.traffic.length);
+  await p.evaluate(() => { const { S } = globalThis.__azb, t = S.rt.traffic.map(x => x.st).sort((a, b) => Math.hypot(a.n - S.rt.state.n, a.e - S.rt.state.e) - Math.hypot(b.n - S.rt.state.n, b.e - S.rt.state.e))[0], c = Math.cos(t.psi), n = Math.sin(t.psi), d = 17; const k = [1, -1].map(k => [t.n + k * d * c, t.e + k * d * n]).sort((a, b) => S.rt.harbour.depthAt(...b) - S.rt.harbour.depthAt(...a))[0], to = Math.atan2(t.e - k[1], t.n - k[0]); Object.assign(S.rt.state, { n: k[0], e: k[1], psi: to, u: 0.5, v: 0, r: 0 }); S.cmd.pods.forEach(x => (x.rpm = 0.1)); });
+  await p.waitForFunction(() => /^Struck/.test(document.getElementById('end-name').textContent), null, { timeout: 20000 }); const s = await card(p); ok(/^Struck moored yacht: [345]\d cm\/s/.test(s), s);
+  ok(!await p.isVisible('#r-flag'), 'the flag says it too'); await p.click('#end-again'); await p.waitForFunction(() => globalThis.__azb.S.rt.state.t < 3 && !globalThis.__azb.S.rt.contactLog.length); ok(!await card(p), 'still there');
+});
+probe('P4-04', 'the finger touched gently is “Alongside”, never struck; the touch ahead at her own berth is a landing', async open => {
+  const p = await open('?scenario=mbm-bowin'); await p.waitForFunction(() => globalThis.__azb.S.berth.target); await offBerth(p, 0, 0, 0); await p.evaluate(() => { globalThis.__azb.S.rt.state.v = -0.05; });
+  await p.waitForFunction(() => globalThis.__azb.S.rt.contactLog.length, null, { timeout: 30000 }).catch(() => {}); await p.waitForTimeout(300); const f = await p.evaluate(() => { const l = globalThis.__azb.S.rt.contactLog; return `${document.getElementById('r-flag').textContent} | ${document.getElementById('end-name').textContent} | ${JSON.stringify(l.map(e => e.hits))}`; });
+  ok(/^Alongside (finger pier|quay|pontoon): \d cm\/s/.test(f) && !/struck/i.test(f), f);
+  const q = await open('?scenario=quai27'); await offBerth(q, 0, 4, 0); const away = await q.evaluate(() => { const { S } = globalThis.__azb, side = S.sc.mooringSide; S.rt.state.v = side * 0.08; S.rt.tugs.forEach(t => (t.order = 0)); return side; });
+  await q.waitForFunction(() => /Landing in|Predicted contact|Landed/.test(document.getElementById('r-flag').textContent), null, { timeout: 15000 }); const g = await q.textContent('#r-flag'); ok(/Landing in \d+ s|Landed/.test(g), `${g} (side ${away})`);
+});
+probe('P4-04', 'aground: the card, with a way to start again', async open => {
+  const p = await open('?scenario=canal'); await p.evaluate(() => { Object.assign(globalThis.__azb.S.rt.state, { n: 600, e: 112, u: 2 }); }); await p.waitForFunction(() => document.getElementById('end-name').textContent === 'Aground', null, { timeout: 15000 });
+  const s = await card(p); ok(/^Aground \| She took the ground at \d\.\d kn/.test(s), s); await p.click('#end-again'); await p.waitForFunction(() => !globalThis.__azb.S.rt.aground); await p.waitForTimeout(300); ok(!await card(p), 'still there');
+});
+
 // ---------------------------------------------------------------- run them, a few pages at a time
 const only = process.env.ONLY?.split(','), list = probes.filter(p => !only || only.some(o => p.id.startsWith(o)));
 let failed = 0, next = 0; const lines = [];

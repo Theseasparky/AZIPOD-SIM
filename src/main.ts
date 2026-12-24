@@ -9,6 +9,8 @@ import { TrafficAI, groundVel, makeTraffic } from './physics/aitraffic';
 import { AisMap, computeAis } from './ui/ais';
 import { initChips } from './ui/chips';
 import { drawFold, folded, initFold } from './ui/fold';
+import { atBerth, initEndCard, updateEnd } from './ui/endcard';
+import { contactText, landing, touchText, worst } from './outcome';
 import { drawGoal, hideGoal, initGoal, showGoal } from './ui/goal';
 import { EASY, setWelcomeSkipped, showWelcome, welcomeOpen, welcomeSkipped } from './ui/welcome';
 import { drawDamagePlan, renderDamage } from './ui/dmgpanel';
@@ -18,7 +20,7 @@ import { addShipFenderAt, clearShipFenders, cycleShipFenderSize, loadShipFenders
 import { SPEEDS_KN, pick as startPick, saveStart, savedStart } from './ui/startpick';
 import { initLockPanel, updateLockPanel } from './ui/lockpanel';
 import { initBridgePanel, updateBridgePanel } from './ui/bridgepanel';
-import { initGuide, resetGuide, updateGuide } from './ui/guide';
+import { exerciseOver, initGuide, resetGuide, updateGuide } from './ui/guide';
 import type { Exercise } from './guide/types';
 import { displacement, nearestBerth, type BerthSpec } from './physics/berths';
 import { IceState } from './physics/ice';
@@ -413,20 +415,15 @@ function updateFlag() {
   const alert = rt.alerts[0];
   // on the bottom: that, for as long as it lasts, before anything else there is to say
   if (rt.aground) { const t = rt.damageOn ? rt.damage.water * 1.025 : 0; return show(`AGROUND · engines to stop${t >= 1 ? ` · ${Math.round(t)} t water in` : ''}`, 'heavy'); }
-  if (last && st.t - last.t < 20) {
-    const v = last.vn;
-    let word: string, cls: string;
-    if (last.hard) { word = 'Hull struck structure'; cls = 'heavy'; }
-    else if (last.maxDefl > 1) { word = 'Fender overloaded'; cls = 'heavy'; }
-    else if (v <= 0.1) { word = 'Landed gently'; cls = 'good'; }
-    else if (v <= 0.2) { word = 'Firm landing'; cls = ''; }
-    else { word = 'Heavy landing'; cls = 'heavy'; }
-    const fend = last.fenders ? `, fender ${(last.maxDefl * 100).toFixed(0)} %` : '';
-    return show(`${word}: ${(v * 100).toFixed(0)} cm/s, ${(last.energy / 1e3).toFixed(0)} kJ${fend}`, cls);
-  }
+  // an exercise that is over: how she landed, not the last nudge against the fenders
+  const ex = exerciseOver(st.t);
+  if (ex !== null) return show(touchText(rt.contactLog, rt.traffic, ex), '');
+  const hit = last && worst(last);
+  if (hit && st.t - hit.t < 20) { const c = contactText(last, rt.traffic, atBerth()); return show(c.text, c.cls); }
   if (alert && st.t - alert.t < 10) return show(alert.text, alert.cls);
   const cur = S.pred.tracks.find(t => t.alt === 'current');
   if (S.pred.mode && cur && !rt.ci.active) {
+    if (cur.contactT !== null && landing(cur, S.berth.target, SHIP)) return show(`Landing in ${cur.contactT.toFixed(0)} s`, '');
     if (cur.contactT !== null) return show(`Predicted contact in ${cur.contactT.toFixed(0)} s`, cur.contactT < 60 ? 'heavy' : '');
     if (cur.groundT !== null) return show(`Predicted grounding in ${cur.groundT.toFixed(0)} s`, 'heavy');
   }
@@ -1109,6 +1106,7 @@ function toTarget() {
   S.view.follow = false; S.view.at = [0, 0]; S.view.cN = tg.n; S.view.cE = tg.e; syncButtons();
 }
 $('b-target').onclick = toTarget;
+initEndCard({ restart: () => { void openScenario(S.sc); }, open: sc => { void openScenario(sc, { keep: 'place' }); } });
 initGoal({ showBerth: toTarget, changed: () => syncButtons() });
 $('b-follow').onclick = () => { S.view.follow = !S.view.follow || Math.hypot(...S.view.at) > 40; S.view.at = [0, 0]; syncButtons(); };
 $('b-view').onclick = () => { S.view.headUp = !S.view.headUp; syncButtons(); };
@@ -1551,7 +1549,7 @@ function frame(now: number) {
   if (station && !folded()) station.draw();
   else { for (const d of dials) d.draw(); for (const l of levers) l.draw(); }
   slowT -= dtReal;
-  if (slowT <= 0) { slowT = 0.1; updateHud(); drawGoal(); updateLinesPanel(); updateTugsPanel(); updateAnchorPanel(); updateLockPanel(); updateBridgePanel(); updateGuide(); updateDamage(); if (S.rt.traffic.length) computeAis(); }
+  if (slowT <= 0) { slowT = 0.1; updateHud(); updateEnd(); drawGoal(); updateLinesPanel(); updateTugsPanel(); updateAnchorPanel(); updateLockPanel(); updateBridgePanel(); updateGuide(); updateDamage(); if (S.rt.traffic.length) computeAis(); }
   if (S.rt.traffic.length && !$('ais').hidden && $('ais-head').getAttribute('aria-expanded') === 'true') aisMap.draw();
   // adaptive resolution: if frames run long for 2 s, render at a lower pixel density
   frameEma += (performance.now() - t0 - frameEma) * 0.05;

@@ -36,7 +36,10 @@ export interface ContactEvent {
   energy: number;         // energy put into fenders/structure during loading [J]
   maxDefl: number;        // peak fender deflection, fraction of rated
   fenders: number;        // number of fender units loaded
+  hits: Touch[];          // what she touched while this contact lasted, each at its hardest
 }
+/** One thing she touched ('fender': a fender doing its job): when it was hardest, and the closing speed then [m/s]. */
+export interface Touch { with: string; t: number; vn: number }
 export interface Alert { t: number; text: string; cls: '' | 'good' | 'heavy' }
 export type LeverMode = 'twin' | 'indep' | 'joy';
 
@@ -541,13 +544,17 @@ export class Runtime {
       }
       const dE = ci.points.reduce((a, p) => a + p.F * Math.max(0, -p.vn), 0) * dt;
       if (!this.wasInContact) {
-        this.contactLog.unshift({ t: this.state.t, vn: vin, F, hard, energy: 0, maxDefl, fenders: 0 });
+        this.contactLog.unshift({ t: this.state.t, vn: vin, F, hard, energy: 0, maxDefl, fenders: 0, hits: [] });
         this.contactLog.length = Math.min(this.contactLog.length, 8);
       }
       const ev = this.contactLog[0];
       ev.vn = Math.max(ev.vn, vin); ev.F = Math.max(ev.F, F); ev.hard ||= hard;
       ev.energy += dE; ev.maxDefl = Math.max(ev.maxDefl, maxDefl);
       ev.fenders = Math.max(ev.fenders, ci.fenders.length + nShip);
+      for (const p of ci.points) {
+        const what = !p.with || p.with === 'fender bottomed out' ? 'fender' : p.with, vn = Math.max(0, -p.vn), h = ev.hits.find(x => x.with === what);
+        if (!h) ev.hits.push({ with: what, t: this.state.t, vn }); else if (vn > h.vn) { h.vn = vn; h.t = this.state.t; }
+      }
     }
     this.wasInContact = ci.active;
   }

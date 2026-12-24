@@ -1,5 +1,6 @@
 // Chart rendering: ECDIS-style harbour, own ship at the sensed position, predictions,
 // docking aids (quay distance lines), mooring lines, tugs.
+import { landing } from '../outcome';
 import { pad3 } from './format';
 import { tideAt } from '../physics/levels';
 import { DEG, KN, SHIP } from '../physics/ship';
@@ -513,9 +514,9 @@ export function drawPredictions() {
   ctx.globalAlpha = 1;
   const stopAt = cur.contactT ?? (S.rt.aground ? null : cur.groundT);          // on the bottom already: nothing to predict
   if (stopAt !== null) {
-    const p = cur.poses[cur.poses.length - 1];
-    ctx.save(); bodyTransform(p); hullPath(); ctx.strokeStyle = C.warn; ctx.lineWidth = px(2); ctx.setLineDash([px(5), px(3)]); ctx.stroke(); ctx.restore();
-    ghostLabels.push({ n: p.n, e: p.e, text: `${cur.contactT !== null ? 'CONTACT' : 'AGROUND'} ${stopAt.toFixed(0)} s`, color: C.warn });
+    const p = cur.poses[cur.poses.length - 1], land = landing(cur, S.berth.target, SHIP), col = land ? C.guide : C.warn;
+    ctx.save(); bodyTransform(p); hullPath(); ctx.strokeStyle = col; ctx.lineWidth = px(2); ctx.setLineDash([px(5), px(3)]); ctx.stroke(); ctx.restore();
+    ghostLabels.push({ n: p.n, e: p.e, text: `${land ? 'LANDING' : cur.contactT !== null ? 'CONTACT' : 'AGROUND'} ${stopAt.toFixed(0)} s`, color: col });
   }
 }
 
@@ -964,6 +965,7 @@ export function drawOverlay() {
 
 export const ALT_SHORT: Record<Alt, string> = { current: 'AS SET', port: 'TURN PORT', stbd: 'TURN STBD', crash: 'CRASH STOP', coast: 'STOP RPM' };
 export function trackOutcome(t: Track): { text: string; bad: boolean } {
+  if (landing(t, S.berth.target, SHIP)) return { text: `lands in ${t.contactT!.toFixed(0)} s`, bad: false };
   if (t.contactT !== null) return { text: `contact in ${t.contactT.toFixed(0)} s`, bad: true };
   if (S.rt.aground) return { text: 'aground', bad: true };
   if (t.groundT !== null) return { text: `aground in ${t.groundT.toFixed(0)} s`, bad: true };

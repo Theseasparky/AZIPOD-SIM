@@ -1,6 +1,7 @@
 // Guided exercises: a scenario, a ship and objectives, ending in a debrief that sets what the player did
-// beside a reference. There is no score and no pass or fail: no authoritative numeric standard exists for
-// these manoeuvres, so a grade would be invented. The debrief reports; the player judges.
+// beside a reference. There is no score: no authoritative numeric standard exists for these manoeuvres. Where
+// the simulator has a limit of its own, or a published one, the row says how the figure stands against it; the
+// rows without one only report.
 import { sgn } from '../ui/format';
 import { approachSpeed, displacement } from '../physics/berths';
 import { DEG, KN } from '../physics/consts';
@@ -12,12 +13,20 @@ import { AIR_BRAKE_N } from '../physics/units/shaft';
 import { guideSpeed } from './align';
 import { wayOff } from './context';
 import type { Ctx } from './context';
-import type { Exercise, Row } from './types';
+import type { Exercise, Row, Verdict } from './types';
 
 /** Measures one thing over a run. */
 export interface Acc {
   update(c: Ctx, rt: Runtime, dt: number): void;
   row(c: Ctx): Row;
+}
+
+/** x against its limit: over it by up to half is borderline (the closing-speed tip speaks up at the same 1.5×). */
+const judge = (x: number, limit: number, word: Verdict, edge = 1.5 * limit): Verdict | undefined => (Number.isNaN(x) ? undefined : x <= limit ? 'OK' : x <= edge ? 'borderline' : word);
+/** The run as a whole: no better than its worst figure; null where nothing was judged. */
+export function overall(rows: readonly Row[]): Verdict | null {
+  const v = rows.flatMap(r => r.verdict ?? []);
+  return v.find(x => x !== 'OK' && x !== 'borderline') ?? v.find(x => x === 'borderline') ?? v[0] ?? null;
 }
 
 const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
@@ -75,6 +84,7 @@ export const METRICS: Record<string, (c0: Ctx) => Acc> = {
       row: c => ({
         label: 'Landing speed', you: Number.isNaN(vn) ? 'not landed' : `${(vn * 100).toFixed(0)} cm/s`,
         ref: `the simulator's limit for her displacement is ${(approachSpeed(displacement(c.spec)) * 100).toFixed(0)} cm/s`,
+        verdict: judge(vn, approachSpeed(displacement(c.spec)), 'too fast'),
       }),
     };
   },
@@ -83,15 +93,15 @@ export const METRICS: Record<string, (c0: Ctx) => Acc> = {
     let worst = NaN;
     return {
       update: (_c, rt) => { for (const e of rt.contactLog) if (e.t >= c0.t && !(worst >= e.maxDefl)) worst = e.maxDefl; },
-      row: () => ({ label: 'Fender squeeze', you: Number.isNaN(worst) ? '–' : `${(worst * 100).toFixed(0)} % of rated`, ref: 'rated deflection is 100 %' }),
+      row: () => ({ label: 'Fender squeeze', you: Number.isNaN(worst) ? '–' : `${(worst * 100).toFixed(0)} % of rated`, ref: 'rated deflection is 100 %', verdict: judge(worst, 1, 'overloaded', 1) }),
     };
   },
   /** The worst closing speed in the last 30 m, against the guideline for that distance. */
   closing: () => {
-    let worst = 0;
+    let worst = NaN;
     return {
-      update: c => { for (const q of c.quay) if (Number.isFinite(q.d) && q.d < 30 && q.d > 1) worst = Math.max(worst, q.closing / guideSpeed(c.spec, q.d)); },
-      row: () => ({ label: 'Closing speed in the last 30 m', you: `${worst.toFixed(1)}× the guideline`, ref: 'the guideline is half the distance in cm/s (Ishihata): 1.0× is on it' }),
+      update: c => { for (const q of c.quay) if (Number.isFinite(q.d) && q.d < 30 && q.d > 1) worst = Math.max(worst || 0, q.closing / guideSpeed(c.spec, q.d)); },
+      row: () => ({ label: 'Closing speed in the last 30 m', you: Number.isNaN(worst) ? 'never that near' : `${worst.toFixed(1)}× the guideline`, ref: 'the guideline is half the distance in cm/s (Ishihata): 1.0× is on it', verdict: judge(worst, 1, 'too fast') }),
     };
   },
 };
@@ -111,7 +121,7 @@ Object.assign(METRICS, {
     let worst = 0, mbl = NaN;
     return {
       update: (c: Ctx) => { if (c.tow) { worst = Math.max(worst, c.tow.T); mbl = c.tow.mbl; } },
-      row: (): Row => ({ label: 'Peak line tension', you: `${(worst / 9.81e3).toFixed(0)} t (${(100 * worst / mbl).toFixed(0)} % of its breaking load)`, ref: 'a line at up to 45° to the ship can put 140 % of the bollard pull on the deck fitting (Robert Allan)' }),
+      row: (): Row => ({ label: 'Peak line tension', you: `${(worst / 9.81e3).toFixed(0)} t (${(100 * worst / mbl).toFixed(0)} % of its breaking load)`, verdict: judge(worst / mbl, 0.8, 'too much', 1), ref: 'a line at up to 45° to the ship can put 140 % of the bollard pull on the deck fitting (Robert Allan)' }),
     };
   },
   /** Whether the line was let go. */
@@ -147,7 +157,7 @@ Object.assign(METRICS, {
     let path = 0;
     return {
       update: (c: Ctx, _rt: Runtime, dt: number) => { path += c.sog * dt; },
-      row: (c: Ctx): Row => ({ label: 'Track reach', you: `${(path / c.spec.L).toFixed(1)} L`, ref: 'the IMO criterion is under 15 L in a full astern crash stop; up to 20 L for low-powered large-displacement vessels, with approval (via ABS)' }),
+      row: (c: Ctx): Row => ({ label: 'Track reach', you: `${(path / c.spec.L).toFixed(1)} L`, verdict: judge(path / c.spec.L, 15, 'too far', 20), ref: 'the IMO criterion is under 15 L in a full astern crash stop; up to 20 L for low-powered large-displacement vessels, with approval (via ABS)' }),
     };
   },
   /** Heading change since the run began, with nothing said about it: a ship with way on that goes astern may sheer off her heading. */
@@ -220,6 +230,8 @@ export class ExRun {
     this.cmd0 = c0.units.map(u => ({ alpha: u.cmdAlpha, rpm: u.cmdRpm }));
   }
 
+  get beganAt() { return this.t0; }
+  get endedAt() { return this.last; }
   /** Simulated seconds since measuring began. */
   get elapsed() { return this.started ? Math.max(0, this.last - this.t0) : 0; }
 

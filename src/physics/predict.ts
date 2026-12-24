@@ -38,7 +38,9 @@ export interface PredictJob {
   shipFenders?: ShipFender[];
 }
 export interface Pose { t: number; n: number; e: number; psi: number; u: number; v: number; r: number }
-export interface Track { alt: Alt; poses: Pose[]; stopT: number | null; stopDist: number; dist: number; contactT: number | null; groundT: number | null }
+export interface Track { alt: Alt; poses: Pose[]; stopT: number | null; stopDist: number; dist: number; contactT: number | null; groundT: number | null;
+  /** What she touches first there (none: a fender), and how fast she closes it [m/s]. */
+  hit?: { with?: string; vn: number } }
 
 export interface ScenarioWorld { obstacles: Obstacle[]; fenders: Fender[]; bollards: Pt[]; depthAt: DepthField; current: (kn: number, set: number) => (n: number, e: number) => [number, number]; index?: HarbourIndex }
 
@@ -73,7 +75,7 @@ export function runPrediction(spec: ShipSpec, job: PredictJob, sw: ScenarioWorld
       if (alt === 'coast') cmd.pods.forEach(p => (p.rpm = 0));
     }
     const poses: Pose[] = [];
-    let stopT: number | null = null, contactT: number | null = null, groundT: number | null = null, dist = 0, stopDist = 0;
+    let stopT: number | null = null, contactT: number | null = null, groundT: number | null = null, dist = 0, stopDist = 0, hit: Track['hit'];
     let lastN = st.n, lastE = st.e, nextRec = 0;
     const t0 = st.t;
     for (let t = 0; t <= job.horizon + 1e-9; t += dt) {
@@ -82,7 +84,7 @@ export function runPrediction(spec: ShipSpec, job: PredictJob, sw: ScenarioWorld
         nextRec += 1;
         if (!startsInContact && Math.round(t) % 2 === 0) {
           contactForces(st, sw.obstacles, sw.fenders, probe, sw.index, job.shipFenders);
-          if (probe.active) { contactT = t; break; }
+          if (probe.active) { contactT = t; const q = probe.points.reduce((a, b) => (b.vn < a.vn ? b : a)); hit = { with: q.with, vn: Math.max(0, -q.vn) }; break; }
         }
         if ((world.aground ?? 0) > 0.05) { groundT = t; break; }
       }
@@ -103,6 +105,6 @@ export function runPrediction(spec: ShipSpec, job: PredictJob, sw: ScenarioWorld
       }
     }
     void t0;
-    return { alt, poses, stopT, stopDist, dist, contactT, groundT };
+    return { alt, poses, stopT, stopDist, dist, contactT, groundT, ...(hit ? { hit } : {}) };
   });
 }

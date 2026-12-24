@@ -11,14 +11,14 @@ import { CONTENT } from '../guide/content';
 import { Coach } from '../guide/coach';
 import { guideCtx } from '../guide/context';
 import type { Ctx } from '../guide/context';
-import { ExRun } from '../guide/exercises';
+import { ExRun, overall } from '../guide/exercises';
 import { appliesTo, familyOf } from '../guide/families';
 import { Runner } from '../guide/procedures';
 import { RULES } from '../guide/rules';
 import { SRC } from '../guide/sources';
 import { fill } from '../guide/tokens';
 import { dockingStick, ghostFromStick, tugOrders } from '../guide/vectors';
-import type { Card, Claim, Conf, Exercise, Fam, Level, Procedure, Row } from '../guide/types';
+import type { Card, Claim, Conf, Exercise, Fam, Level, Procedure, Row, Verdict } from '../guide/types';
 
 const $ = (id: string) => document.getElementById(id)!;
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -70,8 +70,10 @@ const draftChip = (k: { review: string }) => (k.review === 'draft' ? '<span clas
 function cardHtml(k: Card, level: Level, title = true) {
   return `${title ? `<p class="coach-title">${esc(k.title)}${level === 'explain' ? draftChip(k) : ''}</p>` : ''}<p class="coach-brief">${esc(fill(k.brief, SHIP))}</p>${level === 'explain' ? explainHtml(k) : ''}`;
 }
+const verdictChip = (v: Verdict) => `<span class="gc v-${v === 'OK' ? 'ok' : v === 'borderline' ? 'edge' : 'over'}">${v}</span>`;
+const overallHtml = (rows: Row[]) => { const v = overall(rows); return v ? `<p class="coach-overall">Overall: ${verdictChip(v)}</p>` : ''; };
 const rowsHtml = (rows: Row[]) => `<div class="coach-rows">${rows.map(r =>
-  `<div class="coach-row2"><span class="k">${esc(r.label)}</span><b>${esc(r.you)}</b>${r.ref ? `<span class="ref">${esc(r.ref)}</span>` : ''}</div>`).join('')}</div>`;
+  `<div class="coach-row2"><span class="k">${esc(r.label)}</span><b>${esc(r.you)}${r.verdict ? ` ${verdictChip(r.verdict)}` : ''}</b>${r.ref ? `<span class="ref">${esc(r.ref)}</span>` : ''}</div>`).join('')}</div>`;
 
 // ---------------------------------------------------------------- the panel
 const otherPanelOpen = () => ['p-lines', 'p-tugs', 'p-dmg', 'p-lock'].some(id => !$(id).hidden);
@@ -110,7 +112,7 @@ function exView(s: Extract<Session, { kind: 'ex' }>, level: Level) {
   if (run.finished) {
     return {
       head: 'Coach: debrief',
-      body: `<p class="coach-title">${esc(ex.title)}${run.timedOut ? ': time ran out' : ''}</p>${rowsHtml(rows)}<p class="hint">No score: the references are published figures and this model's own limits. Judge it against them.</p>${level === 'explain' ? claimsHtml(ex.real) : ''}`,
+      body: `<p class="coach-title">${esc(ex.title)}${run.timedOut ? ': time ran out' : ''}</p>${overallHtml(rows)}${rowsHtml(rows)}<p class="hint">Judged against the limit each line names: a published figure, or this model's own. Lines without one only report.</p>${level === 'explain' ? claimsHtml(ex.real) : ''}`,
       btns: btn('again', 'AGAIN') + btn('close', 'CLOSE') + btn('more', level === 'explain' ? 'LESS' : 'MORE'),
     };
   }
@@ -154,6 +156,10 @@ function closePanel() {
   $('p-coach').hidden = true; pinned = false; deferred = false; shown = '';
   $('b-coach').classList.remove('on');
 }
+/** An exercise is being run or debriefed. */
+export const exerciseOn = () => session?.kind === 'ex';
+/** For 30 s after an exercise is over: when its measuring began; else null. */
+export const exerciseOver = (t: number) => { if (session?.kind !== 'ex' || !session.run.finished) return null; const r = session.run; return t - r.endedAt < 30 ? r.beganAt : null; };
 const endSession = () => { session = null; if (view === 'proc' || view === 'ex') view = 'idle'; };
 
 function startProc(id: string) {
