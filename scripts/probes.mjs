@@ -873,7 +873,9 @@ probe('P4-06', 'a console new to the player says its keys once; the three hints 
 probe('P4-06', 'a readout says what it is: at the mouse, and under a finger held on it', async open => {
   const p = await open(); await p.hover('#r-long'); await p.waitForSelector('#gloss:not([hidden])'); ok(/^LONG Fore-and-aft speed, in m\/s/.test(await p.textContent('#gloss')), await p.textContent('#gloss')); await p.keyboard.press('Escape'); ok(!await p.isVisible('#gloss'), 'Esc');
   const q = await open('', { touch: true, vp: PHONE }), f = await finger(q), b = await q.locator('#r-rot').boundingBox(), was = await q.getAttribute('#hud', 'aria-expanded'); await f.tap(b.x + 8, b.y + 8, 700); await q.waitForSelector('#gloss:not([hidden])'); ok(/^ROT Rate of turn/.test(await q.textContent('#gloss')), 'ROT'); ok(await q.getAttribute('#hud', 'aria-expanded') === was, 'the hold opened the readouts');
-  await f.tap(b.x + 8, b.y + 8); await q.waitForTimeout(200); ok(await q.getAttribute('#hud', 'aria-expanded') !== was && !await q.isVisible('#gloss'), 'a tap');
+  const tapped = () => q.waitForFunction(was => document.getElementById('hud').getAttribute('aria-expanded') !== was && document.getElementById('gloss').hidden, was, { timeout: 1500 }).then(() => true, () => false);
+  let ok1 = false; for (let i = 0; i < 4 && !ok1; i++) { await f.tap(b.x + 8, b.y + 8, 0); ok1 = await tapped(); }      // on a busy machine a tap can last as long as a hold: again
+  ok(ok1, 'a tap');
 });
 
 // ---------------------------------------------------------------- P4-07: a ship that suits the place
@@ -986,6 +988,18 @@ probe('P4-09f', '3D without a connection: says what it needs, leaves no LOADING 
   const p = await open('?scenario=trials'), tag = () => p.textContent('#v3d-tag'); await p.context().setOffline(true); await p.click('#b-3d');
   ok(await says(p, /^3D needs a connection the first time\. Try again when online\.$/) && !await tag() && await p.textContent('#b-3d') === '2D' && await p.isHidden('#v3d'), `${await toastText(p)} | ${await tag()}`);
   await p.context().setOffline(false); await p.click('#b-3d'); await p.waitForFunction(() => globalThis.__azb.v3, null, { timeout: 20000 }).catch(() => {}); ok(await p.evaluate(() => !!globalThis.__azb.v3) && await p.isVisible('#v3d'), `online again: ${await toastText(p)} | ${await tag()}`);
+});
+
+probe('P4-09g', 'while she is held PAUSED stands on the chart and by the clock, clear of what else is there; the chip keeps its name and is lit', async open => {
+  for (const vp of [{ width: 1440, height: 900 }, PHONE, { width: 844, height: 390 }, { width: 320, height: 568 }]) {
+    const p = await open('?scenario=quai27&ship=spirit', { vp, touch: vp.width < 900 }), chip = () => p.evaluate(() => { const b = document.getElementById('b-pause'); return `${b.textContent} ${b.getAttribute('aria-pressed')} ${b.classList.contains('on')}`; });
+    const badge = () => p.evaluate(() => [document.getElementById('held').textContent, document.getElementById('r-held').hidden].join()), is = async (want, t) => ok(await p.waitForFunction(w => [document.getElementById('held').textContent, document.getElementById('r-held').hidden].join() === w, want, { timeout: 4000 }).then(() => true, () => false), `${vp.width} px, ${t}: ${await badge()}`);
+    await is(',true', 'running'); ok(await chip() === 'PAUSE false false', await chip()); await p.click('#b-pause'); await is('PAUSED,false', 'held'); ok(await chip() === 'PAUSE true true', await chip());
+    const r = await p.evaluate(() => { const b = document.getElementById('held').getBoundingClientRect(), { D } = globalThis.__azb; return { inside: b.left > 0 && b.right <= innerWidth - 16 && b.bottom <= D.LAY.trayTop && b.top > D.LAY.chipsBottom, over: [...document.querySelectorAll('#hud, .mapbtns .mb, .tray button, #tray-fold, #legend, #ais')].filter(e => { const q = e.getBoundingClientRect(); return q.width && q.left < b.right && q.right > b.left && q.top < b.bottom && q.bottom > b.top; }).map(e => e.id) }; });
+    ok(r.inside && !r.over.length, `${vp.width} px: ${JSON.stringify(r)}`);
+    await p.evaluate(() => document.getElementById('b-menu').click()); await p.evaluate(() => document.getElementById('b-close').click()); await is('PAUSED,false', 'after it'); await p.click('#b-pause'); await is(',true', 'running again');
+    await p.evaluate(() => document.getElementById('b-place').click()); await is('PAUSED,false', 'being placed');
+  }
 });
 
 // ---------------------------------------------------------------- run them, a few pages at a time

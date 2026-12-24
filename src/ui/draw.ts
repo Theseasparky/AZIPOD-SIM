@@ -154,6 +154,8 @@ export function drawChartMarks() {
 }
 const DISCLAIMER = 'NOT FOR NAVIGATION';
 let noteLines = 1;
+/** How far the row of the scale is taken from the right: the north arrow, and the disclaimer where it lies there. */
+export let rowEnd = 26;
 const flag = document.getElementById('r-flag')!;
 /** Where the chart is from, always on screen. Where it does not fit on one line it is broken between its parts, and the
  *  disclaimer has the last line to itself. */
@@ -188,7 +190,7 @@ function drawNote() {
   const alarm = H <= 520 && !flag.hidden ? 44 : 0;
   const low = y - 13 < LAY.chipsBottom + alarm, fits = Math.max(1, Math.floor((y - LAY.chipsBottom - alarm) / 13));
   if (low) lines.splice(0, lines.length, DISCLAIMER); else lines.splice(0, lines.length - fits);
-  noteLines = lines.length;
+  noteLines = lines.length; rowEnd = 26 + (low ? w(DISCLAIMER) + 10 : 0);
   lines.forEach((l, i) => {
     const yl = low ? LAY.trayTop - 2 : y - 13 * (lines.length - 1 - i), xl = low ? W - LAY.padR - 26 - w(l) : x;
     ctx.fillStyle = C['panel-solid']; ctx.globalAlpha = 0.8; ctx.fillRect(xl - 3, yl - 13, w(l) + 6, i < lines.length - 1 ? 13 : 15); ctx.globalAlpha = 1;

@@ -430,7 +430,8 @@ function updateHud() {
     ? SHIP.pods.reduce((a, p) => a + p.P, 0) + SHIP.bowThruster.P + (SHIP.sternThruster?.P ?? 0) : st.avail;
   $('r-pwr').textContent = `Power ${fmtPowerOf(used, avail)}${st.limited ? ' limited' : ''}`;
   const t = Math.floor(rt.state.t);
-  $('r-time').textContent = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')} ${speedText(SPEEDS[S.speedIdx], pace.slow)}${S.paused ? ' paused' : ''}`;
+  $('r-time').textContent = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')} ${speedText(SPEEDS[S.speedIdx], pace.slow)}`;
+  showHeld();
   updateFlag();
   if (station) station.update(); else { updateTray(); heelAz.draw(); }
   if (folded()) drawFold();
@@ -468,6 +469,12 @@ function updateFlag() {
   flag.hidden = true;
 }
 
+/** While she is held, PAUSED stands beside the clock and on the chart (in the row of the scale, or over the 3D view). */
+function showHeld() {
+  const on = S.paused && !sheetOpen(), el = $('held'), only3d = S.disp.view === '3d'; $('r-held').hidden = !on;
+  if (!!el.textContent !== on) el.textContent = on ? 'PAUSED' : '';
+  if (on) { el.style.right = `${D.LAY.padR + (only3d ? 0 : D.rowEnd)}px`; el.style.bottom = `${innerHeight - D.LAY.trayTop + (only3d ? 26 : 9)}px`; }
+}
 let legendOpen = !matchMedia('(max-width: 600px), (max-height: 520px)').matches;
 let legendHtml = '';
 function updateLegend() {
@@ -1164,7 +1171,7 @@ function syncButtons() {
   $('b-cam').hidden = S.disp.view === '2d';
   $('b-cam').textContent = CAMS.find(c => c[0] === S.disp.cam)?.[1] ?? 'BRIDGE';
   // the button is the player's own hold; while she is being placed there is nothing for it to do
-  $('b-pause').textContent = pause.has('user') || pause.has('place') || pause.has('replay') ? 'RUN' : 'PAUSE';
+  tog('b-pause', pause.has('user') || pause.has('place') || pause.has('replay'));
   ($('b-pause') as HTMLButtonElement).disabled = pause.has('place') || pause.has('replay'); tog('b-rewind', pause.has('replay'));
   showSpeed();
   $('b-hdg').setAttribute('aria-pressed', String(S.rt?.dp.hdgHold ?? false));
@@ -1262,7 +1269,7 @@ const keyClass = (t: EventTarget | null): KeyClass => {
   return 'none';
 };
 /** Something is open over the bridge: the keys belong to it. */
-const modalOpen = () => welcomeOpen() || helpOpen() || askOpen() || !$('sheet').hidden || !$('start-bar').hidden;
+const sheetOpen = () => welcomeOpen() || helpOpen() || askOpen() || !$('sheet').hidden, modalOpen = () => sheetOpen() || !$('start-bar').hidden;
 /** Esc: the topmost thing that can be closed. The first-run card has to be answered. */
 function closeTopmost() {
   if (helpOpen() || askOpen()) return;                                 // the browser closes it
