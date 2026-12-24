@@ -56,6 +56,7 @@ const INKS = ['port', 'stbd', 'warn', 'accent', 'guide', 'current', 'coast', 'cr
 for (const [name, set, min] of [['dark', base, 10], ['night', charts[2][1], 4.8], ['light', { ...base, ...block(LIGHT) }, 8]]) {
   least(set, `console, ${name}`, ['color-ink'], WELLS, min); least(set, `console, ${name}`, ['color-ink-2', 'color-muted', ...INKS], WELLS, 4.5);
   least(set, `console, ${name}`, ['color-ink'], ['color-paper-4'], 4.5); least(set, `console, ${name}`, ['color-accent-ink'], ['color-accent', 'color-accent-hi'], 4.5);
+  least(set, `console, ${name}`, ['color-accent', 'color-warn'], ['color-accent-well'], 4.5);
 }
 amber(charts[2][1], 'console, night', ['color-ink', 'color-ink-2', 'color-muted']);
 // the same with more contrast asked for: 7 to 1 for every text, 3 to 1 for the edge of a control; by night as far as amber goes
@@ -64,6 +65,7 @@ const plain = more(base, DAY), night = more(charts[2][1], DAY, NIGHT);
 for (const [name, set, a, b] of [['day', plain, 12, 7], ['dusk', more(charts[1][1], DAY, DUSK), 12, 7], ['night', { ...charts[2][1], ...block(MORE + NIGHT) }, 6, 5.5]]) { least(set, `more contrast, chart, ${name}`, ['ink'], ['water', 'panel-solid'], a); least(set, `more contrast, chart, ${name}`, ['muted'], ['water', 'panel-solid'], b); }
 for (const [name, set, a, b] of [['dark', plain, 12, 7], ['night', night, 6, 5.5], ['light', more({ ...base, ...block(LIGHT) }, DAY, LIGHT), 12, 7]]) {
   least(set, `more contrast, console, ${name}`, ['color-ink'], WELLS, a); least(set, `more contrast, console, ${name}`, ['color-ink-2', 'color-muted', ...INKS], WELLS, b); least(set, `more contrast, console, ${name}`, ['color-rule-2'], WELLS, 3);
+  least(set, `more contrast, console, ${name}`, ['color-accent', 'color-warn'], ['color-accent-well'], b);
 }
 amber(night, 'more contrast, night', ['ink', 'muted', 'sound-sh', 'color-ink', 'color-ink-2', 'color-muted']);
 // written twice, for the setting and for the device's own light or dark: the two must be the same

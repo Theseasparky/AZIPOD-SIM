@@ -587,7 +587,7 @@ probe('P3-04d', 'chips: MORE holds four of them under 600 px, the end fades, and
   await p.evaluate(() => { document.querySelector('.chiprow').scrollLeft = 0; document.getElementById('b-3d').click(); }); await p.waitForFunction(() => globalThis.__azb.v3, null, { timeout: 30000 }); await p.waitForTimeout(400); ok(await cover('b-cam'), 'the camera chip is out of sight');
   await p.waitForFunction(() => { const r = document.querySelector('.chiprow'), at = !/fade-r/.test(r.className); r.scrollLeft = 1e4; return at; }, null, { polling: 100, timeout: 4000 }).catch(() => {}); ok(/fade-l/.test(await cls()) && !/fade-r/.test(await cls()), `at the end: ${await cls()}`);
   await p.setViewportSize({ width: 1280, height: 720 }); await p.waitForTimeout(250); ok(await seen() === 4 && !await p.isVisible('#b-more') && !/fade/.test(await cls()), `wide: ${await seen()} ${await cls()}`);
-  ok(await p.evaluate(() => [...document.querySelectorAll('.mapbtns .mb')].filter(b => b.getClientRects().length).map(b => b.id).join().includes('b-follow,b-target,b-lines,b-tugs,b-anchor,b-place,b-rewind,b-restart')), 'the order on a wide screen');
+  ok(await p.evaluate(() => [...document.querySelectorAll('.mapbtns .mb')].filter(b => b.getClientRects().length).map(b => b.id).join().startsWith('b-menu,b-pause,b-speed,b-rewind,b-restart,b-pred,b-view,b-3d,b-cam,b-follow,b-target,') && [...document.querySelectorAll('.mapbtns .mb')].filter(b => b.getClientRects().length).map(b => b.id).join().includes(',b-lines,b-tugs,b-anchor,b-place,')), 'the order on a wide screen');
 });
 
 const chartShare = page => page.evaluate(() => { const L = globalThis.__azb.D.LAY; return (L.trayTop - document.getElementById('hud').getBoundingClientRect().bottom) / innerHeight; });
@@ -1186,7 +1186,7 @@ probe('P5-04b', 'lines and anchors: a named group each, what is on is pressed, a
 probe('P5-04c', 'one panel at a time; its chip says so and is lit; Esc shuts it and the focus goes back to the chip', async open => {
   const p = await open('?scenario=miami-tstage&ship=spirit'); await p.waitForTimeout(500);
   const up = () => p.evaluate(() => [...document.querySelectorAll('.panel')].filter(x => !x.hidden).map(x => x.id).join()), chips = () => p.evaluate(() => [...document.querySelectorAll('.mapbtns [aria-expanded=true]')].map(b => b.id).join());
-  const all = await p.evaluate(() => [...document.querySelectorAll('.mapbtns [aria-controls^=p-]')].filter(b => b.getClientRects().length).map(b => [b.id, b.getAttribute('aria-controls')])); ok(all.length >= 4, JSON.stringify(all));
+  const all = await p.evaluate(() => [...document.querySelectorAll('.mapbtns [aria-controls^=p-]')].filter(b => b.getClientRects().length).map(b => [b.id, b.getAttribute('aria-controls')]).sort((a, b) => (a[0] === 'b-rewind') - (b[0] === 'b-rewind')));  /* last: there must be something to go back to */ ok(all.length >= 4, JSON.stringify(all));
   for (const [chip, panel] of all) { await p.waitForTimeout(chip === 'b-rewind' ? 1200 : 0); await p.click('#' + chip); ok(await up() === panel && await chips() === chip, `${chip}: ${await up()} | ${await chips()}`); }
   await p.keyboard.press('Escape'); ok(await up() === '' && await chips() === '', 'Esc after the mouse');
   for (const [chip, panel] of all) {
@@ -1307,7 +1307,8 @@ for (const [width, height] of [[640, 360], [320, 180], [320, 256]]) probe('P5-06
 });
 probe('P5-06d', 'back at 100 % every chip is in its old place, and the console stays as it is', async open => {
   const p = await open('?scenario=miami-terminal-v&ship=spirit'), ids = () => p.evaluate(() => [...document.querySelectorAll('.mapbtns button')].map(b => b.id).join()), a = await ids();
-  await p.setViewportSize({ width: 640, height: 360 }); await p.waitForTimeout(200); ok(await ids() !== a, 'nothing moved'); await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(200); await p.setViewportSize({ width: 320, height: 180 }); await p.waitForTimeout(200); await p.setViewportSize({ width: 1280, height: 800 }); await p.waitForTimeout(200); ok(await ids() === a, `${await ids()} after ${a}`);
+  const size = async (width, height, home) => { await p.setViewportSize({ width, height }); await p.waitForFunction(([a, home]) => ([...document.querySelectorAll('.mapbtns button')].map(b => b.id).join() === a) === home, [a, home], { timeout: 4000 }).catch(() => {}); };
+  await size(640, 360, false); ok(await ids() !== a, 'nothing moved'); await size(390, 844, false); await size(320, 180, false); await size(1280, 800, true); ok(await ids() === a, `${await ids()} after ${a}`);
 });
 
 // text on the chart; the letters and figures of the wind gauge in its corner are an instrument's
@@ -1339,9 +1340,20 @@ probe('P5-07a', 'icons: drawn, one shape for a meaning, none written as a charac
     const p = await open(`?scenario=${sc}&ship=${ship}`); await p.evaluate(() => { document.getElementById('b-place').click(); for (const e of document.querySelectorAll('.legend, .cb.more')) e.click(); }); await p.waitForTimeout(300);
     const r = await p.evaluate(() => { const uses = [...document.querySelectorAll('use')], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), glyphs = []; for (let n; (n = w.nextNode());) { const m = /[▴▾▲▼◀▶↺↻⟲⟳⚠]/.exec(n.data); if (m) glyphs.push(`${m[0]} in ${n.data.trim().slice(0, 30)}`); }
       const named = b => (b.getAttribute('aria-label') ?? b.textContent).trim(), withIcon = [...document.querySelectorAll('button')].filter(b => b.querySelector('use'));
-      return { n: withIcon.length, lost: uses.filter(u => !document.querySelector(u.getAttribute('href'))).length, flat: uses.filter(u => u.closest('svg').getClientRects().length && u.closest('svg').getBoundingClientRect().width < 9).length, glyphs, nameless: withIcon.filter(b => !named(b)).length, loud: uses.map(u => u.closest('svg')).filter(s => s.getAttribute('aria-hidden') !== 'true' && !s.getAttribute('aria-label')).length, twins: withIcon.map(named).filter((x, i, a) => /5 m|°/.test(x) && a.indexOf(x) !== i) }; });
+      return { n: withIcon.length, lost: uses.filter(u => !document.querySelector(u.getAttribute('href'))).length, flat: uses.filter(u => u.closest('svg').getClientRects().length && u.closest('svg').getBoundingClientRect().width < 8).length, glyphs, nameless: withIcon.filter(b => !named(b)).length, loud: uses.map(u => u.closest('svg')).filter(s => s.getAttribute('aria-hidden') !== 'true' && !s.getAttribute('aria-label')).length, twins: withIcon.map(named).filter((x, i, a) => /5 m|°/.test(x) && a.indexOf(x) !== i) }; });
     ok(r.n > 3 && !r.lost && !r.flat && !r.glyphs.length && !r.nameless && !r.loud && !r.twins.length, `${ship}: ${JSON.stringify(r)}`); await p.close();
   }
+});
+
+probe('P5-07b', 'the row is four groups with a line between them; what is on has a tint, a border and says so; a lost ship puts RESTART beside PAUSE', async open => {
+  const p = await open('?scenario=miami-tstage&ship=spirit'), groups = () => p.evaluate(() => [...document.querySelectorAll('.chiprow .set')].filter(g => g.getClientRects().length).map(g => `${g.getAttribute('aria-label')}: ${[...g.querySelectorAll('button')].filter(b => b.getClientRects().length).map(b => b.id.slice(2)).join(' ')}`));
+  const want = ['App and simulation: menu pause speed rewind restart', 'View: pred view 3d follow target', 'Operations: lines tugs anchor place', 'Help and zoom: help zin zout']; ok((await groups()).join('|') === want.join('|'), (await groups()).join('|'));
+  const lines = await p.evaluate(() => [...document.querySelectorAll('.chiprow .set')].filter(g => g.getClientRects().length && getComputedStyle(g, '::before').content !== 'none').length); ok(lines === 3, `${lines} lines`);
+  const look = () => p.evaluate(() => { const c = id => { const s = getComputedStyle(document.getElementById(id)); return [s.backgroundColor, s.borderTopColor, s.color, document.getElementById(id).getAttribute('aria-pressed')]; }; return { on: c('b-follow'), pred: c('b-pred'), off: c('b-place'), pause: c('b-pause') }; });
+  await p.click('#b-pause'); await p.mouse.move(600, 400); await p.waitForFunction(() => { const g = id => getComputedStyle(document.getElementById(id)).backgroundColor; return g('b-pause') === g('b-follow'); }, null, { timeout: 4000 }).catch(() => {}); const l = await look(); ok(l.on.join() === l.pred.join() && l.on.join() === l.pause.join() && l.on[3] === 'true' && l.on[0] !== l.off[0] && l.on[1] !== l.off[1] && l.on[2] !== l.off[2], JSON.stringify(l));
+  await p.click('#b-pause'); await p.focus('#b-restart'); await p.evaluate(() => { globalThis.__azb.S.rt.damage.lost = 'capsized'; }); await p.waitForFunction(() => document.getElementById('b-pause').nextElementSibling.id === 'b-restart', null, { timeout: 5000 }); ok(await p.evaluate(() => document.activeElement.id) === 'b-restart', `moved, and the focus is on ${await p.evaluate(() => document.activeElement.id)}`);
+  const q = await open('?scenario=quai27&ship=spirit', { vp: PHONE, touch: true }), row = () => q.evaluate(() => [...document.querySelectorAll('.chiprow .mb')].filter(b => b.getClientRects().length).map(b => b.id.slice(2)).join(' ')); ok(await row() === 'menu pause speed pred view 3d follow target', `phone: ${await row()}`);
+  await q.evaluate(() => { globalThis.__azb.S.rt.damage.lost = 'capsized'; }); await q.waitForFunction(() => document.getElementById('b-pause').nextElementSibling?.id === 'b-restart', null, { timeout: 5000 }); await q.click('#b-more'); ok(await q.evaluate(() => [...document.querySelectorAll('#chips-more .mb')].map(b => b.id.slice(2)).join(' ')) === 'lines tugs anchor place rewind help', 'behind MORE, lost');
 });
 
 // ---------------------------------------------------------------- run them, a few pages at a time

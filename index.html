@@ -35,10 +35,10 @@
 <body>
 <!-- the icons: one shape for each meaning, in the colour of the text they stand in (src/ui/icons.ts) -->
 <svg hidden>
-  <symbol id="i-down" viewBox="0 0 16 16"><path d="M3.2 5.6h9.6L8 11z" fill="currentColor"/></symbol>
-  <symbol id="i-up" viewBox="0 0 16 16"><path d="M3.2 10.4h9.6L8 5z" fill="currentColor"/></symbol>
-  <symbol id="i-left" viewBox="0 0 16 16"><path d="M11 2.6v10.8L4 8z" fill="currentColor"/></symbol>
-  <symbol id="i-right" viewBox="0 0 16 16"><path d="M5 2.6v10.8L12 8z" fill="currentColor"/></symbol>
+  <symbol id="i-down" viewBox="2.5 2.5 11 11"><path d="M3.2 5.6h9.6L8 11z" fill="currentColor"/></symbol>
+  <symbol id="i-up" viewBox="2.5 2.5 11 11"><path d="M3.2 10.4h9.6L8 5z" fill="currentColor"/></symbol>
+  <symbol id="i-left" viewBox="2.5 2.5 11 11"><path d="M11 2.6v10.8L4 8z" fill="currentColor"/></symbol>
+  <symbol id="i-right" viewBox="2.5 2.5 11 11"><path d="M5 2.6v10.8L12 8z" fill="currentColor"/></symbol>
   <symbol id="i-cw" viewBox="0 0 16 16"><path d="M13.2 8.6A5.3 5.3 0 1 1 11.8 4.3M12.4 1.4v3.4H9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-ccw" viewBox="0 0 16 16"><path d="M2.8 8.6A5.3 5.3 0 1 0 4.2 4.3M3.6 1.4v3.4H7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-warn" viewBox="0 0 16 16"><path d="M8 2.2 14.4 13.4H1.6zM8 6.4v3.2M8 11.4v.1" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
@@ -76,39 +76,46 @@
     <div class="hud-row env">
       <span id="r-wind">Wind —</span><span id="r-cur">Current —</span><span id="r-depth">—</span><span id="r-heel"></span><span id="r-pwr">Power —</span><span><span id="r-time">00:00</span><b class="held" id="r-held" hidden>PAUSED</b></span>
     </div>
-    <button class="more" id="b-hud" type="button" aria-expanded="false" aria-label="More readouts: wind, current, depth and power"><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></button>
+    <button class="more" id="b-hud" type="button" aria-expanded="false" aria-label="More readouts: wind, current, depth and power"><svg class="i tri" aria-hidden="true"><use href="#i-down"/></svg></button>
   </section>
 
   <nav class="mapbtns" aria-label="Chart and simulation">
     <div class="chiprow">
-    <button id="b-menu" class="mb">MENU</button>
-    <button id="b-install" class="mb on" hidden>INSTALL</button>
-    <button id="b-pause" class="mb">PAUSE</button>
-    <button id="b-speed" class="mb">1×</button>
-    <button id="b-pred" class="mb on">PRED</button>
-    <button id="b-view" class="mb">N-UP</button>
-    <button id="b-3d" class="mb">2D</button>
-    <button id="b-cam" class="mb" hidden>BRIDGE</button>
-    <button id="b-follow" class="mb on" aria-pressed="true">FOLLOW</button>
-    <button id="b-target" class="mb" hidden>TARGET</button>
-    <span class="chips-more" id="chips-more">
-    <button id="b-lines" class="mb" hidden>LINES</button>
-    <button id="b-tugs" class="mb" hidden>TUGS</button>
-    <button id="b-anchor" class="mb">ANCHOR</button>
-    <button id="b-place" class="mb">PLACE</button>
-    <button id="b-rewind" class="mb">REWIND</button>
-    <button id="b-restart" class="mb">RESTART</button>
-    <button id="b-help" class="mb sq" aria-haspopup="dialog">?</button>
-    </span>
-    <button id="b-own" class="mb" hidden>CUSTOM START · RESET</button>
-    <button id="b-bridge" class="mb" hidden>BRIDGES</button>
-    <button id="b-lock" class="mb" hidden>LOCK</button>
-    <button id="b-ais" class="mb" hidden>AIS</button>
-    <button id="b-dmg" class="mb" hidden>DAMAGE</button>
-    <button id="b-coach" class="mb" hidden>COACH</button>
-    <span class="zoom"><button id="b-zin" class="mb sq" aria-label="Zoom in" title="Zoom in">+</button><button id="b-zout" class="mb sq" aria-label="Zoom out" title="Zoom out">−</button></span>
+      <span class="set" role="group" aria-label="App and simulation">
+        <button id="b-menu" class="mb">MENU</button>
+        <button id="b-install" class="mb on" hidden>INSTALL</button>
+        <button id="b-pause" class="mb">PAUSE</button>
+        <button id="b-speed" class="mb">1×</button>
+        <button id="b-rewind" class="mb">REWIND</button>
+        <button id="b-restart" class="mb">RESTART</button>
+        <button id="b-own" class="mb" hidden>CUSTOM START · RESET</button>
+      </span>
+      <span class="set" role="group" aria-label="View">
+        <button id="b-pred" class="mb on">PRED</button>
+        <button id="b-view" class="mb">N-UP</button>
+        <button id="b-3d" class="mb">2D</button>
+        <button id="b-cam" class="mb" hidden>BRIDGE</button>
+        <button id="b-follow" class="mb on" aria-pressed="true">FOLLOW</button>
+        <button id="b-target" class="mb" hidden>TARGET</button>
+        <button id="b-ais" class="mb" hidden>AIS</button>
+      </span>
+      <span class="set" role="group" aria-label="Operations">
+        <button id="b-lines" class="mb" hidden>LINES</button>
+        <button id="b-tugs" class="mb" hidden>TUGS</button>
+        <button id="b-anchor" class="mb">ANCHOR</button>
+        <button id="b-place" class="mb">PLACE</button>
+        <button id="b-bridge" class="mb" hidden>BRIDGES</button>
+        <button id="b-lock" class="mb" hidden>LOCK</button>
+        <button id="b-dmg" class="mb" hidden>DAMAGE</button>
+      </span>
+      <span class="set" role="group" aria-label="Help and zoom">
+        <button id="b-coach" class="mb" hidden>COACH</button>
+        <button id="b-help" class="mb sq" aria-haspopup="dialog">?</button>
+        <span class="zoom"><svg class="i" aria-hidden="true"><use href="#i-zoom"/></svg><button id="b-zin" class="mb sq" aria-label="Zoom in" title="Zoom in">+</button><button id="b-zout" class="mb sq" aria-label="Zoom out" title="Zoom out">−</button></span>
+      </span>
     </div>
     <button id="b-more" class="mb" aria-expanded="false" aria-controls="chips-more">MORE</button>
+    <span class="chips-more" id="chips-more" role="group" aria-label="More buttons" hidden></span>
   </nav>
 
   <div class="alerts" id="alerts-shown" role="group" aria-label="Alerts"><button class="flag n" id="alerts-n" type="button" aria-expanded="false" hidden></button></div>
@@ -134,7 +141,7 @@
   </div>
 
   <aside class="ais" id="ais" hidden aria-label="AIS targets">
-    <div class="ais-head"><span class="tag">AIS</span><button class="ais-rng" id="ais-rng" aria-label="Mini map range">AUTO</button><button class="ais-fold" id="ais-head" aria-expanded="false" aria-label="Show or hide the mini map"><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></button></div>
+    <div class="ais-head"><span class="tag">AIS</span><button class="ais-rng" id="ais-rng" aria-label="Mini map range">AUTO</button><button class="ais-fold" id="ais-head" aria-expanded="false" aria-label="Show or hide the mini map"><svg class="i tri" aria-hidden="true"><use href="#i-down"/></svg></button></div>
     <div class="ais-body"><canvas class="ais-map" id="ais-map" role="img" aria-label="AIS mini map: own ship in the middle, tap a ship for its details"></canvas><div class="ais-info" id="ais-info"></div></div>
   </aside>
 

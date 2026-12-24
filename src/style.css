@@ -34,7 +34,8 @@ button, summary, input[type=checkbox] { touch-action: manipulation; }
 :root[data-console="light"] :is(.hud, .mapbtns, .alerts, .tray, .panel, .legend, .toast, .sheet, .gate, .ais, .edit-bar) { color-scheme: light; }
 
 /* A press area that reaches past a button is measured from inside its border: hence the odd pixel in the insets.
-   controls: a quiet well with a hairline border, a real one so that forced colours keep it; the signal colour marks what is on */
+   controls: a quiet well with a hairline border, a real one so that forced colours keep it; the signal colour marks what is on,
+   as its text, its border and a tint of its ground */
 .mb, .cb, .x, .rev, .lrow .btns button, .seg button, .chips button, .ais-rng, .ais-fold, select.pick {
   background: var(--color-paper-3); border: var(--rule-hair) solid var(--color-rule-2); color: var(--color-ink);
   border-radius: var(--radius-ctl); font: 400 var(--text-xs)/1 var(--font-body); letter-spacing: 0.01em;
@@ -46,7 +47,7 @@ button, summary, input[type=checkbox] { touch-action: manipulation; }
 .mb.on, .mb[aria-pressed="true"], .mb[aria-expanded="true"], .cb[aria-pressed="true"], .cb.on, .rev[aria-pressed="true"],
 .lrow .btns button[aria-pressed="true"], .seg button[aria-pressed="true"], .chips button[aria-pressed="true"],
 .st-gen .dpmode .cb.on, .st-gen .dpref .cb.on {
-  color: var(--color-accent); border-color: var(--color-accent);
+  color: var(--color-accent); border-color: var(--color-accent); background: var(--color-accent-well);
 }
 .mb:active, .cb:active, .rev:active, .seg button:active, .chips button:active, .lrow .btns button:active { transform: translateY(1px); }
 .cb.warn, .rev[aria-pressed="true"] { color: var(--color-warn); }
@@ -80,7 +81,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .hud.no-lat .lat { display: none; }
 .env { font-size: var(--text-xs); font-weight: 400; color: var(--color-muted); gap: var(--space-3xs) 18px; align-items: baseline; }
 .hud .more { position: absolute; right: 0; bottom: 0; width: 34px; height: 26px; padding: 0; background: none; border: 0; }
-.hud .more .i { position: absolute; right: 9px; bottom: 2px; color: var(--color-muted); }
+.hud .more .i { position: absolute; right: 11px; bottom: 4px; color: var(--color-muted); }
 .hud.open .more .i, .ais-fold[aria-expanded="false"] .i { transform: rotate(180deg); }
 .hud .more:focus-visible { outline-offset: -3px; }
 @media (pointer: coarse) { .hud .more { width: 46px; height: 46px; } }
@@ -104,7 +105,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 
 /* an icon in a line of text, or on a button with a name of its own */
 .i { width: 1em; height: 1em; flex: none; vertical-align: -0.14em; }
+.i.tri { width: 0.7em; height: 0.7em; vertical-align: 0; }
 .nb .i { width: 18px; height: 18px; display: block; margin: auto; }
+.nb .i.tri { width: 13px; height: 13px; }
 
 /* ---------- chart and sim buttons: one scrollable chip row under the readouts ---------- */
 .mapbtns { position: absolute; z-index: var(--z-raised); left: 0; right: 0; top: var(--hudH, 120px); display: flex; align-items: center; pointer-events: none; }
@@ -112,6 +115,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
   flex: 1; min-width: 0; display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 6px;
   overflow-x: auto; scrollbar-width: none; padding: 6px var(--gutR) 6px var(--gutL); --fl: 0px; --fr: 0px;
 }
+/* four groups with a line between them; one with nothing in it to show is not there */
+.set { display: flex; align-items: center; gap: 6px; flex: none; }
+.set:not(:has(> .mb:not([hidden]), > .zoom)) { display: none; }
+.set:not(:first-child)::before { content: ""; width: 2px; height: 20px; margin: 0 1px; border-radius: 1px; background: var(--color-paper-3); box-shadow: 0 0 0 1px var(--color-rule-2); }
+.set:last-child { margin-left: auto; }
 .chiprow::-webkit-scrollbar { display: none; }
 .chiprow.fade-l { --fl: 28px; }
 .chiprow.fade-r { --fr: 28px; }
@@ -119,13 +127,15 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--fl), #000 calc(100% - var(--fr)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--fl), #000 calc(100% - var(--fr)), transparent);
 }
 .mapbtns .mb { pointer-events: auto; scroll-margin-inline: 34px; }
-.chips-more { display: contents; }
 .chips-more[hidden], #b-more { display: none; }
 .mapbtns:has(#b-more[aria-expanded="true"]) { z-index: var(--z-bar); }
 .mapbtns:has(.chips-more > .on) #b-more { color: var(--color-accent); border-color: var(--color-accent); }
 .mb { flex: none; height: 34px; min-width: 0; padding: 0 11px; }
 .mb.sq { width: 34px; padding: 0; font-size: var(--text-lg); font-weight: 300; }
-.zoom { display: flex; gap: 6px; margin-left: auto; }
+/* the pair on one ground, with a magnifier to say what they do */
+.zoom { display: flex; align-items: center; gap: 0; background: var(--color-paper-2); border-radius: var(--radius-ctl); pointer-events: auto; }
+.zoom > .i { width: 16px; height: 16px; margin: 0 8px; color: var(--color-ink-2); }
+.zoom > .mb + .mb { margin-left: -1px; }
 
 /* ---------- alerts: under the chips, two at most and the rest behind "+N" ---------- */
 .alerts { position: absolute; z-index: var(--z-raised); left: var(--gutL); right: var(--gutR); top: calc(var(--chipsB, 100px) + 6px); display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; pointer-events: none; }
@@ -811,6 +821,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
 /* ================= phones and short screens ================= */
 @media (pointer: coarse) {
   .zoom { display: none; }
+  .set:not(:has(> .mb:not([hidden]))) { display: none; }
   /* 44 px for a finger: what is drawn smaller reaches out beyond its edge */
   .mb { height: 38px; min-width: 44px; }
   .rev { height: 32px; }
@@ -838,7 +849,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
   .mapbtns { padding-right: var(--gutR); }
   .chiprow { padding-right: 6px; }
   #b-more { display: block; }
-  .chips-more:not([hidden]) { position: absolute; top: 100%; right: var(--gutR); display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: calc(100vw - 2 * var(--gutR)); }
+  .chips-more:not([hidden]) { position: absolute; top: 100%; right: var(--gutR); display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: calc(100vw - 2 * var(--gutR)); padding: 8px; background: var(--ticks), var(--color-paper-2); pointer-events: auto; }
   .hud .val.ground { font-size: var(--text-sm); }
   .hud { gap: 3px; padding: var(--space-xs) var(--space-sm) var(--space-xs); }
   .hud .env, .hud .xtra { display: none; }
@@ -942,7 +953,6 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
   .chiprow { flex: 0 1 auto; padding-right: 0; }
   .chips-more:not([hidden]) { position: absolute; top: calc(100% - 2px); right: var(--gutR); display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; width: max-content; max-width: min(420px, calc(100vw - 2 * var(--gutR)));
     max-height: calc(100dvh - var(--chipsB, 70px) - 6px); overflow-y: auto; overscroll-behavior: contain; padding: 6px; background: var(--color-paper-2); pointer-events: auto; }
-  .chips-more .zoom { margin: 0; }
   .mapbtns:has(.chips-more > .on):not(:has(.chips-more > [aria-expanded="true"])) #b-more { color: var(--color-ink); border-color: var(--color-rule-2); }
 }
 /* 300 px and less: one line of readouts, names beside their figures; the console waits folded and scrolls when it is open */

@@ -15,6 +15,7 @@
   --color-rule: oklch(27% 0.014 235); --color-rule-2: oklch(36% 0.016 235);
   /* the signal is the own-ship colour of the chart (orange), lifted for the dark ground: on a bridge green means starboard, so Vantage's lime stays ashore */
   --color-accent: oklch(81% 0.15 62); --color-accent-hi: oklch(86% 0.14 64); --color-accent-ink: oklch(20% 0.04 62); --color-focus: oklch(81% 0.15 62);
+  --color-accent-well: oklch(29% 0.055 62);
   --color-port: oklch(68% 0.2 22); --color-stbd: oklch(76% 0.17 150); --color-warn: oklch(74% 0.17 38); --color-predict: oklch(70% 0.17 340);
   --color-guide: oklch(80% 0.1 195); --color-current: oklch(80% 0.1 215); --color-coast: oklch(74% 0.02 235); --color-crash: oklch(84% 0.13 85);
   --color-lamp-red: oklch(62% 0.22 25); --color-lamp-green: oklch(72% 0.2 148); --color-lock-water: oklch(62% 0.12 245); --color-amber: oklch(78% 0.14 75);
@@ -68,7 +69,7 @@
     --sound: oklch(72% 0.035 60); --sound-sh: oklch(74% 0.1 60); --contour: #2c4757; --safety: oklch(60% 0.05 60); --aid-light: #c4489a; --mark-white: oklch(72% 0.05 65); --mark-yellow: oklch(70% 0.13 85);
     --color-paper: oklch(8% 0.015 30); --color-paper-2: oklch(10.5% 0.015 30); --color-paper-3: oklch(13.5% 0.017 32); --color-paper-4: oklch(18% 0.02 34);
     --color-ink: oklch(68% 0.1 60); --color-ink-2: oklch(62% 0.09 55); --color-muted: oklch(58.5% 0.07 52); --color-rule: oklch(21% 0.02 36); --color-rule-2: oklch(33% 0.035 42);
-    --color-accent: oklch(73% 0.145 62); --color-accent-hi: oklch(78% 0.14 64); --color-focus: oklch(73% 0.145 62);
+    --color-accent-well: oklch(22% 0.045 50); --color-accent: oklch(73% 0.145 62); --color-accent-hi: oklch(78% 0.14 64); --color-focus: oklch(73% 0.145 62);
     --color-port: oklch(62% 0.19 24); --color-stbd: oklch(64% 0.145 150); --color-warn: oklch(67% 0.17 38); --color-predict: oklch(62% 0.16 340);
     --color-guide: oklch(62% 0.08 195); --color-current: oklch(62% 0.08 215); --color-coast: oklch(60% 0.03 60); --color-crash: oklch(70% 0.12 80);
     --color-lamp-red: oklch(58% 0.2 25); --color-lamp-green: oklch(64% 0.17 148); --color-lock-water: oklch(48% 0.1 245); --color-amber: oklch(68% 0.13 72);
@@ -86,7 +87,7 @@
   --sound: oklch(72% 0.035 60); --sound-sh: oklch(74% 0.1 60); --contour: #2c4757; --safety: oklch(60% 0.05 60); --aid-light: #c4489a; --mark-white: oklch(72% 0.05 65); --mark-yellow: oklch(70% 0.13 85);
   --color-paper: oklch(8% 0.015 30); --color-paper-2: oklch(10.5% 0.015 30); --color-paper-3: oklch(13.5% 0.017 32); --color-paper-4: oklch(18% 0.02 34);
   --color-ink: oklch(68% 0.1 60); --color-ink-2: oklch(62% 0.09 55); --color-muted: oklch(58.5% 0.07 52); --color-rule: oklch(21% 0.02 36); --color-rule-2: oklch(33% 0.035 42);
-  --color-accent: oklch(73% 0.145 62); --color-accent-hi: oklch(78% 0.14 64); --color-focus: oklch(73% 0.145 62);
+  --color-accent-well: oklch(22% 0.045 50); --color-accent: oklch(73% 0.145 62); --color-accent-hi: oklch(78% 0.14 64); --color-focus: oklch(73% 0.145 62);
   --color-port: oklch(62% 0.19 24); --color-stbd: oklch(64% 0.145 150); --color-warn: oklch(67% 0.17 38); --color-predict: oklch(62% 0.16 340);
   --color-guide: oklch(62% 0.08 195); --color-current: oklch(62% 0.08 215); --color-coast: oklch(60% 0.03 60); --color-crash: oklch(70% 0.12 80);
   --color-lamp-red: oklch(58% 0.2 25); --color-lamp-green: oklch(64% 0.17 148); --color-lock-water: oklch(48% 0.1 245); --color-amber: oklch(68% 0.13 72);
@@ -116,7 +117,7 @@
 :root[data-console="light"] {
   --color-paper: oklch(94% 0.006 230); --color-paper-2: oklch(97% 0.004 230); --color-paper-3: oklch(99.5% 0.002 230); --color-paper-4: oklch(90% 0.01 230);
   --color-ink: oklch(23% 0.02 235); --color-ink-2: oklch(38% 0.018 235); --color-muted: oklch(47% 0.018 235); --color-rule: oklch(87% 0.01 235); --color-rule-2: oklch(72% 0.016 235);
-  --color-accent: oklch(51% 0.135 48); --color-accent-hi: oklch(45% 0.125 48); --color-accent-ink: oklch(98.5% 0.01 60); --color-focus: oklch(51% 0.135 48);
+  --color-accent-well: oklch(95% 0.035 62); --color-accent: oklch(51% 0.135 48); --color-accent-hi: oklch(45% 0.125 48); --color-accent-ink: oklch(98.5% 0.01 60); --color-focus: oklch(51% 0.135 48);
   --color-port: oklch(50% 0.19 25); --color-stbd: oklch(47% 0.12 150); --color-warn: oklch(50% 0.175 32); --color-predict: oklch(48% 0.19 340);
   --color-guide: oklch(46% 0.08 200); --color-current: oklch(46% 0.09 235); --color-coast: oklch(47% 0.02 235); --color-crash: oklch(49% 0.105 75);
   --color-lamp-red: oklch(55% 0.22 25); --color-lamp-green: oklch(55% 0.16 148); --color-lock-water: oklch(62% 0.12 245); --color-amber: oklch(50% 0.11 70);

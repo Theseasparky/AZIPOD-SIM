@@ -1,23 +1,35 @@
-// The row of chips over the chart. On a phone LINES, TUGS, ANCHOR and PLACE go behind a MORE chip, and the end of the
-// row fades while there is more of it to scroll to. In a window as small as a desktop's at 200 % zoom and up, only MENU,
-// PAUSE and the speed stay out.
+// The row of chips over the chart, in four groups. On a phone some of them go behind a MORE chip, and the end of the row
+// fades while there is more of it to scroll to. In a window as small as a desktop's at 200 % zoom and up, only MENU, PAUSE
+// and the speed stay out.
 const $ = (id: string) => document.getElementById(id)!;
+
+const narrow = matchMedia('(max-width: 600px)'), tiny = matchMedia('(max-width: 640px) and (max-height: 400px)');
+/** Behind MORE on a phone, in this order; and what stays out in a tiny window. */
+const BEHIND = ['b-lines', 'b-tugs', 'b-anchor', 'b-place', 'b-rewind', 'b-restart', 'b-help'], KEPT = ['b-menu', 'b-install', 'b-pause', 'b-speed'];
+/** RESTART comes out, beside PAUSE and lit, while she is aground or lost. */
+let front = false, place = () => {};
 
 export function initChips() {
   const nav = document.querySelector('.mapbtns') as HTMLElement, row = nav.querySelector('.chiprow') as HTMLElement;
-  const more = $('b-more'), extra = $('chips-more'), next = extra.nextElementSibling, narrow = matchMedia('(max-width: 600px)'), tiny = matchMedia('(max-width: 640px) and (max-height: 400px)');
-  const kept = $('b-speed'), folds = () => narrow.matches || tiny.matches;
-  // the row as it is written: what stands before the chips of MORE, and what after them; the order to go back to
-  const chips = [...row.children].filter(c => c !== extra), at = chips.indexOf(kept) + 1, first = chips.slice(at, chips.indexOf(next!)), last = chips.slice(chips.indexOf(next!));
-  const open = (on: boolean) => { extra.hidden = folds() && !on; more.setAttribute('aria-expanded', String(on)); };
+  const more = $('b-more'), extra = $('chips-more'), folds = () => narrow.matches || tiny.matches;
+  const groups = [...row.querySelectorAll('.set')].map(g => ({ g, chips: [...g.children] })), chips = groups.flatMap(x => x.chips);
+  const open = (on: boolean) => { extra.hidden = !on; more.setAttribute('aria-expanded', String(on)); };
   const fade = () => {
     row.classList.toggle('fade-l', row.scrollLeft > 2);
     row.classList.toggle('fade-r', row.scrollWidth - row.clientWidth - row.scrollLeft > 2);
   };
-  const place = () => {
-    if (tiny.matches) { extra.prepend(...first); extra.append(...last); } else { kept.after(...first); row.append(...last); }
-    if (folds()) nav.append(extra); else row.insertBefore(extra, next);
-    nav.classList.toggle('tiny', tiny.matches); open(false); fade();
+  /** The children in this order, moved only if they are not so already. */
+  const fill = (e: Element, want: Element[]) => { if (want.length !== e.children.length || want.some((c, i) => c !== e.children[i])) e.replaceChildren(...want); };
+  place = () => {
+    const at = document.activeElement as HTMLElement | null, restart = $('b-restart');
+    const away = (tiny.matches ? chips.filter(c => !KEPT.includes(c.id)) : narrow.matches ? BEHIND.map($) : []).filter(c => !(front && c === restart));
+    for (const { g, chips } of groups) {
+      const stay = chips.filter(c => !away.includes(c));
+      if (front && stay.includes(restart)) { stay.splice(stay.indexOf(restart), 1); stay.splice(stay.indexOf($('b-pause')) + 1, 0, restart); }
+      fill(g, stay);
+    }
+    fill(extra, away); open(false); fade();
+    if (at && at !== document.activeElement && nav.contains(at)) (at.getClientRects().length ? at : more).focus({ preventScroll: true });       // moving it took the focus off it
   };
   for (const q of [narrow, tiny]) q.addEventListener('change', place);
   more.onclick = () => open(more.getAttribute('aria-expanded') !== 'true');
@@ -29,10 +41,7 @@ export function initChips() {
   place();
 }
 
-/** RESTART comes out of the row's end, beside PAUSE and lit, while she is aground or lost. */
-let front = false;
 export function restartUpFront(on: boolean) {
   if (on === front) return; front = on;
-  const b = $('b-restart'); b.classList.toggle('on', on);
-  if (on) $('b-pause').after(b); else $('b-rewind').after(b);
+  $('b-restart').classList.toggle('on', on); place();
 }
