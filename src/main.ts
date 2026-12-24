@@ -10,6 +10,7 @@ import { AisMap, computeAis } from './ui/ais';
 import { initChips, restartUpFront } from './ui/chips';
 import { drawFold, folded, initFold } from './ui/fold';
 import { atBerth, initEndCard, resetEnd, updateEnd } from './ui/endcard';
+import { askOpen, askPlace } from './ui/suit';
 import { consoleUp, helpOpen, initHelp, nameChip, nameChips, openHelp, tickHints } from './ui/help';
 import { cancelReplay, clearTape, initReplay, openReplay, record, rewind } from './ui/replay';
 import { contactText, landing, touchText, worst } from './outcome';
@@ -32,7 +33,7 @@ import { AZ_LIMIT, makeState, thrusterWeak, wrap } from './physics/sim';
 import { DT, LeverMode, Runtime } from './physics/runtime';
 import { WinchMode, lineMBL, linePull, lineSide } from './physics/mooring';
 import type { Alt, PredictJob, Track } from './physics/predict';
-import { SCENARIOS, OPEN_WATER, safeStart, startDepthOk, Scenario, berthFor, currentField, currentNow, streamFactor, depthAt, canStart, homeOf, navDepthAt, waterOf, type Water } from './scenarios';
+import { SCENARIOS, OPEN_WATER, safeStart, startDepthOk, Scenario, berthFor, currentField, currentNow, streamFactor, depthAt, canStart, homeOf, placeFor, suits, navDepthAt, waterOf, type Water } from './scenarios';
 import { TIDE_STAGES, type TideStage } from './physics/levels';
 import { ensureScenario } from './scenes/loaders';
 import { AREAS } from './scenes/areas';
@@ -67,6 +68,9 @@ function applyEnv() {
   syncEnvUI();
 }
 
+/** Under 500 t: too small for harbour tugs, and she starts stopped in a place laid out for big ships. */
+const small = (sp: ShipSpec) => displacement(sp) < 500e3;
+
 /** Load a scenario: at its start, or (practice off a berth) at a given pose. */
 function loadScenario(sc: Scenario, at?: { n: number; e: number; psi: number; kn: number }) {
   clearTape();
@@ -93,8 +97,8 @@ function loadScenario(sc: Scenario, at?: { n: number; e: number; psi: number; kn
   const s0 = at || mine ? { ...(at ?? mine!), moved: 0, floats: true, room: true } : safeStart(sc, SHIP.LOA, SHIP.B, SHIP.T);
   if (s0.moved > 1 && s0.floats) setTimeout(() => toast(s0.room ? `Too shallow for the ${SHIP.name} at the usual start: she starts ${s0.moved.toFixed(0)} m away, in deeper water.`
     : `No room for the ${SHIP.name} at the usual start: she starts ${s0.moved.toFixed(0)} m away.`), 300);
-  const st = makeState(SHIP, s0.n, s0.e, s0.psi, s0.kn);
-  const kn0 = at ? at.kn : mine ? mine.kn : sc.start.kn, rpm0 = Math.min(1, kn0 / SHIP.vmaxKn);
+  const kn0 = at ? at.kn : mine ? mine.kn : small(SHIP) && !suits(sc, SHIP) ? 0 : sc.start.kn, rpm0 = Math.min(1, kn0 / SHIP.vmaxKn);
+  const st = makeState(SHIP, s0.n, s0.e, s0.psi, kn0);
   st.pods.forEach(p => (p.rpm = rpm0));
   S.cmd = { pods: SHIP.pods.map(() => ({ alpha: 0, rpm: rpm0 })), bt: 0, mode: 'twin' };
   // shaft ships start on the nearest telegraph step (or pitch), engine running
@@ -115,7 +119,7 @@ function loadScenario(sc: Scenario, at?: { n: number; e: number; psi: number; kn
       ...(water ? { lock: water.lock ?? undefined, lineZ: lineHeights(sc, water, SHIP) } : {}),
       // lines on the side she lies to at the berth she makes for; any berth with bollards can take them
       mooringSide: S.berth.target?.side ?? sc.mooringSide ?? (sc.bollards.length ? -1 : undefined),
-      tugSide: SHIP.towPoints || !sc.tugSide ? undefined : S.berth.pick?.sc === sc.id ? (-S.berth.pick.side as -1 | 1) : sc.tugSide });
+      tugSide: SHIP.towPoints || small(SHIP) || !sc.tugSide ? undefined : S.berth.pick?.sc === sc.id ? (-S.berth.pick.side as -1 | 1) : sc.tugSide });
   if (sc.linesBoth) S.rt.setMooringSide(0);
   S.rt.sensors.mode = S.sensMode;
   loadShipFenders();                                      // the fenders this device hangs over her side
@@ -1219,10 +1223,10 @@ const keyClass = (t: EventTarget | null): KeyClass => {
   return 'none';
 };
 /** Something is open over the bridge: the keys belong to it. */
-const modalOpen = () => welcomeOpen() || helpOpen() || !$('sheet').hidden || !$('start-bar').hidden;
+const modalOpen = () => welcomeOpen() || helpOpen() || askOpen() || !$('sheet').hidden || !$('start-bar').hidden;
 /** Esc: the topmost thing that can be closed. The first-run card has to be answered. */
 function closeTopmost() {
-  if (helpOpen()) return;                                 // the browser closes it
+  if (helpOpen() || askOpen()) return;                                 // the browser closes it
   if (welcomeOpen()) return;                              // it closes itself, for those who have read it before
   if (!$('sheet').hidden) dismissSheet();
   else if (startPick.on) closeStartPick();
@@ -1351,6 +1355,7 @@ document.querySelectorAll<HTMLElement>('.tabs [role=tab]').forEach(b => (b.oncli
 $('ship-more').onclick = () => { const b = $('ship-more'); b.setAttribute('aria-expanded', String(b.getAttribute('aria-expanded') !== 'true')); };
 $<HTMLInputElement>('menu-q').oninput = e => { menu.q = (e.target as HTMLInputElement).value; filterMenu(); };
 
+const writtenFor = (sc: Scenario) => `This place was written for the ${SHIPS[sc.ship ?? 'becancour'].name}.`;
 function renderShipList() {
   const box = $('ships'); box.innerHTML = '';
   const def = SHIPS[S.sc.ship ?? 'becancour'];
@@ -1358,8 +1363,14 @@ function renderShipList() {
     const sp = SHIPS[id ?? S.sc.ship ?? 'becancour'], ok = id === null || canStart(S.sc, sp);
     to.append(menuRow({
       title: name, line, cur: (S.shipId ?? null) === id, chips: [propulsionKind(sp), `${Math.round(displacement(sp) / 1e3).toLocaleString('en').replace(/,/g, '\u00a0')} t`],
-      who: ok ? '' : `${S.sc.tugsOnly && !sp.towPoints ? 'This place needs a tug' : 'Too deep for this place'}: opens another`,
-      go: () => {
+      who: ok ? (id && !suits(S.sc, sp) ? 'Not the size this place was written for' : '') : `${S.sc.tugsOnly && !sp.towPoints ? 'This place needs a tug' : 'Too deep for this place'}: opens another`,
+      go: async () => {
+        // the wrong size for this place: does she want one that suits her?
+        if (ok && id && !suits(S.sc, sp)) {
+          const sc = S.sc, there = placeFor(sp, sc), way = await askPlace(sp, sc, there);
+          if (way && await openScenario(way === 'go' ? there : sc, { ship: id })) { closeSheet(); if (way === 'stay') setTimeout(() => toast(writtenFor(sc), undefined, 9000), 330); }
+          return;
+        }
         // stay in this scenario if she fits, otherwise go to one of her own
         const target = ok ? S.sc : homeOf(sp), why = ok ? '' : `${tooShallow(sp, S.sc)}, so she opens at ${target.name}.`;
         openScenario(target, { ship: id }).then(done => { if (done && why) setTimeout(() => toast(why, undefined, 9000), 330); if (done) closeSheet(); });
@@ -1385,11 +1396,14 @@ function renderScenarioList() {
   const box = $('scenarios'); box.innerHTML = '';
   const row = (s: Scenario, ship?: string) => {
     const sp = SHIPS[ship ?? S.shipId ?? ''], own = SHIPS[s.ship ?? 'becancour'], shallow = sp && !canStart(s, sp);
-    const with_ = shallow ? `${s.tugsOnly && !sp.towPoints ? 'Needs a tug' : `Too shallow for the ${sp.name}`} · opens with the ${own.name}` : `With the ${(sp ?? own).name}`;
+    const with_ = shallow ? `${s.tugsOnly && !sp.towPoints ? 'Needs a tug' : `Too shallow for the ${sp.name}`} · opens with the ${own.name}` : `With the ${(sp ?? own).name}${sp && !suits(s, sp) ? `, though written for the ${own.name}` : ''}`;
     return menuRow({
       title: s.name, line: s.goal ?? '', more: s.brief, who: with_, cur: s === S.sc && (!ship || ship === SHIP.id),
       chips: [s.level && LEVEL[s.level], s.mins && `About ${s.mins} min`, s.lockDef && 'Lock', s.bridges?.length && 'Bridges', s.ice?.length && 'Ice', s.traffic?.some(t => !t.moored) && 'Traffic'].filter(Boolean) as string[],
-      go: () => { openScenario(s, ship ? { ship } : { keep: 'place' }).then(done => { if (done) closeSheet(); }); },
+      go: () => { openScenario(s, ship ? { ship } : { keep: 'place' }).then(done => {
+        if (!done) return; closeSheet();
+        if (!ship && S.shipId && !suits(s, SHIP)) setTimeout(() => toast(writtenFor(s), { label: 'TAKE HER', run: () => { void openScenario(s, { ship: null }); } }, 9000), 330);
+      }); },
     });
   };
   const first = menuGroup(box, START, 'Start here', 0, true);

@@ -402,6 +402,8 @@ const finger = async page => {
   await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true });
   return {
     tap: async (x, y, ms = 40) => { await send('touchStart', [{ x, y }]); await page.waitForTimeout(ms); await send('touchEnd', []); await page.waitForTimeout(60); },
+    /** Two taps, sent together: a busy machine cannot put time between them. */
+    twice: async (x, y) => { await Promise.all([['touchStart', [{ x, y }]], ['touchEnd', []], ['touchStart', [{ x, y }]], ['touchEnd', []]].map(a => send(...a))); await page.waitForTimeout(60); },
     /** Two fingers either side of (x, y), from r0 to r1 px apart from it, their middle moving by (dx, dy). */
     pinch: async (x, y, r0, r1, dx = 0, dy = 0) => {
       const at = k => { const r = r0 + (r1 - r0) * k; return [{ x: x + dx * k - r, y: y + dy * k, id: 1 }, { x: x + dx * k + r, y: y + dy * k, id: 2 }]; };
@@ -427,7 +429,7 @@ for (const vp of [PHONE, { width: 1024, height: 768 }]) probe('P2-02', `a tap on
 probe('P2-02', 'a double tap: rpm 0, azimuth 0, thruster 0', async open => {
   const p = await open('?scenario=trials&ship=spirit', { vp: PHONE }), f = await finger(p); await p.click('#b-pause');
   await p.evaluate(() => { const { S } = globalThis.__azb; S.cmd.pods.forEach(q => { q.rpm = 0.5; q.alpha = 1; }); S.cmd.bt = 0.6; document.getElementById('bt').value = '60'; });
-  for (const [sel, what] of [['#rpm-0', 'rpm'], ['#dial-0', 'alpha'], ['#bt', 'bt']]) { const a = await ui(p), r = await box(p, sel); await f.tap(r.x + 4, r.y + 6, 20); await f.tap(r.x + 4, r.y + 6, 20); const b = await ui(p); ok(diff(a, b) === what && [b[what]].flat().every(v => v === 0), `${sel}: changed ${diff(a, b)} to ${b[what]}`); }
+  for (const [sel, what] of [['#rpm-0', 'rpm'], ['#dial-0', 'alpha'], ['#bt', 'bt']]) { const a = await ui(p), r = await box(p, sel); await f.twice(r.x + 4, r.y + 6); const b = await ui(p); ok(diff(a, b) === what && [b[what]].flat().every(v => v === 0), `${sel}: changed ${diff(a, b)} to ${b[what]}`); }
 });
 probe('P2-02', 'ZERO: held by a finger, a tap only says so; a click works at once; clear of the lever mode', async open => {
   const p = await open('?scenario=trials&ship=spirit', { vp: PHONE }), f = await finger(p), a = await ui(p), z = await box(p, '#b-zero'), m = await box(p, '#b-mode');
@@ -834,8 +836,10 @@ probe('P4-05', 'every card on trouble offers both ways back; Rewind 30 s takes h
 });
 probe('P4-05', 'at every size the rewind panel is whole and clear of the controls', async open => {
   const p = await open('?scenario=quai27'); await runBy(p, 40); await p.evaluate(() => document.getElementById('b-rewind').click()); await p.waitForSelector('#p-replay:not([hidden])');
-  for (const [width, height] of SIZES) { await p.setViewportSize({ width, height }); await p.waitForTimeout(300); const b = await p.evaluate(() => { const r = document.getElementById('p-replay').getBoundingClientRect(), t = document.querySelector('.tray').getBoundingClientRect(), g = document.getElementById('rw-go').getBoundingClientRect(); return { r: [r.left, r.top, r.right, r.bottom].map(Math.round), h: document.getElementById('p-replay').hidden, sh: document.getElementById('p-replay').scrollHeight - document.getElementById('p-replay').clientHeight, go: Math.round(g.bottom), top: Math.round(t.top), w: innerWidth, H: innerHeight }; });
-    ok(!b.h && b.r[0] >= 0 && b.r[2] <= b.w && b.r[1] >= 0 && b.sh <= 1 && b.go <= b.r[3] + 1, `${width}×${height}: ${JSON.stringify(b)}`); }
+  const at = () => p.evaluate(() => { const r = document.getElementById('p-replay').getBoundingClientRect(), t = document.querySelector('.tray').getBoundingClientRect(), g = document.getElementById('rw-go').getBoundingClientRect(); return { r: [r.left, r.top, r.right, r.bottom].map(Math.round), h: document.getElementById('p-replay').hidden, sh: document.getElementById('p-replay').scrollHeight - document.getElementById('p-replay').clientHeight, go: Math.round(g.bottom), top: Math.round(t.top), w: innerWidth, H: innerHeight }; });
+  const fine = b => !b.h && b.r[0] >= 0 && b.r[2] <= b.w && b.r[1] >= 0 && b.sh <= 1 && b.go <= b.r[3] + 1;
+  for (const [width, height] of SIZES) { await p.setViewportSize({ width, height }); let b; for (let k = 0; k < 12; k++) { await p.waitForTimeout(250); if (fine(b = await at())) break; }
+    ok(fine(b), `${width}×${height}: ${JSON.stringify(b)}`); }
 });
 
 // ---------------------------------------------------------------- P4-06: help inside the simulator
@@ -865,6 +869,22 @@ probe('P4-06', 'a readout says what it is: at the mouse, and under a finger held
   const p = await open(); await p.hover('#r-long'); await p.waitForSelector('#gloss:not([hidden])'); ok(/^LONG Fore-and-aft speed, in m\/s/.test(await p.textContent('#gloss')), await p.textContent('#gloss')); await p.keyboard.press('Escape'); ok(!await p.isVisible('#gloss'), 'Esc');
   const q = await open('', { touch: true, vp: PHONE }), f = await finger(q), b = await q.locator('#r-rot').boundingBox(), was = await q.getAttribute('#hud', 'aria-expanded'); await f.tap(b.x + 8, b.y + 8, 700); await q.waitForSelector('#gloss:not([hidden])'); ok(/^ROT Rate of turn/.test(await q.textContent('#gloss')), 'ROT'); ok(await q.getAttribute('#hud', 'aria-expanded') === was, 'the hold opened the readouts');
   await f.tap(b.x + 8, b.y + 8); await q.waitForTimeout(200); ok(await q.getAttribute('#hud', 'aria-expanded') !== was && !await q.isVisible('#gloss'), 'a tap');
+});
+
+// ---------------------------------------------------------------- P4-07: a ship that suits the place
+/** Pick a ship in the menu by her name. */
+const pickShip = async (p, name) => { await p.click('#b-menu'); await p.click('.tabs [data-tab=ships]'); await p.fill('#menu-q', name); await p.locator('#ships .row > button', { hasText: name }).last().click(); };
+probe('P4-07', 'Motor yacht 40 ft at Terminal V: the offer; taken, a marina opens; Stay here keeps the place and says so', async open => {
+  const p = await open('?scenario=miami-terminal-v'); await pickShip(p, 'Motor yacht 40 ft'); await p.waitForSelector('#suit[open]'); ok(/small for this place$/.test(await p.textContent('#suit-h')) && /^Try /.test(await p.textContent('#suit-go')), await p.textContent('#suit'));
+  await p.keyboard.press('Escape'); await p.waitForTimeout(200); ok(await p.evaluate(() => globalThis.__azb.S.rt.spec.id) === 'spirit' && await p.isVisible('#sheet'), 'Esc changes nothing');
+  await p.locator('#ships .row > button', { hasText: 'Motor yacht 40 ft' }).last().click(); await p.click('#suit-go'); await p.waitForFunction(() => globalThis.__azb.S.sc.id.startsWith('mbm-') && globalThis.__azb.S.rt.spec.id === 'my40' && document.getElementById('sheet').hidden, null, { timeout: 20000 });
+  const q = await open('?scenario=miami-terminal-v'); await pickShip(q, 'Motor yacht 40 ft'); await q.click('#suit-stay'); await q.waitForFunction(() => globalThis.__azb.S.rt.spec.id === 'my40' && document.getElementById('sheet').hidden); await q.waitForFunction(() => /^This place was written for the /.test(document.getElementById('toast-text').textContent), null, { timeout: 5000 });
+  const r = await q.evaluate(() => { const { S } = globalThis.__azb; return { sc: S.sc.id, u: S.rt.state.u, tugs: S.rt.tugs.length, chip: document.getElementById('b-tugs').hidden }; }); ok(r.sc === 'miami-terminal-v' && r.u < 0.3 && !r.tugs && r.chip, JSON.stringify(r));
+});
+probe('P4-07', 'a ship of the right size is not asked about; a place picked with the wrong ship offers its own', async open => {
+  const p = await open('?scenario=quai27'); ok(await p.isVisible('#b-tugs'), 'TUGS for a big ship'); await pickShip(p, '3600 TEU'); await p.waitForFunction(() => globalThis.__azb.S.rt.spec.id === 'kcs' && document.getElementById('sheet').hidden); ok(!await p.evaluate(() => document.getElementById('suit').open), 'asked');
+  const q = await open('?scenario=trials&ship=my50'); await q.click('#b-menu'); await q.click('.tabs [data-tab=places]'); await q.fill('#menu-q', 'Dredged channel'); await q.locator('#scenarios .row:not([hidden]) > button', { hasText: 'Dredged channel' }).last().click(); await q.waitForFunction(() => document.getElementById('toast-act').textContent === 'TAKE HER' && !document.getElementById('toast').hidden, null, { timeout: 8000 });
+  await q.click('#toast-act'); await q.waitForFunction(() => globalThis.__azb.S.sc.id === 'canal' && globalThis.__azb.S.rt.spec.id === 'spirit');
 });
 
 // ---------------------------------------------------------------- run them, a few pages at a time

@@ -756,6 +756,15 @@ export function canStart(sc: Scenario, sp: ShipSpec) {
 export function homeOf(sp: ShipSpec) {
   return SCENARIOS.find(s => s.ship === sp.id && canStart(s, sp)) ?? SCENARIOS.find(s => s.id === 'trials')!;
 }
+/** Is she of the size this place was written for: no more than three times as long, nor less than a third? Open water takes any. */
+export const suits = (sc: Scenario, sp: ShipSpec) => { const k = sp.LOA / SHIPS[sc.ship ?? 'becancour'].LOA; return OPEN_WATER.has(sc.id) || (k <= 3 && k >= 1 / 3); };
+/** A place for a ship that does not suit this one: written for her (or her trade), else of her size; nearby first. */
+export function placeFor(sp: ShipSpec, from: Scenario): Scenario {
+  const own = (s: Scenario) => s.ship === sp.id || !!s.tugsOnly && !!sp.towPoints || !!s.dpOnly && sp.station === 'dp', off = (s: Scenario) => Math.abs(Math.log(sp.LOA / SHIPS[s.ship ?? 'becancour'].LOA));
+  const list = SCENARIOS.filter(s => s !== from && canStart(s, sp) && (own(s) || suits(s, sp) && !OPEN_WATER.has(s.id)));
+  const rank = (s: Scenario) => (own(s) ? 0 : 1e3) + (s.area && s.area === from.area ? 0 : 1e2) + off(s);
+  return list.sort((a, b) => rank(a) - rank(b))[0] ?? homeOf(sp);
+}
 /** Water at the start (and the berth) deep enough for a ship of draught T? */
 export function fits(sc: Scenario, T: number, berth = sc.berth, tug = true, dp = true) {
   if (sc.tugsOnly && !tug) return false;
