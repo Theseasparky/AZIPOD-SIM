@@ -543,7 +543,7 @@ test('277 m validation: reversal methods within 15 %, pod swing within 30 % of m
 
 console.log('lady-class + amsterdam');
 import { LADY, SPIRIT, setShip, SHIP as ACTIVE } from '../src/physics/ship';
-import { runTrials as trialsOf } from '../src/physics/trials';
+import { runTrials, runTrials as trialsOf } from '../src/physics/trials';
 import { vspForce } from '../src/physics/units/vsp';
 import { contactForces } from '../src/physics/contact';
 test('Lady-class: 100 % rpm gives 20–23 kn (published 20 kn service, 22 kn max)', () => {
@@ -2224,6 +2224,24 @@ console.log('cruise ships: heel and the azimuth limit');
     assert.ok(at(slow).every(a => a > 55) && !slow.status.azLimited.some(Boolean), `${at(slow)}`);
   });
   setShip('becancour'); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
+}
+
+console.log('sea trials table');
+{
+  const text = (spec: SSpec, depth: number) => { setShip(spec.id); return runTrials(spec, depth).rows.map(r => [r.key, `${r.value} · ${r.note ?? ''}`] as const); };
+  for (const id of ['spirit', 'lady']) test(`${id}: every figure in 1.2 times her draught is a number, the steady turn too`, () => {
+    const rows = text(SHIPS[id], 1.2 * SHIPS[id].T);
+    for (const [k, t] of rows) assert.ok(!/NaN|Infinity|undefined/.test(t), `${k}: ${t}`);
+    for (const k of ['dst', 'rot', 'pivot']) assert.ok(/^\d/.test(rows.find(r => r[0] === k)![1]), k);
+  });
+  for (const id of ['spirit', 'panamax', 'hsc-cat']) test(`${id}: with steering that never answers, what was not reached is a dash with the reason`, () => {
+    const s = SHIPS[id], never = 1e-9, dead = { ...s, podSlew: never, pods: s.pods.map(p => ({ ...p,
+      shaft: p.shaft && { ...p.shaft, rudder: p.shaft.rudder && { ...p.shaft.rudder, rate: never } }, jet: p.jet && { ...p.jet, nozzleMax: never } })) } as SSpec;
+    const rows = text(dead, Infinity);
+    for (const [k, t] of rows) assert.ok(!/NaN|Infinity|undefined/.test(t), `${k}: ${t}`);
+    assert.match(rows.find(r => r[0] === 'dst')![1], /^— · no steady turn within \d+ min/);
+  });
+  setShip('becancour');
 }
 
 console.log(`\n${pass} passed${process.exitCode ? ', some failed' : ''}`);
