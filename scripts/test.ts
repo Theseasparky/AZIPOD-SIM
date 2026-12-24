@@ -386,6 +386,17 @@ console.log('damage');
     const rt = go('spirit', shelf, 0, 0, 0, 6, 0.5, 300), d = rt.damage;
     assert.ok(d.zones.some(z => z.side === 0 && z.hole > 0) && d.water > 0, 'bottom breached and flooding');
     assert.ok(d.aground && d.lost !== 'foundered', `aground ${d.aground}, lost '${d.lost}'`);
+    assert.ok(rt.aground, 'on the bottom, for as long as she lies there');
+  });
+  test('a flooded ship settles until she rests on the bottom, and no deeper', () => {
+    // half a metre under her, a hole in every compartment
+    const sp = SHIPS.spirit, d0 = sp.T + 0.5, rt = go('spirit', { ...quay, obstacles: [], depthAt: () => d0 }, 0, 0, 0, 0, 0, 1), d = rt.damage;
+    d.zones.forEach(z => { if (z.side === 0) { z.hole = 2; z.dent = true; } });
+    let deepest = 0, least = Infinity;
+    for (let k = 0; k < 900 / 0.05; k++) { rt.step(); deepest = Math.max(deepest, d.lies.fwd, d.lies.aft); least = Math.min(least, rt.ukc); }
+    assert.ok(rt.aground && d.sink > 1, `aground ${rt.aground}, the water in her is worth ${d.sink.toFixed(1)} m`);
+    assert.ok(deepest > 0.45 && deepest <= 0.5 + 1e-9, `extra draught ${deepest.toFixed(2)} m of the 0.5 there is`);
+    assert.ok(least > -0.05, `UKC never below ${least.toFixed(2)} m`);
   });
   test('going astern into a quay at 3 kn damages the pods: they lose thrust', () => {
     const sp = SHIPS.spirit, rt = go('spirit', quay, 1 - sp.LOA / 2 - 20 - sp.xg, 0, 180, -3, 0, 200);

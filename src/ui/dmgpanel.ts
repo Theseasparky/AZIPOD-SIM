@@ -51,13 +51,12 @@ export function drawDamagePlan(c: HTMLCanvasElement) {
 
 let statHtml = '', logHtml = '';
 export function renderDamage(stat: HTMLElement, log: HTMLElement) {
-  const d = S.rt.damage, s = SHIP, f = (x: number) => d.draughtAt(x);
-  const tF = s.T + f(s.L / 2), tA = s.T + f(-s.L / 2), m3min = (q: number) => (q * 60).toFixed(q * 60 < 10 ? 1 : 0);
+  const d = S.rt.damage, s = SHIP, lies = d.lies, tF = s.T + lies.fwd, tA = s.T + lies.aft, m3min = (q: number) => (q * 60).toFixed(q * 60 < 10 ? 1 : 0);
   const state = d.lost ? `LOST · ${d.lost.toUpperCase()}` : d.inflow > d.pumping + 1e-3 ? 'FLOODING' : d.water > 1 ? 'FLOODED · STABLE' : d.any ? 'DAMAGED · WATERTIGHT' : 'INTACT';
   const units = s.pods.map((p, i) => `${p.label} ${Math.round(d.health[i] * 100)} %`).join(' · ') + (s.bowThruster.Tmax > 0 ? ` · BOW TH ${Math.round(d.btHealth * 100)} %` : '');
   const html = `<div class="k">STATE</div><div class="v${d.lost || d.inflow > d.pumping ? ' warn' : ''}">${state}</div>
     <div class="k">DRAUGHT</div><div class="v">fwd ${tF.toFixed(2)} · aft ${tA.toFixed(2)} m</div>
-    <div class="k">TRIM · LIST</div><div class="v${Math.abs(d.list) > 5 * DEG ? ' warn' : ''}">${(d.trim / DEG).toFixed(1)}° ${d.trim >= 0 ? 'by head' : 'by stern'} · ${(Math.abs(d.list) / DEG).toFixed(1)}° ${d.list >= 0 ? 'stbd' : 'port'}</div>
+    <div class="k">TRIM · LIST</div><div class="v${Math.abs(d.list) > 5 * DEG ? ' warn' : ''}">${(lies.trim / DEG).toFixed(1)}° ${lies.trim >= 0 ? 'by head' : 'by stern'} · ${(Math.abs(d.list) / DEG).toFixed(1)}° ${d.list >= 0 ? 'stbd' : 'port'}</div>
     <div class="k">GM</div><div class="v${d.GMeff < 0.3 ? ' warn' : ''}">${d.GMeff.toFixed(2)} m (intact ${d.GM0.toFixed(2)})</div>
     <div class="k">WATER IN</div><div class="v">${Math.round(d.water * 1.025)} t · ${m3min(d.inflow)} m³/min in · pumps ${m3min(d.pumping)} m³/min</div>
     <div class="k">PROPULSION</div><div class="v">${units}</div>`;

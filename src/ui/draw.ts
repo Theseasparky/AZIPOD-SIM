@@ -456,7 +456,7 @@ export function drawPredictions() {
     if (full()) ghostLabels.push({ n: p.n, e: p.e, text: `+${t} s`, color: C.predict });
   }
   ctx.globalAlpha = 1;
-  const stopAt = cur.contactT ?? cur.groundT;
+  const stopAt = cur.contactT ?? (S.rt.aground ? null : cur.groundT);          // on the bottom already: nothing to predict
   if (stopAt !== null) {
     const p = cur.poses[cur.poses.length - 1];
     ctx.save(); bodyTransform(p); hullPath(); ctx.strokeStyle = C.warn; ctx.lineWidth = px(2); ctx.setLineDash([px(5), px(3)]); ctx.stroke(); ctx.restore();
@@ -871,6 +871,7 @@ export function drawOverlay() {
 export const ALT_SHORT: Record<Alt, string> = { current: 'AS SET', port: 'TURN PORT', stbd: 'TURN STBD', crash: 'CRASH STOP', coast: 'STOP RPM' };
 export function trackOutcome(t: Track): { text: string; bad: boolean } {
   if (t.contactT !== null) return { text: `contact in ${t.contactT.toFixed(0)} s`, bad: true };
+  if (S.rt.aground) return { text: 'aground', bad: true };
   if (t.groundT !== null) return { text: `aground in ${t.groundT.toFixed(0)} s`, bad: true };
   if (t.stopT !== null) return { text: `stops ${(t.stopDist / SHIP.L).toFixed(1)} L · ${t.stopT.toFixed(0)} s`, bad: false };
   const p = t.poses[t.poses.length - 1];

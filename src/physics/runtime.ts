@@ -388,8 +388,10 @@ export class Runtime {
     this.bank = bankEffect(spec, st, this.harbour.obstacles, this.depthHere, this.index);
     const confined = this.bank.clear < 2 * spec.B ? 1 : 0;
     this.sq = squat(spec, stw, this.depthHere, confined);
+    // flooding takes what is left under her and no more: then she rests on the bottom
     const dmgT = this.damageOn ? Math.max(this.damage.draughtAt(spec.L / 2), this.damage.draughtAt(-spec.L / 2)) : 0;
-    this.ukc = this.depthHere - spec.T - this.sq - dmgT;
+    const afloat = this.depthHere - spec.T - this.sq;
+    this.ukc = afloat - Math.min(dmgT, Math.max(0, afloat));
     this.wash = washReflection(spec, st, this.bd.pods.map(p => p.T), this.harbour.obstacles, this.index);
     const ext = this.world.ext!;
     // passing ships
@@ -414,7 +416,7 @@ export class Runtime {
     })) : base;
     // damage: thrust lost on hit units, flooding sinks and trims her (grounding sees it), and drags
     const dmg = this.damage, dmgX = this.damageOn ? dmg.resistance(st.u) : 0;
-    if (this.damageOn) { this.model.health = dmg.health; this.model.btHealth = dmg.btHealth; this.world.dmgDraught = dmg.water > 0 ? (x: number) => dmg.draughtAt(x) : undefined; }
+    if (this.damageOn) { this.model.health = dmg.health; this.model.btHealth = dmg.btHealth; this.world.dmgDraught = dmg.water > 0 ? (x: number) => dmg.draughtAt(x) : undefined; dmg.room = dmg.water > 0 ? this.roomAt : () => Infinity; }
     ext.X = tug.X + this.bank.X + this.wash.X + it.X + ice.X + dmgX;
     ext.Y = tug.Y + this.bank.Y + this.wash.Y + it.Y + ice.Y;
     ext.N = tug.N + this.bank.N + this.wash.N + it.N + ice.N;
@@ -465,7 +467,7 @@ export class Runtime {
 
     this.logContact(dt);
     if (this.damageOn) this.stepDamage(dt);
-    const ag = (this.world.aground ?? 0) > 0.02;
+    const ag = this.aground;
     if (ag && !this.wasAground) this.alert(`AGROUND · ${(st.u / KN).toFixed(1)} kn`, 'heavy');
     this.wasAground = ag;
 
@@ -476,6 +478,11 @@ export class Runtime {
       if (this.trail.length > 900) this.trail.shift();
     }
   }
+
+  /** Water under her keel at a body-x, at her own draught [m]. */
+  private roomAt = (x: number) => Math.max(0, this.harbour.depthAt(this.state.n + x * Math.cos(this.state.psi), this.state.e + x * Math.sin(this.state.psi)) - this.spec.T);
+  /** Has she taken the ground? */
+  get aground() { return (this.world.aground ?? 0) > 0.02; }
 
   /** Hard contact and grounding this step → hull and unit damage, then flooding and its settling. */
   private stepDamage(dt: number) {

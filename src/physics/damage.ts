@@ -66,8 +66,15 @@ export class Damage {
   get water() { return this.comp.reduce((a, c) => a + c.W, 0); }
   get holes() { return this.zones.reduce((a, z) => a + z.hole, 0); }
   sectionOf(x: number) { const f = (x + this.spec.xg) / this.spec.L + 0.5; for (let k = 0; k < 5; k++) if (f >= EDGES[k + 1]) return k; return 4; }
-  /** Extra draught at a body-x from flooding: sinkage plus trim. */
+  /** Extra draught at a body-x the water in her would give her afloat: sinkage plus trim. */
   draughtAt(x: number) { return this.sink + x * Math.tan(this.trim); }
+  /** Extra draught there is water for under her at a body-x [m]: the runtime says, from the depth. */
+  room: (x: number) => number = () => Infinity;
+  /** The extra draught she has: she settles until she rests on the bottom, and no deeper. (What the bottom then
+   *  carries of her still holds her: grounding goes by draughtAt.) */
+  restAt(x: number) { return Math.min(this.draughtAt(x), this.room(x)); }
+  /** How she lies: sinkage [m] and trim [rad, + bow down]. */
+  get lies() { const L = this.spec.L, f = this.restAt(L / 2), a = this.restAt(-L / 2); return { fwd: f, aft: a, sink: (f + a) / 2, trim: Math.atan((f - a) / L) }; }
   private log(t: number, text: string, level: DamageEvent['level']) { this.events.unshift({ t, text, level }); this.events.length = Math.min(this.events.length, 12); }
 
   /** Take this step's hits, flood, settle. Returns alerts to raise. */
@@ -110,7 +117,7 @@ export class Damage {
       const c = this.comp[k]; let q = 0, qs = 0;
       for (const z of this.zones) {
         if (z.section !== k || z.hole <= 0 || c.W >= c.V) continue;
-        const head = (z.side === 0 ? s.T : s.T / 3) + this.draughtAt(c.x) - (c.W / c.V) * Hd;   // outside over inside
+        const head = (z.side === 0 ? s.T : s.T / 3) + this.restAt(c.x) - (c.W / c.V) * Hd;   // outside over inside
         if (head <= 0) continue;
         const qz = 0.6 * z.hole * Math.sqrt(2 * G * head);
         q += qz; qs += qz * Math.max(-1, Math.min(1, z.y / (s.B / 2)));   // a hole near the centreline floods both sides alike

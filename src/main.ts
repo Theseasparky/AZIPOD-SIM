@@ -375,8 +375,9 @@ function updateHud() {
   document.querySelectorAll('.u-lat').forEach(el => (el.textContent = D.latUnit()));
   const ukc = rt.ukc;
   const ukcEl = $('r-ukc');
-  ukcEl.textContent = isFinite(ukc) ? ukc.toFixed(1) : '—';
-  ukcEl.className = 'val' + (isFinite(ukc) && ukc < 0.5 ? ' port' : '');
+  ukcEl.textContent = rt.aground ? 'AGROUND' : isFinite(ukc) ? Math.max(0, ukc).toFixed(1) : '—';
+  ukcEl.className = 'val' + (rt.aground ? ' ground' : isFinite(ukc) && ukc < 0.5 ? ' port' : '');
+  ($('b-restart') as HTMLButtonElement).hidden = !rt.aground && !rt.damage.lost;
   $('r-wind').textContent = r.windTrueSpeed > 0.5 ? `Wind ${pad3(r.windTrueFrom / DEG)}° ${(r.windTrueSpeed / KN).toFixed(0)} kn, rel ${sgn(r.windRelAngle / DEG)}°` : 'Wind calm';
   const cs = Math.hypot(r.curEst[0], r.curEst[1]);
   $('r-cur').textContent = cs > 0.03 ? `Current est ${pad3(Math.atan2(r.curEst[1], r.curEst[0]) / DEG)}° ${(cs / KN).toFixed(1)} kn` : 'Current est nil';
@@ -400,6 +401,8 @@ function updateFlag() {
   const show = (text: string, cls: string) => { flag.textContent = text; flag.className = 'flag ' + cls; flag.hidden = false; };
   const last = rt.contactLog[0];
   const alert = rt.alerts[0];
+  // on the bottom: that, for as long as it lasts, before anything else there is to say
+  if (rt.aground) { const t = rt.damageOn ? rt.damage.water * 1.025 : 0; return show(`AGROUND · engines to stop${t >= 1 ? ` · ${Math.round(t)} t water in` : ''}`, 'heavy'); }
   if (last && st.t - last.t < 20) {
     const v = last.vn;
     let word: string, cls: string;
@@ -437,7 +440,7 @@ function updateLegend() {
   const fx: string[] = [];
   if (Math.abs(rt.bank.Y) > 15e3) fx.push(`Bank ${(Math.abs(rt.bank.Y) / 9.81e3).toFixed(0)} t, stern to ${rt.bank.Y < 0 ? 'port' : 'stbd'}`);
   if (Math.hypot(rt.wash.X, rt.wash.Y) > 15e3) fx.push(`Wash off the wall ${(Math.hypot(rt.wash.X, rt.wash.Y) / 9.81e3).toFixed(0)} t`);
-  if (rt.sq > 0.15) fx.push(`Squat ${rt.sq.toFixed(2)} m, UKC ${rt.ukc.toFixed(2)} m`);
+  if (rt.sq > 0.15) fx.push(`Squat ${rt.sq.toFixed(2)} m, UKC ${Math.max(0, rt.ukc).toFixed(2)} m`);
   const shown = S.pred.mode ? S.pred.tracks.filter(t => t.alt === 'current' || (S.pred.mode === 2 && S.pred.alts.has(t.alt))) : [];
   const row = (t: Track) => { const o = D.trackOutcome(t); return `<div class="row"><span class="sw" style="background:${D.altColor(t.alt)}"></span><span class="nm">${D.ALT_SHORT[t.alt]}</span><span class="oc${o.bad ? ' bad' : ''}">${o.text}</span></div>`; };
   if (legendOpen) {
@@ -1061,6 +1064,7 @@ $('b-zin').onclick = () => zoomTo(S.view.scale * 1.4);
 $('b-zout').onclick = () => zoomTo(S.view.scale / 1.4);
 const togglePause = () => { if (pause.has('place')) return; if (pause.has('user')) pause.drop('user'); else pause.add('user'); syncButtons(); };
 $('b-pause').onclick = togglePause;
+$('b-restart').onclick = () => { openScenario(S.sc); };
 $('b-speed').onclick = () => { S.speedIdx = (S.speedIdx + 1) % SPEEDS.length; syncButtons(); };
 $('b-mode').onclick = () => setLever(({ twin: 'indep', indep: 'joy', joy: 'twin' } as const)[S.rt.lever]);
 $('b-hdg').onclick = () => { S.rt.setHdgHold(!S.rt.dp.hdgHold); syncButtons(); };
