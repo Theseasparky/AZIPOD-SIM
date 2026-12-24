@@ -76,7 +76,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .lat .val.port { color: var(--color-port); }
 .lat .val.stbd { color: var(--color-stbd); }
 .hud .val.ground { color: var(--color-warn); font-size: var(--text-md); }
-.val.ground + .unit { display: none; }
+.val.ground + .unit, .val.none + .unit { display: none; }
+.hud.no-lat .lat { display: none; }
 .env { font-size: var(--text-xs); font-weight: 400; color: var(--color-muted); gap: var(--space-3xs) 18px; align-items: baseline; }
 .flag {
   position: absolute; left: 0; top: calc(100% + 56px); max-width: calc(100% - 2 * 16px);

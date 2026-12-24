@@ -395,7 +395,6 @@ function requestPrediction(now: number) {
 // ---------------------------------------------------------------- HUD
 function setLat(id: string, v: number) {
   const el = $(id);
-  if (!S.disp.latSpd) { el.textContent = '—'; el.className = 'val'; return; }
   el.textContent = (v < -0.005 ? '◂ ' : v > 0.005 ? '▸ ' : '') + D.latFmt(v);
   el.className = 'val ' + (v < -0.005 ? 'port' : v > 0.005 ? 'stbd' : '');
 }
@@ -404,8 +403,9 @@ function updateHud() {
   $('r-hdg').textContent = pad3d(r.hdg / DEG);
   $('r-sog').textContent = (r.sog / KN).toFixed(1);
   $('r-stw').textContent = (r.stw / KN).toFixed(1);
-  $('r-cog').textContent = r.sog > 0.1 ? pad3(r.cog / DEG) : '---';
+  $('r-cog').textContent = r.sog > 0.1 ? pad3(r.cog / DEG) : '—'; $('r-cog').classList.toggle('none', r.sog <= 0.1);
   $('r-rot').textContent = sgn(r.rot / DEG * 60);
+  $('hud').classList.toggle('no-lat', !S.disp.latSpd);        // switched off: no empty readouts
   setLat('r-bow', est.v + est.r * (SHIP.L * 0.42 - SHIP.xg));
   setLat('r-stern', est.v + est.r * (-SHIP.L * 0.42 - SHIP.xg));
   $('r-long').textContent = signed(est.u, D.latFmt(est.u));
@@ -413,7 +413,7 @@ function updateHud() {
   const ukc = rt.ukc;
   const ukcEl = $('r-ukc');
   ukcEl.textContent = rt.aground ? 'AGROUND' : isFinite(ukc) ? Math.max(0, ukc).toFixed(1) : '—';
-  ukcEl.className = 'val' + (rt.aground ? ' ground' : isFinite(ukc) && ukc < 0.5 ? ' port' : '');
+  ukcEl.className = 'val' + (rt.aground ? ' ground' : !isFinite(ukc) ? ' none' : ukc < 0.5 ? ' port' : '');
   restartUpFront(rt.aground || !!rt.damage.lost);
   $('r-wind').textContent = r.windTrueSpeed > 0.5 ? `Wind ${pad3(r.windTrueFrom / DEG)}° ${(r.windTrueSpeed / KN).toFixed(0)} kn, rel ${sgn(r.windRelAngle / DEG)}°` : 'Wind calm';
   const cs = Math.hypot(r.curEst[0], r.curEst[1]);

@@ -598,8 +598,8 @@ probe('P3-04e', 'low window: HDG, SOG, ROT and UKC in one row, uncut; the rest a
   const p = await open('?scenario=trials&ship=spirit', { vp: { width: 320, height: 568 } }), seen = () => p.evaluate(() => [...document.querySelectorAll('.hud .lab, .hud .env span')].filter(e => e.getClientRects().length && e.textContent).map(e => e.textContent.split(' ')[0]).join());
   ok(await seen() === 'HDG,SOG,ROT,UKC', await seen());
   await p.evaluate(() => { const { S } = globalThis.__azb; S.rt.state.r = -0.0095; S.rt.state.u = 11.8; }); await p.waitForTimeout(400);
-  const cut = await p.evaluate(() => { const c = [...document.querySelectorAll('.hud .cell')].filter(e => e.getClientRects().length).map(e => [Math.min(...[...e.children].map(q => q.getBoundingClientRect().left)), Math.max(...[...e.children].map(q => q.getBoundingClientRect().right))]), h = document.getElementById('hud').getBoundingClientRect(); return c.some(([l, r], i) => r > h.right || (i && l < c[i - 1][1])) ? JSON.stringify(c) : ''; }); ok(!cut, cut);
-  await p.click('#hud'); ok(/FWD.*AFT.*LONG.*Wind/.test(await seen()), `opened: ${await seen()}`);
+  const cut = await p.evaluate(() => { const c = [...document.querySelectorAll('.hud .cell')].filter(e => e.getClientRects().length).map(e => [...e.children].filter(q => q.getClientRects().length).map(q => q.getBoundingClientRect())).map(q => [Math.min(...q.map(r => r.left)), Math.max(...q.map(r => r.right))]), h = document.getElementById('hud').getBoundingClientRect(); return c.some(([l, r], i) => r > h.right || (i && l < c[i - 1][1])) ? JSON.stringify(c) : ''; }); ok(!cut, cut);
+  await p.click('#hud'); ok(/ROT.*LONG.*UKC.*Wind/.test(await seen()), `opened: ${await seen()}`);
   await p.waitForTimeout(2300); await p.reload(); await p.waitForFunction(() => globalThis.__azb?.S.rt); await p.waitForTimeout(300); ok(/Wind/.test(await seen()), `after a reload: ${await seen()}`);
 });
 for (const ship of ['spirit', 'kcs', 'my50', 'hsc-cat', 'psv', 'asd-tug', 'vsp-tug']) probe('P3-04e', `${ship}: the console folds down to its orders, and comes back as it was`, async open => {
@@ -938,6 +938,13 @@ probe('P4-09a', 'a place under the mouse, or with the focus, is fetched ahead; p
 probe('P4-09b', 'near the berth: its name, what is still to go, which side of the line, which way to turn', async open => {
   const p = await open('?scenario=quai27'); await p.evaluate(() => { const { S } = globalThis.__azb, t = S.berth.target, q = t.psi * Math.PI / 180; S.pred.mode = 0; S.pred.tracks = []; Object.assign(S.rt.state, { n: t.n - 30 * Math.cos(q) - 25 * Math.sin(q), e: t.e - 30 * Math.sin(q) + 25 * Math.cos(q), psi: q + 0.2, u: 0, v: 0, r: 0 }); });
   await p.waitForFunction(() => /^Quai 27 · main quay: \d+ m to go · \d+ m right of the line · turn \d+° to port$/.test(document.getElementById('r-flag').textContent), null, { timeout: 8000 });
+});
+
+probe('P4-09c', 'bow and stern speeds: no empty readouts while they are off; no unit beside a dash', async open => {
+  const p = await open('?scenario=trials'); await p.evaluate(() => { Object.assign(globalThis.__azb.S.rt.state, { u: 0, v: 0, r: 0 }); globalThis.__azb.S.cmd.pods.forEach(x => (x.rpm = 0)); globalThis.__azb.S.rt.state.pods.forEach(x => (x.rpm = 0)); });
+  await run(p, 30);                                       // the speed log lags
+  await p.waitForFunction(() => document.getElementById('r-cog').textContent === '—', null, { timeout: 8000 }); const cells = () => p.evaluate(() => [...document.querySelectorAll('#hud .cell')].filter(c => c.getClientRects().length).map(c => c.innerText.replace(/\s+/g, ' ').trim())); const a = await cells();
+  ok(!a.some(t => /^(FWD|AFT)/.test(t)) && a.includes('COG —') && a.includes('UKC —'), a.join(' | ')); await p.evaluate(() => document.getElementById('s-latspd').click()); await p.waitForTimeout(400); const b = await cells(); ok(b.some(t => /^FWD .*m\/s$/.test(t)) && b.some(t => /^AFT .*m\/s$/.test(t)), b.join(' | '));
 });
 
 // ---------------------------------------------------------------- run them, a few pages at a time

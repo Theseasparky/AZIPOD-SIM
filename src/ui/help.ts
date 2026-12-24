@@ -62,7 +62,7 @@ const TERMS: [string, () => string][] = [
   ['ROT', () => 'Rate of turn, in degrees a minute: + to starboard, − to port.'],
   ['COG', () => 'Course over the ground: the way she really moves, which wind and current take off her heading.'],
   ['STW', () => 'Speed through the water, in knots. The current is the difference from SOG.'],
-  ['FWD', () => `Sideways speed of her bow, in ${latUnit()}: ◂ to port, ▸ to starboard.`],
+  ['FWD', () => `Sideways speed of her bow, in ${latUnit()}: ◂ to port, ▸ to starboard. Shown when switched on under Settings, Sensors and display.`],
   ['AFT', () => `Sideways speed of her stern, in ${latUnit()}: ◂ to port, ▸ to starboard.`],
   ['LONG', () => `Fore-and-aft speed, in ${latUnit()}: + ahead, − astern.`],
   ['UKC', () => 'Under-keel clearance: the water left between her keel and the bottom, in metres.'],
