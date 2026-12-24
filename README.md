@@ -18,11 +18,11 @@ Read more: [the fleet](https://shipshape.skipjack.app/ships/) · [places and sce
 
 You stand on the bridge of a full-size ship and bring her into port: through a narrow channel, around a tight turn, and gently alongside the quay. The ship drifts with the wind and the current, slows down in shallow water, and doesn't stop just because you let go of the controls, just like the real thing.
 
-It started as a trainer for cruise ships with *Azipods* (propellers in pods under the ship that turn in any direction). It now has 25 ships, each with the controls its real crew would use.
+It started as a trainer for cruise ships with *Azipods* (propellers in pods under the ship that turn in any direction). It now has 29 ships, each with the controls its real crew would use.
 
 ## What you can do
 
-- **Steer 25 different ships**: cruise ships, an expedition yacht, ferries, tankers, container ships, tugs, an icebreaker and more (see the list below).
+- **Steer 29 different ships**: cruise ships, an expedition yacht, ferries, tankers, container ships, tugs, an icebreaker and more (see the list below).
 - **Sail in real places, on their real charts.** PortMiami from the sea buoy in, with around 13,000 real buildings, the causeway bridges and the container cranes; the Ports of Los Angeles and Long Beach, through Angels Gate to Pier 400 and the crude jetty; IJmuiden, from the North Sea through the world's largest sea lock and up the Noordzeekanaal to Amsterdam. Every chart has its depth contours, soundings, buoys, beacons and lights (flashing in their real rhythm at night), and every berth has its fenders and bollards. Practice harbours, a river, an oil terminal, an ice field and the open sea too.
 - **Anchor.** Every ship carries two bow anchors (and a stern anchor on the ferries, yachts and the river convoy), on chain worked by a windlass: let go, walk out, hold on the brake, heave in. The chain lies on the bottom and lifts as she falls back; too short a scope and the anchor drags. Use them to anchor off, or for a Mediterranean moor, stern-to the quay with both anchors down ahead.
 - **Work a real lock.** Call the IJmuiden Zeesluis on VHF, wait for the green light, go in, make fast, and feel the lines pull as the lock master levels you down to the canal or up to the sea. The gates roll shut behind you; the tide outside rises and falls.
@@ -48,7 +48,7 @@ Every ship (except the barge convoy) is shown with a detailed 3D model, so it lo
 
 ## Where you can sail
 
-Thirty scenarios, from easy to tricky. In the menu they are grouped by place, and the ships by kind, with a search box over both.
+48 scenarios, from easy to tricky. In the menu they are grouped by place, and the ships by kind, with a search box over both.
 
 - **Split** (built from open data): a Ro-Pax ferry to Gat sv. Duje among the island ferries; a cruise ship to the breakwater; a fast catamaran into the city port; a superyacht stern-to on the north quay, Mediterranean style.
 - **PortMiami** (real chart): Terminal V; in from the sea buoy to Berth 4; a container ship to Fisherman's Channel.
@@ -104,7 +104,7 @@ On a phone or tablet, drag the levers and wheels on screen by their handles (a d
 - **Version 5.1: an optional training guide.** Drills for a crash stop with Azipods, a crash astern on a direct-reversing engine, stopping a waterjet ship, working two assist tugs and releasing a tug's line before it girts; practice exercises (a VLCC crash stop, a fast ferry alongside, holding position on DP through a fault, escorting a tanker, alongside with tugs) that end in a debrief, not a score; and dashed suggestions: a closing-speed guideline on the quay lines, the pivot point, the pod settings that would close a gap, and the tug orders that would do it. Every statement is tagged measured, published or rule, with its source. The sources, what was actually read, and what is still unverified are in [docs/TRAINING.md](docs/TRAINING.md).
 - **Version 5: real charts and harbours, and a lock.** Two new real-chart areas (Los Angeles–Long Beach and IJmuiden–Amsterdam) and PortMiami out to its sea buoy; depth contours, soundings and every buoy, beacon and light on every chart, the schematic harbours included; fenders and bollards at every berth, sized for the biggest ship that fits it; the IJmuiden Zeesluis worked by its lock master, with the tide outside and the canal level inside; the areas download for offline use from the Install & offline section; links straight to a scenario (for example `?scenario=ijm-lock-in&view=3d`).
 - **New name: SHIPSHAPE.** Azipod Bridge is now SHIPSHAPE, since it has grown from Azipod cruise ships into every kind of ship. The address stays the same, and an installed copy keeps working.
-- **22 more ships.** It began with three Azipod ships; now there are 25, covering almost every way a ship can be driven: engines with a telegraph, adjustable propellers, tug drives, water jets, computer-held positioning and more.
+- **26 more ships.** It began with three Azipod ships; now there are 29, covering almost every way a ship can be driven: engines with a telegraph, adjustable propellers, tug drives, water jets, computer-held positioning and more.
 - **Realistic 3D ships.** Detailed 3D models replace the simple box shapes, fitted to each ship's real size.
 - **New places and challenges.** River, ice, offshore platform, oil terminal, tanker escort, fast ferry and ocean scenarios, plus other ships to meet and overtake.
 - **Paspaley Pearl.** The 53.5 m expedition yacht joins the fleet: small, quick to turn, with two pods and a bow thruster.

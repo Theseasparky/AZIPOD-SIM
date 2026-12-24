@@ -17,19 +17,20 @@ const server = createServer((req, res) => {
 }).listen(0, '127.0.0.1');
 await new Promise(r => server.once('listening', r));
 const base = `http://127.0.0.1:${server.address().port}`;
-const urls = readFileSync(join(DIST, 'site/urls.txt'), 'utf8').trim().split('\n').map(u => base + new URL(u).pathname);
+// every page, and the app once more with its welcome open
+const urls = readFileSync(join(DIST, 'site/urls.txt'), 'utf8').trim().split('\n').map(u => base + new URL(u).pathname).flatMap(u => (new URL(u).pathname === '/' ? [`${u}?welcome`, u] : [u]));
 const browser = await chromium.launch();
 let failed = 0;
 for (const colorScheme of ['light', 'dark']) {
   const ctx = await browser.newContext({ colorScheme });
-  await ctx.addInitScript(() => { try { localStorage.setItem('azb-gate', '1'); } catch {} });
+  await ctx.addInitScript(() => { try { if (!location.search.includes('welcome')) localStorage.setItem('azb-gate', '1'); } catch {} });
   const page = await ctx.newPage();
   for (const u of urls) {
     await page.goto(u, { waitUntil: 'load' });
     if (new URL(u).pathname === '/') await page.waitForTimeout(1500);
     await page.addScriptTag({ path: AXE });
     const v = await page.evaluate(async () => (await globalThis.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] })).violations.map(x => `${x.id} (${x.impact}, ${x.nodes.length})`));
-    if (v.length) { failed++; console.log(`✗ ${colorScheme} ${new URL(u).pathname}: ${v.join('; ')}`); }
+    if (v.length) { failed++; console.log(`✗ ${colorScheme} ${new URL(u).pathname}${new URL(u).search}: ${v.join('; ')}`); }
   }
   await ctx.close();
 }

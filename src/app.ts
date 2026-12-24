@@ -27,14 +27,7 @@ export function toast(text: string, action?: { label: string; run: () => void },
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
 
-/** Has the first-run card been read on this device? */
-export const gateRead = () => store.get('azb-gate') === '1';
-export function initApp(onGateClosed: () => void) {
-  // first run: training-only disclaimer
-  if (!gateRead()) {
-    $('gate').hidden = false;
-    $('gate-ok').onclick = () => { store.set('azb-gate', '1'); $('gate').hidden = true; onGateClosed(); afterGate(); };
-  } else afterGate();
+export function initApp() {
 
   if (__PWA__ && 'serviceWorker' in navigator && location.protocol !== 'file:') {
     const update = registerSW({
@@ -61,7 +54,8 @@ export function initApp(onGateClosed: () => void) {
   renderAbout();
 }
 
-function afterGate() {
+/** What waits until the welcome is answered: the visit count, and the install hint. */
+export function afterWelcome() {
   countVisit(__APP_VERSION__, standalone);
   // iPhone / iPad have no install prompt: tell people how, once
   if (__PWA__ && isIOS && !standalone && store.get('azb-ios-hint') !== '1') {
@@ -106,7 +100,7 @@ function renderAbout() {
 /** Forget everything kept on this device (settings, own starts, berth edits, ship fenders, tips seen), except that the first-run card was read. */
 export function forgetAll() {
   try {
-    for (const k of Object.keys(localStorage)) if (k.startsWith('azb-') && k !== 'azb-gate') localStorage.removeItem(k);
+    for (const k of Object.keys(localStorage)) if (k.startsWith('azb-') && k !== 'azb-gate' && k !== 'azb-met') localStorage.removeItem(k);
   } catch { /* storage blocked: nothing is kept anyway */ }
 }
 export const forget = (key: string) => { try { localStorage.removeItem(key); } catch { /* storage blocked */ } };

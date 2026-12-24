@@ -51,7 +51,7 @@ export default defineConfig(({ mode }) => {
           id: './',
           name: 'SHIPSHAPE — ship-handling simulator',
           short_name: 'SHIPSHAPE',
-          description: 'Free ship-handling simulator: 25 ships from tugs to giant container ships, real ports on real charts, wind, current, tugs, anchors and mooring. Works offline.',
+          description: 'Free ship-handling simulator: 29 ships from tugs to giant container ships, real ports on real charts, wind, current, tugs, anchors and mooring. Works offline.',
           lang: 'en',
           start_url: './',
           scope: './',

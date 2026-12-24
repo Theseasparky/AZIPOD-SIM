@@ -1,5 +1,5 @@
 import './style.css';
-import { forget, forgetAll, gateRead, initApp, persist, toast } from './app';
+import { afterWelcome, forget, forgetAll, initApp, persist, toast } from './app';
 addEventListener('azb-model-failed', e => toast(`Couldn't download the 3D model of ${(e as CustomEvent<string>).detail}, so it is drawn in plain shapes. Check the connection${location.hostname === 'volartech.github.io' ? ', and open SHIPSHAPE from its new address' : ''}.`,
   location.hostname === 'volartech.github.io' ? { label: 'OPEN', run: () => location.assign('https://shipshape.skipjack.app/') } : undefined, 9000));
 import type { View3D } from './view3d/view';
@@ -9,6 +9,7 @@ import { TrafficAI, groundVel, makeTraffic } from './physics/aitraffic';
 import { AisMap, computeAis } from './ui/ais';
 import { initChips } from './ui/chips';
 import { drawFold, folded, initFold } from './ui/fold';
+import { EASY, setWelcomeSkipped, showWelcome, welcomeOpen, welcomeSkipped } from './ui/welcome';
 import { drawDamagePlan, renderDamage } from './ui/dmgpanel';
 import { EditMode, editAt, loadBerth, resetBerth } from './ui/berthedit';
 import { initBerthPicker, renderBerthPicker, targetFor } from './ui/berthpicker';
@@ -1169,10 +1170,10 @@ const keyClass = (t: EventTarget | null): KeyClass => {
   return 'none';
 };
 /** Something is open over the bridge: the keys belong to it. */
-const modalOpen = () => !$('gate').hidden || !$('sheet').hidden || !$('start-bar').hidden;
+const modalOpen = () => welcomeOpen() || !$('sheet').hidden || !$('start-bar').hidden;
 /** Esc: the topmost thing that can be closed. The first-run card has to be answered. */
 function closeTopmost() {
-  if (!$('gate').hidden) return;
+  if (welcomeOpen()) return;                              // it closes itself, for those who have read it before
   if (!$('sheet').hidden) dismissSheet();
   else if (startPick.on) closeStartPick();
   else document.querySelector<HTMLElement>('.panel:not([hidden]) [data-close]')?.click();
@@ -1354,6 +1355,7 @@ const syncers = [
 ($('s-gu') as HTMLInputElement).onchange = e => { S.env.gusts = (e.target as HTMLInputElement).checked; applyEnv(); };
 ($('s-static') as HTMLInputElement).onchange = e => { S.pred.staticArc = (e.target as HTMLInputElement).checked; };
 ($('s-truth') as HTMLInputElement).onchange = e => { S.disp.truth = (e.target as HTMLInputElement).checked; };
+($('s-welcome') as HTMLInputElement).onchange = e => setWelcomeSkipped(!(e.target as HTMLInputElement).checked);
 ($('s-keys') as HTMLInputElement).onchange = e => { S.disp.keys = (e.target as HTMLInputElement).checked; };
 ($('s-azlim') as HTMLInputElement).onchange = e => { S.disp.azLimit = (e.target as HTMLInputElement).checked; setAzLimit(); D.refreshLayout(); };
 ($('s-latspd') as HTMLInputElement).onchange = e => { S.disp.latSpd = (e.target as HTMLInputElement).checked; };
@@ -1614,17 +1616,18 @@ function syncSettingsUI() {
   ($('s-truth') as HTMLInputElement).checked = S.disp.truth;
   ($('s-latspd') as HTMLInputElement).checked = S.disp.latSpd;
   ($('s-keys') as HTMLInputElement).checked = S.disp.keys;
+  ($('s-welcome') as HTMLInputElement).checked = !welcomeSkipped();
   ($('s-azlim') as HTMLInputElement).checked = S.disp.azLimit; setAzLimit();
   renderModel(S.rt.model.h);
   syncEnvUI();
 }
 async function start() {
-  const asked = SCENARIOS.find(s => s.id === Q.get('scenario')) ?? SCENARIOS[0];
   try {
-    await openScenario(asked);
+    const came = await openScenario(asked);
+    while (!S.rt) await new Promise(r => setTimeout(r, 50));                  // another place was picked meanwhile: it is on its way
     const qt = +(Q.get('t') ?? 0), qz = +(Q.get('zoom') ?? 0);
-    if (Number.isFinite(qt) && qt > 0) fastForward(Math.min(1800, qt));
-    if (Number.isFinite(qz) && qz > 0) zoomTo(S.view.scale * qz);
+    if (came && Number.isFinite(qt) && qt > 0) fastForward(Math.min(1800, qt));
+    if (came && Number.isFinite(qz) && qz > 0) zoomTo(S.view.scale * qz);
     syncSettingsUI();
   } catch (err) {
     // whatever it was, it must not come back on every reload: start again as the app comes
@@ -1635,10 +1638,20 @@ async function start() {
     toast('Your saved settings could not be read and were reset.');
   }
 }
-if (!gateRead()) pause.add('gate');                       // nothing moves until the first-run card is read
+const asked = SCENARIOS.find(s => s.id === Q.get('scenario')) ?? SCENARIOS[0];
+if (welcomeSkipped()) afterWelcome();
+else {
+  pause.add('gate');                                      // nothing moves until it is answered
+  showWelcome(`${asked.name}, ${SHIPS[S.shipId ?? asked.ship ?? 'becancour'].name}`, (way, paused) => {
+    if (paused) pause.add('user'); else pause.drop('user');
+    const go = () => { pause.drop('gate'); last = performance.now(); acc = 0; syncButtons(); afterWelcome(); };
+    if (way === 'free') go();
+    else openScenario(SCENARIOS.find(s => s.id === EASY.scenario)!, { ship: EASY.ship }).then(syncSettingsUI).finally(go);
+  });
+}
 start().catch(err => console.error(err)).finally(() => {
   if (!CAPTURE) requestAnimationFrame(t => { last = t; frame(t); }); else last = 0;
   if (S.rt && S.disp.view !== '2d') set3d(S.disp.view);
 });
 syncWakeLock();
-initApp(() => { pause.drop('gate'); last = performance.now(); acc = 0; syncButtons(); });
+initApp();

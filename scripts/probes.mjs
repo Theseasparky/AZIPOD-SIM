@@ -22,7 +22,7 @@ const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=sw
 
 /** A page with the app running (`ready: false`: do not wait for it). `store`: what is saved on the device beforehand.
  *  It belongs to the probe that opened it, and closes with it. */
-async function open(mine, q = '', { store = {}, gate = false, ready = true, vp = { width: 1280, height: 800 }, touch = false, ua } = {}) {
+async function open(mine, q = '', { store = {}, gate = false, ready = true, vp = { width: 1280, height: 800 }, touch = false, ua, slow } = {}) {
   const ctx = await browser.newContext({ viewport: vp, serviceWorkers: 'block', hasTouch: touch, isMobile: touch, userAgent: ua });
   mine.push(ctx);
   await ctx.addInitScript(([s, g]) => {
@@ -33,6 +33,7 @@ async function open(mine, q = '', { store = {}, gate = false, ready = true, vp =
   }, [store, gate]);
   const page = await ctx.newPage();
   page.errors = []; page.on('pageerror', e => page.errors.push(e.message));
+  if (slow) await page.route(slow, async r => { await new Promise(f => setTimeout(f, 1500)); await r.continue().catch(() => {}); });
   await page.goto(base + q);
   if (ready) await page.waitForFunction(() => globalThis.__azb?.S.rt, null, { timeout: 30000 });
   return page;
@@ -159,7 +160,7 @@ probe('P0-04', 'the ships list says which are too deep for a real-chart place', 
 probe('P0-05', 'the simulator waits behind the first-run card', async open => {
   const p = await open('', { gate: true }); await p.waitForTimeout(1200);
   const a = await state(p); ok(a.t === 0 && a.paused, `t ${a.t}, paused ${a.paused}`);
-  await p.click('#gate-ok'); ok(await runs(p), 'and runs once it is read');
+  await p.uncheck('#gate-paused'); await p.click('#gate-free'); ok(await runs(p), 'and runs once it is answered');
 });
 probe('P0-06', 'the first menu ever opened shows one tab', async open => {
   const p = await open(); await p.click('#b-menu');
@@ -502,10 +503,10 @@ probe('P3-01', 'the DP joystick keeps what it is held at, and springs back when 
 });
 
 // ---------------------------------------------------------------- P3-02: the first-run card
-for (const [width, height] of [[375, 667], [320, 568], [852, 393]]) probe('P3-02', `the heading, the notice and the button can be seen at once (${width}×${height})`, async open => {
-  const p = await open('', { vp: { width, height }, gate: true }), r = await p.evaluate(() => { const q = e => { const b = e.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; }, g = document.querySelector('.gate-card'), n = [...g.querySelectorAll('p')].find(e => /not for navigation/.test(e.textContent)).querySelector('b').getBoundingClientRect(), b = document.getElementById('gate-ok').getBoundingClientRect(); return [q(document.getElementById('gate-h')), q(document.getElementById('gate-ok')), n.top > 0 && n.bottom < b.top]; });
-  ok(r.every(Boolean), `heading ${r[0]}, button ${r[1]}, notice ${r[2]}`);
-  await p.evaluate(() => { const g = document.getElementById('gate'); g.scrollTop = 1e4; }); ok(await p.evaluate(() => { const c = document.querySelector('.gate-card .credit').getBoundingClientRect(), b = document.getElementById('gate-ok').getBoundingClientRect(); return c.bottom <= b.top; }), 'the last lines stay under the button');
+for (const [width, height] of [[375, 667], [320, 568], [852, 393], [568, 320]]) probe('P3-02', `the heading, the notice and the two ways in can be seen at once (${width}×${height})`, async open => {
+  const p = await open('', { vp: { width, height }, gate: true }), r = await p.evaluate(() => { const q = e => { const b = e.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; }, n = document.querySelector('#gate-note b').getBoundingClientRect(), go = document.querySelector('.gate-go'); return [q(document.getElementById('gate-h')), q(document.getElementById('gate-easy')) && q(document.getElementById('gate-free')), n.top > 0 && n.bottom < go.getBoundingClientRect().top]; });
+  ok(r.every(Boolean), `heading ${r[0]}, buttons ${r[1]}, notice ${r[2]}`);
+  await p.evaluate(() => { document.getElementById('gate').scrollTop = 1e4; }); ok(await p.evaluate(() => { const c = document.getElementById('gate-skip').closest('label').getBoundingClientRect(); return c.bottom <= innerHeight && c.top >= document.querySelector('.gate-go').getBoundingClientRect().bottom - 1; }), 'the last line comes into view');
 });
 
 // ---------------------------------------------------------------- P3-03: two fingers
@@ -674,6 +675,34 @@ for (const q of ['', '?scenario=ijm-lock-in', '?scenario=trials&ship=kcs', '?sce
     else if (lines.length > 1 && end.t !== 'NOT FOR NAVIGATION') bad.push(`${width}×${height}: ends in ${end.t}`);
   }
   ok(!bad.length, bad.join(' | ').slice(0, 700));
+});
+
+// ---------------------------------------------------------------- P4: first run, goals and feedback
+probe('P4-01', 'the welcome is modal: it has the focus, keeps it, and Esc is no answer the first time', async open => {
+  const p = await open('', { gate: true }), at = () => p.evaluate(() => document.activeElement.id);
+  ok(await p.evaluate(() => document.getElementById('gate').matches(':modal')), 'not modal'); ok(await at() === 'gate-easy', `focus on ${await at()}`);
+  for (let i = 0; i < 9; i++) { await p.keyboard.press('Tab'); ok(await p.evaluate(() => document.activeElement === document.body || !!document.activeElement.closest('#gate')), `Tab ${i + 1} leaves it`); }
+  for (let i = 0; i < 3; i++) await p.keyboard.press('Escape'); await p.waitForTimeout(200); ok(await p.evaluate(() => document.getElementById('gate').open), 'Esc closed it');
+  const n = await p.evaluate(() => [document.getElementById('gate-ships').textContent, document.getElementById('gate-places').textContent, document.querySelectorAll('#ships button').length - 1, document.querySelectorAll('#scenarios button').length]); ok(n[0] === String(n[2]) && n[1] === String(n[3]), `counts: ${n}`);
+});
+probe('P4-01', 'the easy practice: open water, the 50 ft yacht, paused; it comes back next time, and then Esc closes it', async open => {
+  const p = await open('', { gate: true }), there = () => p.evaluate(() => { const { S } = globalThis.__azb; return `${S.sc.id} ${S.rt.spec.id} ${S.paused} ${document.getElementById('gate').open}`; });
+  await p.click('#gate-easy'); await p.waitForFunction(() => globalThis.__azb.S.sc.id === 'trials'); await p.waitForTimeout(300); ok(await there() === 'trials my50 true false', await there());
+  await p.keyboard.press('Space'); ok(await runs(p), 'Space starts her');
+  await p.reload(); await p.waitForFunction(() => globalThis.__azb?.S.rt); ok(await p.evaluate(() => document.getElementById('gate').open), 'not there next time');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(200); ok(!await p.evaluate(() => document.getElementById('gate').open), 'Esc'); ok(await p.evaluate(() => globalThis.__azb.S.paused), 'she waits');
+});
+probe('P4-01', 'free play opens the place asked for; “Skip this next time” does, and Settings brings the welcome back', async open => {
+  const p = await open('?scenario=swing', { gate: true }), shown = () => p.evaluate(() => document.getElementById('gate').open);
+  ok(/Swing basin/.test(await p.textContent('#gate-free-at')), 'says where'); await p.uncheck('#gate-paused'); await p.check('#gate-skip'); await p.click('#gate-free');
+  ok(await runs(p) && await p.evaluate(() => globalThis.__azb.S.sc.id) === 'swing', 'runs there');
+  await p.reload(); await p.waitForFunction(() => globalThis.__azb?.S.rt); ok(!await shown(), 'not skipped');
+  await p.click('#b-menu'); await p.click('[role=tab][data-tab=settings]'); await p.evaluate(() => { document.getElementById('s-welcome').closest('details').open = true; }); ok(!await p.isChecked('#s-welcome'), 'setting'); await p.check('#s-welcome');
+  await p.reload(); await p.waitForFunction(() => globalThis.__azb?.S.rt); ok(await shown(), 'back');
+});
+probe('P4-01', 'easy practice while the first place is still being fetched: it opens, and the late chart does not take over', async open => {
+  const p = await open('', { gate: true, ready: false, slow: /\.az[cp]/ }); await p.waitForSelector('#gate[open]'); await p.click('#gate-easy'); await p.waitForFunction(() => globalThis.__azb.S.rt?.spec.id === 'my50'); await p.waitForTimeout(2500);
+  ok(await p.evaluate(() => globalThis.__azb.S.sc.id) === 'trials' && !await toastText(p), `${await p.evaluate(() => globalThis.__azb.S.sc.id)} ${await toastText(p)}`); await p.keyboard.press('Space'); ok(await runs(p), 'runs');
 });
 
 // ---------------------------------------------------------------- run them, a few pages at a time
