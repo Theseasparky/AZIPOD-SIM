@@ -982,6 +982,12 @@ probe('P4-09e', 'a start of her own: a chip says so and brings the normal one ba
   await place(); await p.mouse.click(400, 330); await p.click('#st-go'); await p.waitForFunction(() => !globalThis.__azb.S.paused); await place(); await p.click('#st-clear'); await p.waitForFunction(() => !globalThis.__azb.S.paused); ok(!await own() && !await saved() && Math.abs((await state(p)).n - n0) < 20, 'Back to normal start');
 });
 
+probe('P4-09f', '3D without a connection: says what it needs, leaves no LOADING behind, and works once she is online', async open => {
+  const p = await open('?scenario=trials'), tag = () => p.textContent('#v3d-tag'); await p.context().setOffline(true); await p.click('#b-3d');
+  ok(await says(p, /^3D needs a connection the first time\. Try again when online\.$/) && !await tag() && await p.textContent('#b-3d') === '2D' && await p.isHidden('#v3d'), `${await toastText(p)} | ${await tag()}`);
+  await p.context().setOffline(false); await p.click('#b-3d'); await p.waitForFunction(() => globalThis.__azb.v3, null, { timeout: 20000 }).catch(() => {}); ok(await p.evaluate(() => !!globalThis.__azb.v3) && await p.isVisible('#v3d'), `online again: ${await toastText(p)} | ${await tag()}`);
+});
+
 // ---------------------------------------------------------------- run them, a few pages at a time
 const only = process.env.ONLY?.split(','), list = probes.filter(p => !only || only.some(o => p.id.startsWith(o)));
 let failed = 0, next = 0; const lines = [];

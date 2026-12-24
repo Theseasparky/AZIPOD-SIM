@@ -310,8 +310,9 @@ function gfxQuality(backend: string): 'low' | 'high' {
 async function ensure3d() {
   if (v3 || v3Loading) return;
   v3Loading = true; $('v3d-tag').textContent = 'LOADING 3D…';
+  let got = false;
   try {
-    const m = await import('./view3d/view');
+    const m = await import('./view3d/view'); got = true;
     const v = await m.createView($<HTMLCanvasElement>('c3d'));
     v.cam = S.disp.cam;
     v.setQuality(gfxQuality(v.backend));
@@ -319,8 +320,9 @@ async function ensure3d() {
     creditFn = m.sceneryCredit; set3dTag();
   } catch (err) {
     console.error(err);
-    S.disp.view = '2d'; layout3d(); syncButtons();
-    toast(`3D view could not start on this device (${(err as Error).message || err}). Staying on the chart.`);
+    S.disp.view = '2d'; layout3d(); syncButtons(); $('v3d-tag').textContent = '';
+    toast(got ? `3D view could not start on this device (${(err as Error).message || err}). Staying on the chart.`
+      : !navigator.onLine ? '3D needs a connection the first time. Try again when online.' : '3D could not be loaded. Try again; if it still fails, reload the page.');
   } finally { v3Loading = false; }
 }
 function set3d(mode: typeof S.disp.view) {
