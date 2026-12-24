@@ -1279,7 +1279,35 @@ probe('P5-06c', 'in forced colours what is on is filled, every button has an edg
 });
 probe('P5-06c', 'more contrast on the device: the tokens change, on the canvases too, and back', async open => {
   const p = await open('?scenario=trials&ship=spirit', { store: { 'azb-settings': JSON.stringify({ disp: { palette: 'day' } }) } }), at = () => p.evaluate(() => [getComputedStyle(document.querySelector('.tray .lab, .tray .tag, .hud .lab')).color, globalThis.__azb.D.K.muted, globalThis.__azb.D.C.muted].join(' | '));
-  const a = await at(); await p.emulateMedia({ contrast: 'more' }); await p.waitForTimeout(200); const b = await at(); a.split(' | ').forEach((c, i) => ok(c !== b.split(' | ')[i], `unchanged: ${c}`)); await p.emulateMedia({ contrast: 'no-preference' }); await p.waitForTimeout(200); ok(await at() === a, `${await at()} after, ${a} before`);
+  const until = async f => { for (let i = 0; i < 30 && !f(await at()); i++) await p.waitForTimeout(100); return at(); }, a = await at(), all = b => a.split(' | ').every((c, i) => c !== b.split(' | ')[i]);
+  await p.emulateMedia({ contrast: 'more' }); const b = await until(all); ok(all(b), `${a} before, ${b} after`); await p.emulateMedia({ contrast: 'no-preference' }); const c = await until(x => x === a); ok(c === a, `${c} after, ${a} before`);
+});
+
+// a desktop window of 1280 px at 200 and 400 % zoom, and the 320×256 of WCAG 1.4.10
+for (const [width, height] of [[640, 360], [320, 180], [320, 256]]) probe('P5-06d', `zoomed until the window is ${width}×${height}: one line of readouts, MENU, PAUSE, speed and MORE, nothing over anything`, async open => {
+  for (const [sc, ship] of [['miami-terminal-v', 'spirit'], ['trials', 'panamax'], ['trials', 'ropax'], ['dp', 'psv']]) {
+    const p = await open(`?scenario=${sc}&ship=${ship}`, { vp: { width, height } }), low = height <= 300; await p.waitForTimeout(300);
+    const out = await p.evaluate(() => [...document.querySelectorAll('.mapbtns button')].filter(b => b.getClientRects().length).map(b => b.id).join()); ok(out === 'b-menu,b-pause,b-speed,b-more', `${ship}: ${out}`);
+    const hud = await box(p, '#hud'); ok(hud.h <= (low ? 30 : 60), `${ship}: the readouts are ${hud.h} px high`);
+    // every control in sight: inside the window, and none over another
+    const clash = () => p.evaluate(() => { const tray = document.querySelector('.tray'), t = tray.getBoundingClientRect(), es = [...document.querySelectorAll('.mapbtns button, #b-hud, .tray button, .tray input, .tray canvas')].filter(e => e.getClientRects().length && (e.id !== 'tray-fold')), bad = [];
+      const rs = es.map(e => { const r = e.getBoundingClientRect(), i = tray.contains(e); return { e, l: r.left, r: r.right, t: i ? Math.max(r.top, t.top) : r.top, b: i ? Math.min(r.bottom, innerHeight) : r.bottom }; }).filter(q => q.b - q.t > 1), name = q => q.e.id || q.e.innerText || q.e.className;
+      for (const [i, a] of rs.entries()) { if (a.l < -1 || a.r > innerWidth + 1 || a.t < -1 || a.b > innerHeight + 1) bad.push(`${name(a)} runs out of the window`); for (const b of rs.slice(i + 1)) if (Math.min(a.r, b.r) - Math.max(a.l, b.l) > 1 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 1) bad.push(`${name(a)} over ${name(b)}`); }
+      return bad; });
+    let c = await clash(); ok(!c.length, `${ship}: ${c.join(' | ')}`); ok(await p.evaluate(() => document.querySelector('.tray').classList.contains('folded')) === low, `${ship}: the console is ${low ? 'open' : 'folded'}`);
+    if (low) {                                              // open, it stays under the chips and scrolls to its end
+      await p.click('#tray-fold'); await p.waitForTimeout(300); c = await clash(); ok(!c.length, `${ship}, open: ${c.join(' | ')}`);
+      const e = await p.evaluate(() => { const t = document.querySelector('.tray'), m = document.getElementById('b-menu').getBoundingClientRect(), bs = [...t.querySelectorAll('button')].filter(b => b.getClientRects().length && b.id !== 'tray-fold'), last = bs[bs.length - 1]; const top = t.getBoundingClientRect().top; last.scrollIntoView({ block: 'nearest' }); const r = last.getBoundingClientRect(); return { top, chips: m.bottom, seen: r.top >= top && r.bottom <= innerHeight + 1, last: last.innerText || last.id, side: t.scrollWidth - t.clientWidth }; });
+      ok(e.top >= e.chips && e.seen && e.side <= 1, `${ship}: ${JSON.stringify(e)}`);
+    }
+    await p.click('#b-more'); const more = await p.evaluate(() => { const m = document.getElementById('chips-more'), r = m.getBoundingClientRect(), all = ['b-pred', 'b-view', 'b-3d', 'b-follow', 'b-anchor', 'b-place', 'b-rewind', 'b-restart', 'b-help', 'b-zin', 'b-zout'].filter(i => document.getElementById(i).parentElement.closest('#chips-more') !== m || !document.getElementById(i).getClientRects().length); return { all, r: [r.left, r.right, r.bottom], h: innerHeight, w: innerWidth, side: m.scrollWidth - m.clientWidth }; }); ok(!more.all.length && more.r[0] >= 0 && more.r[1] <= more.w && more.r[2] <= more.h && more.side <= 1, `${ship}, MORE: ${JSON.stringify(more)}`);
+    const z = await p.evaluate(() => globalThis.__azb.S.view.scale); await p.click('#b-zin'); await p.click('#b-zin'); await p.waitForTimeout(300); ok(await p.evaluate(() => globalThis.__azb.S.view.scale) > z, `${ship}: + does nothing`); await p.keyboard.press('Escape');
+    await p.click('#b-menu', { timeout: 3000 }); await p.waitForSelector('dialog[open]', { timeout: 3000 }); await p.close();
+  }
+});
+probe('P5-06d', 'back at 100 % every chip is in its old place, and the console stays as it is', async open => {
+  const p = await open('?scenario=miami-terminal-v&ship=spirit'), ids = () => p.evaluate(() => [...document.querySelectorAll('.mapbtns button')].map(b => b.id).join()), a = await ids();
+  await p.setViewportSize({ width: 640, height: 360 }); await p.waitForTimeout(200); ok(await ids() !== a, 'nothing moved'); await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(200); await p.setViewportSize({ width: 320, height: 180 }); await p.waitForTimeout(200); await p.setViewportSize({ width: 1280, height: 800 }); await p.waitForTimeout(200); ok(await ids() === a, `${await ids()} after ${a}`);
 });
 
 // ---------------------------------------------------------------- run them, a few pages at a time

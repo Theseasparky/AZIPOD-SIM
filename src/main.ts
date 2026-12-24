@@ -929,7 +929,7 @@ function placePanels() {
     // A phone on its side has little room between the chips and the controls. The panels stand in the right half there
     // and may go over that end of the chips; MENU and PAUSE are at the other. The guide's panel, which only grows as
     // far as its content, may cover the readouts too rather than hide its buttons.
-    const side = innerHeight <= 520 && innerWidth > innerHeight, coach = id === 'p-coach', room = D.LAY.trayTop - 16;
+    const side = innerHeight <= 520 && innerWidth > innerHeight && innerWidth >= 480, coach = id === 'p-coach', room = D.LAY.trayTop - 16;
     el.style.maxHeight = `${Math.max(side && !coach ? Math.min(140, room - D.LAY.hudBottom) : 140, room - (coach && innerHeight <= 520 ? 0 : D.LAY.chipsBottom))}px`;
   }
 }

@@ -42,7 +42,7 @@ export class Bench {
   }
   /** Lay the cells out for the width there is. Measured, not by fixed widths: a tanker's console needs half of what a supply ship's does. */
   fit() {
-    const w = this.host.clientWidth, short = innerHeight <= 520, key = `${w}|${short}`;
+    const w = this.host.clientWidth, short = innerHeight <= 520 && innerWidth >= 480, key = `${w}|${short}`;
     if (!w || key === this.seen) return;
     this.seen = key;
     const kind = (c: HTMLElement, k: string) => c.classList.contains(k);

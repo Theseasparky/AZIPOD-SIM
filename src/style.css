@@ -90,7 +90,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
   .hud:not(.open) { flex-direction: row; align-items: end; gap: var(--space-2xs) 36px; }
   .hud:not(.open) .env { display: none; }
 }
-@media (max-height: 759px) and (max-width: 719px) and (min-height: 521px), (max-height: 759px) and (max-width: 719px) and (orientation: portrait) {
+@media (max-height: 759px) and (max-width: 719px) and (min-height: 521px), (max-height: 759px) and (max-width: 719px) and (orientation: portrait), (max-height: 759px) and (max-width: 479px) {
   .hud:not(.open) { justify-content: space-between; gap: 6px; padding-right: 26px; }
   .hud:not(.open) .hud-row:not(.env) { display: contents; }
   .hud:not(.open) .lat { display: none; }
@@ -118,6 +118,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .mapbtns .mb { pointer-events: auto; scroll-margin-inline: 34px; }
 .chips-more { display: contents; }
 .chips-more[hidden], #b-more { display: none; }
+.mapbtns:has(#b-more[aria-expanded="true"]) { z-index: var(--z-bar); }
 .mapbtns:has(.chips-more > .on) #b-more { color: var(--color-accent); border-color: var(--color-accent); }
 .mb { flex: none; height: 34px; min-width: 0; padding: 0 11px; }
 .mb.sq { width: 34px; padding: 0; font-size: var(--text-lg); font-weight: 300; }
@@ -442,7 +443,7 @@ kbd { font-size: var(--text-xs); font-weight: 400; box-shadow: inset 0 0 0 var(-
 .scen button[aria-busy] .who { color: var(--color-accent); font-variant-numeric: tabular-nums; }
 @media (max-width: 600px) { .toast { bottom: calc(var(--trayH, 200px) + 70px); } }
 /* a phone on its side: beside the own ship, which lies in the middle, not over her */
-@media (orientation: landscape) and (max-height: 520px) {
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 480px) {
   .toast { top: calc(var(--chipsB, 100px) + 4px); bottom: auto; left: calc(50% + 56px); margin: 0 0 0 auto; padding-block: 6px; }
 }
 .gate {
@@ -549,7 +550,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
   .end .goal-go .cb { white-space: nowrap; padding: 0 10px; height: 32px; }
 }
 /* a phone on its side: the right half, from the readouts down, as the panels do; the alerts keep to the left half */
-@media (orientation: landscape) and (max-height: 520px) {
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 480px) {
   .alerts { right: 50%; }
   .goal { z-index: var(--z-raised); left: auto; right: var(--gutR); top: calc(var(--hudH, 56px) + 2px); width: min(400px, calc(50vw - var(--gutR) - 10px)); }
 }
@@ -653,6 +654,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
 .compact.mini .cell { padding: 6px 4px; }
 .compact.mini .cell.helm, .compact.mini .thr { width: 118px; }
 .compact.mini .weak, .compact.mini .thr small { letter-spacing: -0.035em; }
+.compact.mini .thr.two .btwrap .tag { line-height: 1.04; }
 .compact.mini > .cell > .tag { gap: 4px; letter-spacing: -0.02em; }
 .compact .dpmode .row.wrap .cb { padding: 0 7px; }
 .compact.mini .dpmode .row.wrap { max-width: 170px; }
@@ -851,7 +853,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
 }
 @media (pointer: coarse) and (min-width: 721px) and (min-height: 721px) { .st-gen .row.wrap .cb { height: 38px; } }
 /* The pods' console on a phone or any other touch screen. Each fine-control button has a square of 44 px, drawn smaller. */
-@media (pointer: coarse), (max-width: 600px) and (orientation: portrait), (max-width: 600px) and (min-height: 521px), (max-height: 520px) {
+@media (pointer: coarse), (max-width: 600px) and (orientation: portrait), (max-width: 600px) and (min-height: 521px), (max-width: 479px), (max-height: 520px) {
   .tray { --leverW: 44px; }
   .podrow { gap: 0; }
   .st-az .nudge { display: grid; gap: 0; }
@@ -870,7 +872,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
   .st-az .ctl .cb::after { content: ""; position: absolute; inset: -6px -1px; }
 }
 /* upright: dials, levers and the lever mode; the fine controls in one row under them; the thruster in a row of its own */
-@media (max-width: 600px) and (orientation: portrait), (max-width: 600px) and (min-height: 521px) {
+@media (max-width: 600px) and (orientation: portrait), (max-width: 600px) and (min-height: 521px), (max-width: 479px) {
   .tray { grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto; gap: 4px 6px; padding: 8px 8px calc(env(safe-area-inset-bottom, 0px) + 8px); --dialS: clamp(72px, 22vw, 140px); }
   .st-gen { padding: 0 8px; }
   .pod, .center { display: contents; }
@@ -889,7 +891,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
 /* the narrowest: the levers themselves are fine enough */
 @media (max-width: 359px) { .st-az .podnudge, .stack .eng .nudge-col, .stack .units .nudge-col, .stack .units .turn { display: none; } .st-gen .stack .btns .cb { letter-spacing: -0.03em; padding: 0 2px; } .st-gen .stack .dpmode .row.wrap:not(.sp) { grid-template-columns: 1fr 1fr; } .stack .dpmode .row.wrap:not(.sp) .cb:first-child { grid-column: 1 / -1; } .st-gen .stack .dpmode .cb { padding: 0; } .stack .dpmode .sp .cb { letter-spacing: -0.04em; } .stack .weak { letter-spacing: -0.035em; } }
 /* a phone held sideways: the chart runs full height, the levers float over it */
-@media (orientation: landscape) and (max-height: 520px) {
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 480px) {
   .hud { flex-direction: row; flex-wrap: wrap; align-items: end; gap: var(--space-3xs) 20px; padding: 6px var(--space-sm); }
   .hud .env, .hud .xtra { display: none; }
   .hud:not(.open) { gap: var(--space-3xs) 20px; }
@@ -923,7 +925,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
   .panel { left: auto; width: min(420px, calc(50vw - var(--gutR))); }
   .ais { width: clamp(140px, 22vw, 180px); }
 }
-@media (orientation: landscape) and (max-height: 520px) and (max-width: 639px) { .pod { grid-template-columns: auto; } .st-az .podnudge { display: none; } .stbd .podrow, .stbd .podread { grid-column: 1; } }
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 480px) and (max-width: 719px) { .pod { grid-template-columns: auto; } .st-az .podnudge { display: none; } .stbd .podrow, .stbd .podread { grid-column: 1; } }
 @media (max-height: 520px) {
   #p-coach { padding: var(--space-xs) 10px; gap: 3px; }
   #p-coach .coach-title { font-size: var(--text-sm); }
@@ -932,6 +934,39 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
   #p-coach .coach-btns .cb { height: 28px; }
   #p-coach:not(.explain) .coach-row2 .ref, #p-coach:not(.explain) .coach-rows + .hint { display: none; }
 }
+
+/* ---------- a desktop window at 200 % zoom and up: the chart first, everything else a press away ---------- */
+@media (max-width: 640px) and (max-height: 400px) {
+  .mapbtns { padding-right: var(--gutR); }
+  #b-more { display: block; margin-left: auto; }
+  .chiprow { flex: 0 1 auto; padding-right: 0; }
+  .chips-more:not([hidden]) { position: absolute; top: calc(100% - 2px); right: var(--gutR); display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; width: max-content; max-width: min(420px, calc(100vw - 2 * var(--gutR)));
+    max-height: calc(100dvh - var(--chipsB, 70px) - 6px); overflow-y: auto; overscroll-behavior: contain; padding: 6px; background: var(--color-paper-2); pointer-events: auto; }
+  .chips-more .zoom { margin: 0; }
+  .mapbtns:has(.chips-more > .on):not(:has(.chips-more > [aria-expanded="true"])) #b-more { color: var(--color-ink); border-color: var(--color-rule-2); }
+}
+/* 300 px and less: one line of readouts, names beside their figures; the console waits folded and scrolls when it is open */
+@media (max-height: 300px) {
+  .hud { top: 0; left: 0; right: 0; padding: 3px 34px 3px var(--gutL); }
+  .hud:not(.open) { flex-wrap: nowrap; justify-content: flex-start; gap: 0 12px; padding-right: 34px; }
+  .hud:not(.open) .hud-row:not(.env) { display: flex; flex-wrap: nowrap; gap: 0 12px; }
+  .hud:not(.open) .cell { grid-template-columns: repeat(3, max-content); }
+  .hud:not(.open) .cell .lab { grid-column: auto; line-height: 1; }
+  .hud:not(.open) .val:not(.ground) { font-size: 1.125rem; }
+  .hud .lat { display: none; }
+  .hud.open { max-height: 100dvh; overflow-y: auto; }
+  .hud .more { height: 100%; }
+  .chiprow { padding-block: 4px; }
+  .mb { height: 32px; }
+  .folded > .fold { height: 30px; padding-top: 9px; }
+  .tray:not(.folded) { max-height: calc(100dvh - var(--chipsB, 70px)); overflow-y: auto; overscroll-behavior: contain; padding-top: 18px; }
+  .tray:not(.folded) > .fold { position: fixed; left: 0; top: auto; bottom: calc(var(--trayH, 100px) - 16px); width: 100%; height: 16px; margin: 0; background: var(--color-paper-2); }
+  .tray:not(.folded) > .fold::before { left: calc(50% - 20px); right: auto; width: 40px; top: 6px; }
+  .st-more { max-height: none; }
+  .toast { top: calc(var(--chipsB, 70px) + 4px); bottom: auto; padding-block: 6px; }
+  .goal { max-height: calc(100dvh - var(--chipsB, 70px) - 8px); overflow-y: auto; }
+}
+@media (max-height: 300px) and (max-width: 479px) { .hud:not(.open) .hud-row.secondary { display: none; } }
 
 /* a link for keyboard and screen-reader users to the plain reading pages; it shows only when focused */
 .skip-read { position: fixed; left: var(--gutL); top: -6rem; z-index: var(--z-gate); padding: var(--space-xs) var(--space-sm); background: var(--color-accent); color: var(--color-accent-ink); font-weight: 500; text-decoration: none; border-radius: var(--radius-ctl); }

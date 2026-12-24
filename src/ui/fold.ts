@@ -24,13 +24,16 @@ export function ordersNow() {
   return ordersLine(rt.spec, S.cmd, rt.lever === 'joy' ? { ahead: rt.joy.y, stbd: rt.joy.x, hold } : null);
 }
 export function drawFold() {
+  if (!S.rt) return;                                     // still loading
   const line = ordersNow(), el = $('tray-orders');
   if (el.textContent !== line) { el.textContent = line; $('tray-fold').setAttribute('aria-label', `Console folded. Orders: ${line}`); }
 }
 /** `onChange`: the room for the chart and the console has changed. */
 export function initFold(onChange: () => void) {
   changed = onChange;
-  const b = $('tray-fold');
+  const b = $('tray-fold'), low = matchMedia('(max-height: 300px)');
+  // in a window this low (a desktop's at 300 % zoom and up) the console would leave nothing of the chart: it waits folded
+  const auto = () => { if (low.matches) fold(true); }; low.addEventListener('change', auto); auto();
   let y0 = 0, dragged = false;
   b.addEventListener('pointerdown', e => { b.setPointerCapture(e.pointerId); y0 = e.clientY; dragged = false; });
   b.addEventListener('pointermove', e => {
