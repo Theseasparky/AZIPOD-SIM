@@ -129,7 +129,7 @@ export class TouchDrag {
     const second = t - this.tap.t < TOUCH.tapMs && Math.hypot(x - this.tap.x, y - this.tap.y) < TOUCH.reach;
     this.tap = second ? { t: -1e9, x, y } : { t, x, y };
     this.x0 = x; this.y0 = y; this.on = false;
-    this.near = !second && Math.hypot(x - hx, y - hy) <= TOUCH.reach;
+    this.near = Math.hypot(x - hx, y - hy) <= TOUCH.reach;
     return second;
   }
   /** How far it has moved from where it went down, or null while it is no drag of the handle. */
@@ -143,16 +143,16 @@ export class TouchDrag {
 export interface DragOpts {
   /** The pointer is for something else just now (the joystick has the dial). */
   off?: () => boolean;
-  /** Where the handle is [client px]. */
-  handle: () => [number, number];
+  /** Where the handle is [client px]; of two, the one nearer (x, y). */
+  handle: (x: number, y: number) => [number, number];
   begin: () => void;
   /** Mouse and pen: the order goes to where the pointer is. */
   to: (x: number, y: number) => void;
   /** A finger: from (x0, y0), where it took the handle, to (x, y). */
   by: (x0: number, y0: number, x: number, y: number) => void;
   end: () => void;
-  /** A double tap or double click. */
-  zero: () => void;
+  /** A double tap or double click, where there is one. */
+  zero?: () => void;
 }
 /** Dragging a lever or dial, by mouse, pen or finger. */
 export function dragControl(el: HTMLElement, o: DragOpts) {
@@ -161,8 +161,8 @@ export function dragControl(el: HTMLElement, o: DragOpts) {
   el.addEventListener('pointerdown', e => {
     if (o.off?.() || id !== -1) return;
     el.setPointerCapture(e.pointerId); x0 = e.clientX; y0 = e.clientY; finger = e.pointerType === 'touch';
-    const h = finger ? o.handle() : [x0, y0];
-    if (touch.down(x0, y0, h[0], h[1], e.timeStamp)) { o.zero(); return; }
+    const h = finger ? o.handle(x0, y0) : [x0, y0];
+    if (touch.down(x0, y0, h[0], h[1], e.timeStamp) && o.zero) { o.zero(); return; }
     id = e.pointerId; moved = !finger; o.begin();
     if (!finger) o.to(x0, y0);
   });
@@ -174,6 +174,20 @@ export function dragControl(el: HTMLElement, o: DragOpts) {
   });
   const end = (e: PointerEvent) => { if (e.pointerId !== id) return; id = -1; if (moved && !o.off?.()) o.end(); };
   el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+}
+
+/** A lever in an upright slot `x` px in: 1 at the top, −1 at the foot, 14 px to spare at either end. */
+export function slotLever(c: HTMLElement, lin: LinearDetent, get: () => number, set: (v: number) => void, x: number) {
+  let from = 0, raw = 0;
+  const half = () => c.clientHeight / 2 - 14, mid = () => { const r = c.getBoundingClientRect(); return r.top + r.height / 2; };
+  const go = (v: number) => { raw = v; set(lin.update(v)); };
+  dragControl(c, {
+    handle: () => [c.getBoundingClientRect().left + x, mid() - get() * half()],
+    begin: () => { from = raw = get(); lin.begin(from); },
+    to: (_x, y) => go((mid() - y) / half()),
+    by: (_x0, y0, _x, y) => go(from + (y0 - y) / half()),
+    end: () => set(lin.release(raw)),
+  });
 }
 
 /** A button that a finger has to hold for a moment, so that a stray tap does nothing; `hint` when it was only tapped.

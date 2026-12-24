@@ -454,6 +454,46 @@ probe('P2-03', 'readouts: heading 000.0, no signed zeros, small plants in kW', a
   ok(/^Power \d+\/\d+ kW|MW/.test(await t('r-pwr')), await t('r-pwr'));
 });
 
+// ---------------------------------------------------------------- P3-01: every console on every screen
+/** Controls of the tray that are out of the window, or that lie on one another. */
+const misfits = page => page.evaluate(() => {
+  const seen = [...document.querySelectorAll('.tray button, .tray canvas, .tray input')].filter(e => e.getClientRects().length && !e.closest('.st-more')).map(e => [e.textContent.trim() || e.getAttribute('aria-label') || e.id || e.className, e.getBoundingClientRect()]);
+  const out = seen.filter(([, r]) => r.left < -0.5 || r.right > innerWidth + 0.5 || r.top < 0 || r.bottom > innerHeight + 0.5).map(([n]) => `${n} is out of the window`);
+  seen.forEach(([a, x], i) => { for (const [b, y] of seen.slice(i + 1)) if (Math.min(x.right, y.right) - Math.max(x.left, y.left) > 1.5 && Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > 1.5) out.push(`${a} lies on ${b}`); });
+  const m = document.querySelector('.st-main'); if (m && m.scrollWidth > m.clientWidth + 1) out.push(`${m.scrollWidth - m.clientWidth} px too wide`);
+  return out.slice(0, 4).join('; ');
+});
+const SIZES = [[1440, 900], [1280, 720], [1024, 768], [768, 1024], [390, 844], [375, 667], [320, 568], [852, 393], [734, 343], [568, 320]];
+for (const ship of ['kcs', 'ulcv', 'ropax', 'my40', 'my50', 'hsc-cat', 'psv', 'asd-tug', 'vsp-tug', 'icebreaker', 'push-convoy', 'panamax-rotor']) probe('P3-01', `${ship}: the whole console is on every screen, and what is not is behind its button`, async open => {
+  const p = await open(`?scenario=trials&ship=${ship}`), bad = [];
+  for (const [width, height] of SIZES) {
+    await p.setViewportSize({ width, height }); await p.waitForTimeout(250);
+    const m = await misfits(p); if (m) bad.push(`${width}×${height}: ${m}`);
+    const w = await p.evaluate(() => { const v = e => e.getClientRects().length > 0, b = document.querySelector('.cb.more'), behind = document.querySelectorAll('.st-more .cell').length; return { ok: behind ? v(b) : !v(b), lost: [...document.querySelectorAll('.st-main .cell:not([hidden])')].filter(c => !v(c)).length }; });
+    if (!w.ok || w.lost) bad.push(`${width}×${height}: a cell is hidden with nothing to show it`);
+  }
+  ok(!bad.length, bad.join(' | '));
+});
+probe('P3-01', 'the engine room opens above the levers, and they stay where they are', async open => {
+  const p = await open('?scenario=trials&ship=kcs', { vp: PHONE }), at = () => box(p, '.st-main .tel'), a = await at(), b = p.locator('.cb.more');
+  ok(await b.getAttribute('aria-expanded') === 'false', 'open from the start'); await b.click(); await p.waitForTimeout(300);
+  ok(await b.getAttribute('aria-expanded') === 'true' && /MAIN ENGINE/.test(await p.evaluate(() => document.querySelector('.st-more').innerText)), 'not shown'); const c = await at(); ok(Math.abs(c.t - a.t) < 1 && Math.abs(c.l - a.l) < 1, `telegraph moved ${c.t - a.t} px`);
+  await b.click(); ok(!await p.isVisible('.st-more'), 'still open');
+});
+probe('P3-01', 'telegraph and helm by finger: a tap or a sideways swipe changes no order', async open => {
+  const p = await open('?scenario=trials&ship=kcs', { vp: PHONE }), f = await finger(p); await p.click('#b-pause'); const a = await ui(p), T = await box(p, '.tel'), H = await box(p, 'canvas.helm');
+  const same = async w => ok(diff(a, await ui(p)) === '', `${w}: changed ${diff(a, await ui(p))}`), knob = await p.evaluate(() => { const c = document.querySelector('.tel'), r = c.getBoundingClientRect(), q = globalThis.__azb.S; const t = q.rt.spec.pods[0].shaft.telegraph, st = [...t.ahead].reverse().concat(0, t.astern.map(v => -v)), k = st.findIndex(v => Math.abs(v - q.cmd.pods[0].rpm) < 1e-6); return [r.left + 26, r.top + 14 + k * (r.height - 28) / (st.length - 1), (r.height - 28) / (st.length - 1)]; });
+  await f.tap(T.l + 30, T.t + 20); await same('tap on the telegraph'); await p.waitForTimeout(350); await f.drag(T.l + 10, T.b - 20, T.r, T.b - 20); await same('swipe across its foot'); await f.drag(knob[0], knob[1], knob[0] + 60, knob[1]); await same('swipe across the handle');
+  await f.tap(H.l + 20, H.t + 30); await p.waitForTimeout(350); await same('tap on the helm');
+  await f.drag(knob[0], knob[1], knob[0], knob[1] - 2 * knob[2]); const b = await ui(p); ok(diff(a, b) === 'rpm' && b.rpm[0] > a.rpm[0], `two orders up: ${a.rpm} to ${b.rpm}`);
+  await f.drag(H.x, H.t + 14, H.x + 40, H.t + 24); const c = await ui(p); ok(diff(b, c) === 'alpha' && c.alpha[0] > 0.1, `the wheel to starboard: ${c.alpha}`);
+});
+probe('P3-01', 'the DP joystick keeps what it is held at, and springs back when let go', async open => {
+  const p = await open('?scenario=trials&ship=psv'), J = await box(p, '.jjoy'), joy = () => p.evaluate(() => globalThis.__azb.S.rt.dps.joy.x);
+  await p.mouse.move(J.x, J.t + 30); await p.mouse.down(); await p.waitForTimeout(300); const a = await joy(); await p.waitForTimeout(900); const b = await joy(); ok(a > 0.2 && Math.abs(a - b) < 0.01, `held: ${a} to ${b}`);
+  await p.mouse.up(); await p.waitForFunction(() => globalThis.__azb.S.rt.dps.joy.x < 0.02, null, { timeout: 15000 });
+});
+
 // ---------------------------------------------------------------- run them, a few pages at a time
 const only = process.env.ONLY?.split(','), list = probes.filter(p => !only || only.includes(p.id));
 let failed = 0, next = 0; const lines = [];

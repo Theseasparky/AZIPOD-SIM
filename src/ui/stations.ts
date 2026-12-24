@@ -8,7 +8,8 @@ import type { PodSpec } from '../physics/ship';
 import { S } from './state';
 import * as D from './draw';
 import { uiTick } from './audio';
-import { AngleDetent, LinearDetent, detentSlider, nudgeAngle, nudgeLinear, nudgeOrder } from './controls';
+import { AngleDetent, LinearDetent, detentSlider, dragControl, nudgeAngle, nudgeLinear, nudgeOrder, slotLever } from './controls';
+import { Bench } from './bench';
 import { nudged, nudgeButton, nudgeSlider } from './nudge';
 import { BAND, jetJoystick, jetToLever, leverToJet } from '../physics/units/jet';
 import { capability } from '../physics/dp';
@@ -52,6 +53,7 @@ abstract class Canvas {
 // ---------------------------------------------------------------- engine telegraph
 const AHEAD_NAMES = ['DEAD SLOW', 'SLOW', 'HALF', 'FULL', 'NAV FULL'];
 const ASTERN_NAMES = ['DEAD SLOW', 'SLOW', 'HALF', 'FULL', 'EMERG'];
+const SHORT: Record<string, string> = { 'DEAD SLOW': 'D.SL', 'NAV FULL': 'NAV', EMERG: 'EMER' };
 class Telegraph extends Canvas {
   steps: { v: number; name: string }[];
   constructor(public units: number[], tel: { ahead: number[]; astern: number[] }) {
@@ -59,19 +61,24 @@ class Telegraph extends Canvas {
     const a = tel.ahead.map((v, k) => ({ v, name: AHEAD_NAMES[k + AHEAD_NAMES.length - tel.ahead.length] ?? `AH ${k + 1}` }));
     const s = tel.astern.map((v, k) => ({ v: -v, name: ASTERN_NAMES[k] ?? `AS ${k + 1}` }));
     this.steps = [...a.reverse(), { v: 0, name: 'STOP' }, ...s];
-    const ptr = (e: PointerEvent) => this.pick(e);
-    this.c.addEventListener('pointerdown', e => { this.c.setPointerCapture(e.pointerId); ptr(e); });
-    this.c.addEventListener('pointermove', e => { if (this.c.hasPointerCapture(e.pointerId)) ptr(e); });
+    let from = 0;
+    const order = () => this.index(S.cmd.pods[this.units[0]].rpm), last = this.steps.length - 1, gap = () => (this.bot - this.top) / last;
+    const go = (k: number) => this.set(Math.max(0, Math.min(last, Math.round(k))));
+    const at = () => this.c.getBoundingClientRect();
+    dragControl(this.c, {
+      handle: () => [at().left + this.x, at().top + this.y(order())],
+      begin: () => { from = order(); },
+      to: (_x, y) => go((y - at().top - this.top) / gap()),
+      by: (_x0, y0, _x, y) => go(from + (y - y0) / gap()),
+      end: () => {},
+    });
   }
+  /** The slot; a narrow one has less room beside it. */
+  get x() { return this.w < 96 ? 20 : 26; }
   get top() { return 14; }
   get bot() { return this.h - 14; }
   y(k: number) { return this.top + k * (this.bot - this.top) / (this.steps.length - 1); }
   index(v: number) { let b = 0; this.steps.forEach((s, k) => { if (Math.abs(s.v - v) < Math.abs(this.steps[b].v - v)) b = k; }); return b; }
-  pick(e: PointerEvent) {
-    const r = this.c.getBoundingClientRect(), y = e.clientY - r.top;
-    const k = Math.max(0, Math.min(this.steps.length - 1, Math.round((y - this.top) / ((this.bot - this.top) / (this.steps.length - 1)))));
-    this.set(k);
-  }
   set(k: number) {
     const v = this.steps[k].v;
     if (this.index(S.cmd.pods[this.units[0]].rpm) !== k) uiTick(v === 0 ? 'detent' : 'step');
@@ -81,7 +88,7 @@ class Telegraph extends Canvas {
   nudge(dir: number) { this.step(-dir); }
   draw() {
     if (this.h < 60) return;
-    const g = this.begin(), x = 26, i0 = this.units[0];
+    const g = this.begin(), x = this.x, i0 = this.units[0], short = this.w < 96;
     const order = this.index(S.cmd.pods[i0].rpm);
     const eng = S.rt.state.pods[i0].eng, rpm = S.rt.state.pods[i0].rpm;
     const answer = !eng || eng.mode === 'stop' || eng.mode === 'wait' ? this.index(0) : this.index(rpm);
@@ -96,7 +103,7 @@ class Telegraph extends Canvas {
       g.beginPath(); g.moveTo(x + 9, yy); g.lineTo(x + (isStop ? 19 : 14), yy); g.stroke();
       this.font(on ? fs + 1 : fs, on ? 700 : 600); g.textBaseline = 'middle'; g.textAlign = 'left';
       g.fillStyle = on ? D.K.ink : s.v < 0 ? D.K.muted : D.K.muted;
-      g.fillText(s.name, x + 23, yy);
+      g.fillText(short ? SHORT[s.name] ?? s.name : s.name, x + 23, yy);
     });
     this.font(9); g.fillStyle = D.K.muted; g.textAlign = 'center'; g.textBaseline = 'top'; g.fillText('AH', x, 0);
     g.textBaseline = 'bottom'; g.fillText('AS', x, this.h);
@@ -115,7 +122,8 @@ class Telegraph extends Canvas {
 /** Combinator: shaft speed scheduled with pitch (economy); off = constant speed for the shaft generators. */
 let combinator = false;
 const combinatorRpm = (pitch: number) => (combinator ? 0.72 + 0.28 * Math.min(1, Math.abs(pitch)) : 1);
-/** Vertical lever: CPP pitch (shaft at constant speed) or, for electric drive, shaft rpm through zero. */
+/** Where the slot of a lever runs: room for the handle to the left of it, for the words to the right. */
+const SLOT_X = 20;
 // Shift/throttle (a diesel on a reversing gearbox): NEUTRAL in the middle, the gear detents at ±SHIFT_IN
 // (clutch in, engine at idle), throttle from there to the ends. The order sent is the shaft speed.
 const SHIFT_IN = 0.2;
@@ -137,17 +145,7 @@ export function rpmToShift(rpm: number, nMin: number) {
 class PitchLever extends Canvas {
   constructor(public units: number[], public astern: number, public mode: 'pitch' | 'rpm' | 'shift' = 'pitch') {
     super('lev', mode === 'pitch' ? 'Pitch lever: ahead up, astern down' : mode === 'shift' ? 'Shift and throttle: neutral in the middle, forward up, reverse down' : 'Propulsion lever: ahead up, astern down');
-    const lin = new LinearDetent({ min: astern });
-    let raw = 0;
-    const ptr = (e: PointerEvent) => {
-      const r = this.c.getBoundingClientRect(), H = r.height - 28;
-      raw = (r.height / 2 - (e.clientY - r.top)) / (H / 2);
-      this.set(lin.update(raw));
-    };
-    this.c.addEventListener('pointerdown', e => { this.c.setPointerCapture(e.pointerId); lin.begin(this.get()); ptr(e); });
-    this.c.addEventListener('pointermove', e => { if (this.c.hasPointerCapture(e.pointerId)) ptr(e); });
-    const end = (e: PointerEvent) => { if (this.c.hasPointerCapture(e.pointerId)) this.set(lin.release(raw)); };
-    this.c.addEventListener('pointerup', end); this.c.addEventListener('pointercancel', end);
+    slotLever(this.c, new LinearDetent({ min: astern }), () => this.get(), v => this.set(v), SLOT_X);
   }
   get() { const c = S.cmd.pods[this.units[0]]; return this.mode === 'pitch' ? c.pitch ?? 0 : this.mode === 'shift' ? rpmToShift(c.rpm, idleOf(this.units[0])) : c.rpm; }
   /** The ship's own bridge programme: the lever is the order (pitch and rpm follow it). */
@@ -170,7 +168,7 @@ class PitchLever extends Canvas {
   y(v: number) { return 14 + (this.h - 28) / 2 * (1 - v); }
   draw() {
     if (this.h < 60) return;
-    const g = this.begin(), x = this.w / 2 - 6, i = this.units[0], ps = S.rt.state.pods[i];
+    const g = this.begin(), x = SLOT_X, i = this.units[0], ps = S.rt.state.pods[i];
     const col = sideCol(SHIP.pods[i]);
     g.fillStyle = D.K.rule; g.fillRect(x - 3, this.y(1), 6, this.y(-1) - this.y(1));
     for (let k = -10; k <= 10; k += 2) {
@@ -182,7 +180,7 @@ class PitchLever extends Canvas {
     const marks: [number, string][] = this.mode === 'shift' ? [[1, 'FULL'], [SHIFT_IN, 'FWD'], [0, 'N'], [-SHIFT_IN, 'REV'], [-1, 'FULL']] : this.program ? [[1, 'NAV'], [0.8, 'FULL'], [0.6, 'HALF'], [0.4, 'SLOW'], [0.2, 'D.SL'], [-0.2, 'D.SL'], [-0.4, 'SLOW'], [-0.6, 'HALF'], [-0.8, 'FULL'], [-1, 'EMCY']]
       : [[1, '100'], [0.5, '50'], [-0.5, '50'], [-1, '100']];
     if (this.program) this.font(8);
-    for (const [v, t] of marks) g.fillText(t, x + 19, this.y(v));
+    for (const [v, t] of marks) g.fillText(t, x + 19, this.y(v), this.w - x - 19);
     if (this.program) this.font(9);
     g.textAlign = 'center'; g.textBaseline = 'top'; g.fillText('AH', x, 0); g.textBaseline = 'bottom'; g.fillText('AS', x, this.h);
     // astern pitch limit and power-management cap
@@ -230,26 +228,25 @@ class ShaftGauge extends Canvas {
 
 // ---------------------------------------------------------------- helm / rudder angle indicator
 class Helm extends Canvas {
-  max: number; lastTap = 0;
+  max: number;
   constructor(public units: number[], max?: number) {
     super('helm', 'Helm: drag left for port rudder, right for starboard; double-tap for midships');
     this.max = max ?? SHIP.pods[units[0]].shaft!.rudder!.max;
     // midships is the one cardinal; detents every 5° of rudder (or nozzle)
     const ang = new AngleDetent({ cardinals: [0], min: -this.max, max: this.max });
-    const ptr = (e: PointerEvent) => {
-      const r = this.c.getBoundingClientRect(), { cx, cy } = this.geom(r.width, r.height);
-      const a = Math.atan2(e.clientX - r.left - cx, cy - (e.clientY - r.top));
-      this.write(ang.update(a / (75 * DEG) * this.max));   // wheel angle → rudder order
-    };
-    this.c.addEventListener('pointerdown', e => {
-      this.c.setPointerCapture(e.pointerId);
-      const now = performance.now();
-      if (now - this.lastTap < 300) { this.lastTap = 0; ang.begin(0); this.set(0); return; }
-      this.lastTap = now; ang.begin(S.cmd.pods[this.units[0]].alpha); ptr(e);
+    // the wheel turns ±75° for full rudder; the middle of it gives no direction
+    const face = () => { const r = this.c.getBoundingClientRect(), q = this.geom(r.width, r.height); return { cx: r.left + q.cx, cy: r.top + q.cy, R: q.R }; };
+    const wheel = (x: number, y: number) => { const { cx, cy, R } = face(); return Math.hypot(x - cx, y - cy) < R * 0.18 ? null : Math.atan2(x - cx, cy - y) / (75 * DEG) * this.max; };
+    const order = () => S.cmd.pods[this.units[0]].alpha;
+    let from = 0;
+    dragControl(this.c, {
+      handle: () => { const { cx, cy, R } = face(), a = order() / this.max * 75 * DEG; return [cx + Math.sin(a) * R, cy - Math.cos(a) * R]; },
+      begin: () => { from = order(); ang.begin(from); },
+      to: (x, y) => { const a = wheel(x, y); if (a !== null) this.write(ang.update(a)); },
+      by: (x0, y0, x, y) => { const a0 = wheel(x0, y0), a = wheel(x, y); if (a0 !== null && a !== null) this.write(ang.update(from + a - a0)); },
+      end: () => this.write(ang.release()),
+      zero: () => { ang.begin(0); this.set(0); },
     });
-    this.c.addEventListener('pointermove', e => { if (this.c.hasPointerCapture(e.pointerId)) ptr(e); });
-    const end = (e: PointerEvent) => { if (this.c.hasPointerCapture(e.pointerId)) this.write(ang.release()); };
-    this.c.addEventListener('pointerup', end); this.c.addEventListener('pointercancel', end);
   }
   write(v: number) { for (const i of this.units) S.cmd.pods[i].alpha = v; }
   geom(w: number, h: number) { const R = Math.min(w / 2 - 22, h - 34); return { cx: w / 2, cy: R + 14, R }; }
@@ -285,20 +282,20 @@ class Helm extends Canvas {
     g.lineTo(cx + Math.cos(ao - 0.06) * (R + 10), cy + Math.sin(ao - 0.06) * (R + 10)); g.lineTo(cx + Math.cos(ao + 0.06) * (R + 10), cy + Math.sin(ao + 0.06) * (R + 10)); g.closePath(); g.fill();
     const side = (v: number) => Math.abs(v) < 0.5 * DEG ? 'MID' : `${v < 0 ? 'P' : 'S'} ${Math.abs(v / DEG).toFixed(0)}°`;
     const act = S.rt.state.pods[this.units[0]].alpha;
-    this.num(14); g.fillStyle = D.K.ink; g.textAlign = 'right'; g.textBaseline = 'alphabetic'; g.fillText(side(act), cx - 10, cy - 12);
-    this.num(11); g.fillStyle = D.K.own; g.textAlign = 'left'; g.fillText(side(o), cx + 10, cy - 12);
+    const sm = R < 52, off = sm ? 5 : 10;                  // on a small one the figures stay inside the scale
+    this.num(sm ? 11 : 14); g.fillStyle = D.K.ink; g.textAlign = 'right'; g.textBaseline = 'alphabetic'; g.fillText(side(act), cx - off, cy - off - 2);
+    this.num(sm ? 9.5 : 11); g.fillStyle = D.K.own; g.textAlign = 'left'; g.fillText(side(o), cx + off, cy - off - 2);
     this.font(9); g.fillStyle = D.K.muted; g.textAlign = 'center';
     const rd = SHIP.pods[this.units[0]].shaft?.rudder;
-    g.fillText(rd ? `RUDDER · ${rd.type === 'conventional' ? '' : rd.type.toUpperCase() + ' · '}${(rd.rate / DEG).toFixed(1)} °/s` : `NOZZLES · ±${Math.round(this.max / DEG)}°`, cx, cy + 16);
+    g.fillText(rd ? `RUDDER · ${rd.type === 'conventional' ? '' : rd.type.toUpperCase() + ' · '}${(rd.rate / DEG).toFixed(1)} °/s` : `NOZZLES · ±${Math.round(this.max / DEG)}°`, cx, cy + 16, this.w);
   }
 }
 
 /** Thruster readout: side and per cent, and INEFFECTIVE above the speed where it has next to nothing left. */
-const thrText = (v: number) => `${v < 0 ? 'P' : v > 0 ? 'S' : ''}${Math.round(Math.abs(v) * 100)}${thrusterWeak(S.rt.spec, S.rt.sensors.out.stw) ? ' · INEFFECTIVE' : ''}`;
+const thrText = (v: number) => `${v < 0 ? 'P' : v > 0 ? 'S' : ''}${Math.round(Math.abs(v) * 100)}${thrusterWeak(S.rt.spec, S.rt.sensors.out.stw) ? '<i class="weak">INEFFECTIVE</i>' : ''}`;
 
 // ---------------------------------------------------------------- the station
 export function buildStation(host: HTMLElement): Station {
-  host.innerHTML = '';
   const units = shafts();
   const cpp = units.some(([p]) => p.shaft!.prop.cpp);
   const telegraph = !cpp && units.some(([p]) => p.shaft!.engine.type === 'direct2s');
@@ -306,15 +303,11 @@ export function buildStation(host: HTMLElement): Station {
   const shift = SHIP.station === 'yacht';
   const ruddered = units.filter(([p]) => p.shaft!.rudder).map(([, i]) => i);
   const canvases: Canvas[] = [];
-  const cell = (title: string, right = '', cls = '') => {
-    const d = document.createElement('section'); d.className = 'cell ' + cls;
-    d.innerHTML = `<div class="tag"><span>${title}</span><b>${right}</b></div>`;
-    host.appendChild(d); return d;
-  };
+  const bench = new Bench(host, 'ENGINE ROOM', () => { for (const c of canvases) c.resize(); }), cell = bench.cell.bind(bench);
   let linked = true;
   const levers: (Telegraph | PitchLever)[] = [];
   // engines: telegraph (direct) or pitch lever (CPP) per shaft, linked by default
-  const engCell = cell(cpp ? (units.some(([p]) => p.shaft!.prop.cpp?.program) ? 'Bridge control' : 'Pitch') : telegraph ? 'Telegraph' : shift ? 'Shift · throttle' : 'Propulsion', units.length > 1 ? 'LINKED' : telegraph ? 'BRIDGE CONTROL' : '', 'eng');
+  const engCell = cell(cpp ? (units.some(([p]) => p.shaft!.prop.cpp?.program) ? 'Bridge control' : 'Pitch') : telegraph ? 'Telegraph' : shift ? 'Shift · throttle' : 'Propulsion', units.length > 1 ? 'LINKED' : telegraph ? 'BRIDGE CONTROL' : '', units.length > 1 ? `eng two n${units.length}` : 'eng');
   const engRow = document.createElement('div'); engRow.className = 'row'; engCell.appendChild(engRow);
   const linkB = engCell.querySelector('b')!;
   for (const [p, i] of units) {
@@ -346,7 +339,7 @@ export function buildStation(host: HTMLElement): Station {
   const stat = document.createElement('div'); stat.className = 'stat'; sc.appendChild(stat);
   // thrusters
   const thr: { el: HTMLInputElement; key: 'bt' | 'sbt' }[] = [];
-  const tCell = (SHIP.bowThruster.Tmax > 0 || SHIP.sternThruster) ? cell('Thrusters', '', 'thr') : null;
+  const tCell = (SHIP.bowThruster.Tmax > 0 || SHIP.sternThruster) ? cell('Thrusters', '', SHIP.bowThruster.Tmax > 0 && SHIP.sternThruster ? 'thr two' : 'thr') : null;
   const addThr = (key: 'bt' | 'sbt', label: string) => {
     const w = document.createElement('div'); w.className = 'btwrap';
     w.innerHTML = `<label class="tag">${label} <span class="mono" data-k="${key}">0</span></label><input type="range" min="-100" max="100" step="1" value="0" aria-label="${label}" /><div class="btscale"><span>PORT</span><span>STBD</span></div>`;
@@ -366,6 +359,7 @@ export function buildStation(host: HTMLElement): Station {
   const bc = cell('', '', 'btns');
   const programme = units.some(([p]) => p.shaft!.prop.cpp?.program);
   bc.innerHTML = `<button class="cb warn" data-a="stop">${cpp ? 'ZERO PITCH' : 'STOP'}</button><button class="cb" data-a="mid">MIDSHIPS</button>${cpp && !programme ? '<button class="cb" data-a="comb">CONST RPM</button>' : ''}${telegraph ? '<button class="cb" data-a="limits" aria-pressed="false" title="Lifts the engine load programme: above 80 % rpm she then answers an ahead order in seconds, not minutes">CANCEL LIMITS</button>' : ''}${SHIP.rotors ? '<button class="cb on" data-a="rotor">ROTORS ON</button>' : ''}`;
+  bc.append(bench.button);
   const rotB = bc.querySelector('[data-a=rotor]') as HTMLButtonElement | null;
   if (rotB) rotB.onclick = () => { const m = S.rt.model; m.rotorsOn = !m.rotorsOn; rotB.textContent = m.rotorsOn ? 'ROTORS ON' : 'ROTORS OFF'; rotB.classList.toggle('on', m.rotorsOn); uiTick('detent'); };
   const combB = bc.querySelector('[data-a=comb]') as HTMLButtonElement | null;
@@ -411,7 +405,7 @@ export function buildStation(host: HTMLElement): Station {
       }
       const html = rows.join('');
       if (html !== statHtml) { statHtml = html; stat.innerHTML = html; }
-      for (const t of thr) { const v = S.rt.state[t.key] ?? 0, el = host.querySelector(`[data-k=${t.key}]`); if (el) el.textContent = thrText(v); }
+      for (const t of thr) { const v = S.rt.state[t.key] ?? 0, el = host.querySelector(`[data-k=${t.key}]`); if (el) el.innerHTML = thrText(v); }
     },
     keys(keys, dt) {
       if (helm) { if (held(keys, 'a')) helm.nudge(-20 * DEG * dt); if (held(keys, 'd')) helm.nudge(20 * DEG * dt); }
@@ -430,7 +424,7 @@ export function buildStation(host: HTMLElement): Station {
       if (k === 'x') zeroEng();
       if (k === 'm') mid();
     },
-    resize() { for (const c of canvases) c.resize(); },
+    resize() { bench.fit(); for (const c of canvases) c.resize(); },
     zero() { zeroEng(); mid(); for (const t of thr) { t.el.value = '0'; S.cmd[t.key] = 0; } },
   };
 }
@@ -464,18 +458,28 @@ class CombiLever extends Canvas {
     super('combi', `${label} azimuth combi-lever: direction of thrust, distance from centre for power`);
     // direction: 5° detents, snap to ahead / astern; power: distance from the centre, with a wide zero (the hub)
     const ang = new AngleDetent(), lin = new LinearDetent({ min: 0, deadzone: 0.12, step: 0.25 });
-    let raw = 0;
-    const ptr = (e: PointerEvent) => {
-      const r = this.c.getBoundingClientRect(), R = Math.min(r.width, r.height) / 2 - 12;
-      const dx = e.clientX - r.left - r.width / 2, dy = e.clientY - r.top - r.height / 2;
-      const d = Math.hypot(dx, dy); raw = d / R;
-      const rpm = lin.update(raw), a = d > 6 ? ang.update(Math.atan2(dx, -dy)) : S.cmd.pods[this.units[0]].alpha;
-      for (const i of this.units) { S.cmd.pods[i].alpha = a; S.cmd.pods[i].rpm = rpm; }
-    };
-    this.c.addEventListener('pointerdown', e => { this.c.setPointerCapture(e.pointerId); const c = S.cmd.pods[this.units[0]]; ang.begin(c.alpha); lin.begin(c.rpm); ptr(e); });
-    this.c.addEventListener('pointermove', e => { if (this.c.hasPointerCapture(e.pointerId)) ptr(e); });
-    const end = (e: PointerEvent) => { if (this.c.hasPointerCapture(e.pointerId)) { const rpm = lin.release(raw), a = ang.release(); for (const i of this.units) { S.cmd.pods[i].alpha = a; S.cmd.pods[i].rpm = rpm; } } };
-    this.c.addEventListener('pointerup', end); this.c.addEventListener('pointercancel', end);
+    const order = () => S.cmd.pods[this.units[0]];
+    const write = (a: number, rpm: number) => { for (const i of this.units) { S.cmd.pods[i].alpha = a; S.cmd.pods[i].rpm = rpm; } };
+    const face = () => { const r = this.c.getBoundingClientRect(); return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, R: Math.min(r.width, r.height) / 2 - 12 }; };
+    let raw = 0, a0 = 0, p0 = 0, ring = false;
+    // the point from the centre: direction and power
+    const put = (dx: number, dy: number, R: number) => { const d = Math.hypot(dx, dy); raw = d / R; const rpm = lin.update(raw); write(d > 6 ? ang.update(Math.atan2(dx, -dy)) : order().alpha, rpm); };
+    dragControl(this.c, {
+      // two handles: the dot for direction and power, the knob on the ring for direction alone
+      handle: (x, y) => {
+        const { cx, cy, R } = face(), c = order(), at = (k: number): [number, number] => [cx + Math.sin(c.alpha) * R * k, cy - Math.cos(c.alpha) * R * k];
+        const dot = at(c.rpm), knob = at(1), off = (q: number[]) => Math.hypot(q[0] - x, q[1] - y);
+        ring = off(knob) < off(dot); return ring ? knob : dot;
+      },
+      begin: () => { a0 = order().alpha; raw = p0 = order().rpm; ang.begin(a0); lin.begin(p0); },
+      to: (x, y) => { const { cx, cy, R } = face(); put(x - cx, y - cy, R); },
+      by: (x0, y0, x, y) => {
+        const { cx, cy, R } = face();
+        if (!ring) return put(Math.sin(a0) * p0 * R + x - x0, -Math.cos(a0) * p0 * R + y - y0, R);
+        write(ang.update(a0 + Math.atan2(x - cx, cy - y) - Math.atan2(x0 - cx, cy - y0)), p0);
+      },
+      end: () => write(ang.release(), lin.release(raw)),
+    });
   }
   /** Fine-control presses: power by 2 %, direction by 5°. */
   nudge(dir: number) { const v = nudgeLinear(S.cmd.pods[this.units[0]].rpm, dir, 0, 1); for (const i of this.units) S.cmd.pods[i].rpm = v; }
@@ -521,18 +525,17 @@ class VspPad extends Canvas {
       const rpm = mag.update(Math.min(1, Math.hypot(x, y))), a = rpm > 0 ? ang.update(Math.atan2(x, y)) : S.cmd.pods[this.units[0]].alpha;
       for (const i of this.units) { S.cmd.pods[i].alpha = a; S.cmd.pods[i].rpm = rpm; }
     };
-    const ptr = (e: PointerEvent) => {
-      const r = this.c.getBoundingClientRect(), R = Math.min(r.width, r.height) / 2 - 12;
-      rx = (e.clientX - r.left - r.width / 2) / R; ry = -(e.clientY - r.top - r.height / 2) / R;
-      const m = Math.hypot(rx, ry); if (m > 1) { rx /= m; ry /= m; }
-      out(px.update(rx), py.update(ry));
-    };
-    const begin = () => { const c = S.cmd.pods[this.units[0]]; px.begin(c.rpm * Math.sin(c.alpha)); py.begin(c.rpm * Math.cos(c.alpha)); mag.begin(c.rpm); ang.begin(c.alpha); };
-    this.c.addEventListener('pointerdown', e => { this.c.setPointerCapture(e.pointerId); begin(); ptr(e); });
-    this.c.addEventListener('pointermove', e => { if (this.c.hasPointerCapture(e.pointerId)) ptr(e); });
-    const end = (e: PointerEvent) => { if (this.c.hasPointerCapture(e.pointerId)) out(px.release(rx), py.release(ry)); };
-    this.c.addEventListener('pointerup', end); this.c.addEventListener('pointercancel', end);
-    this.c.addEventListener('dblclick', () => { for (const i of this.units) S.cmd.pods[i].rpm = 0; uiTick('zero'); });
+    const face = () => { const r = this.c.getBoundingClientRect(); return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, R: Math.min(r.width, r.height) / 2 - 12 }; };
+    const put = (x: number, y: number) => { const m = Math.max(1, Math.hypot(x, y)); rx = x / m; ry = y / m; out(px.update(rx), py.update(ry)); };
+    let x0 = 0, y0 = 0;
+    dragControl(this.c, {
+      handle: () => { const { cx, cy, R } = face(), c = S.cmd.pods[this.units[0]]; return [cx + Math.sin(c.alpha) * c.rpm * R, cy - Math.cos(c.alpha) * c.rpm * R]; },
+      begin: () => { const c = S.cmd.pods[this.units[0]]; rx = x0 = c.rpm * Math.sin(c.alpha); ry = y0 = c.rpm * Math.cos(c.alpha); px.begin(x0); py.begin(y0); mag.begin(c.rpm); ang.begin(c.alpha); },
+      to: (x, y) => { const { cx, cy, R } = face(); put((x - cx) / R, (cy - y) / R); },
+      by: (xa, ya, x, y) => { const { R } = face(); put(x0 + (x - xa) / R, y0 + (ya - y) / R); },
+      end: () => out(px.release(rx), py.release(ry)),
+      zero: () => { for (const i of this.units) S.cmd.pods[i].rpm = 0; uiTick('zero'); },
+    });
   }
   draw() {
     if (this.w < 60) return;
@@ -595,15 +598,11 @@ class TowGauge extends Canvas {
 
 /** Station for azimuth-thruster and Voith ships (tugs): one control per unit, towline and heel. */
 export function buildTugStation(host: HTMLElement, vsp: boolean): Station {
-  host.innerHTML = '';
   const canvases: Canvas[] = [];
-  const cell = (title: string, right = '', cls = '') => {
-    const d = document.createElement('section'); d.className = 'cell ' + cls;
-    d.innerHTML = `<div class="tag"><span>${title}</span><b>${right}</b></div>`; host.appendChild(d); return d;
-  };
+  const bench = new Bench(host, 'DETAILS', () => { for (const c of canvases) c.resize(); }), cell = bench.cell.bind(bench);
   const units = SHIP.pods.map((p, i) => [p, i] as [PodSpec, number]);
   const ctl: (CombiLever | VspPad)[] = [];
-  const uc = cell(vsp ? 'Voith Schneider' : units.every(([p]) => !p.kind || p.kind === 'azipod') ? 'Azipods' : 'Azimuth drives', units.length > 1 ? 'INDEPENDENT' : '', 'units');
+  const uc = cell(vsp ? 'Voith Schneider' : units.every(([p]) => !p.kind || p.kind === 'azipod') ? 'Azipods' : 'Azimuth drives', units.length > 1 ? 'INDEPENDENT' : '', `units n${units.length}`);
   const row = document.createElement('div'); row.className = 'row'; uc.appendChild(row);
   for (const [p, i] of units) {
     const w = vsp ? new VspPad([i], p.label) : new CombiLever([i], p.label);
@@ -631,21 +630,21 @@ export function buildTugStation(host: HTMLElement, vsp: boolean): Station {
   if (heel) { const hc = cell('Stability', `GM ${SHIP.roll!.GM.toFixed(1)} m`, 'heelc'); hc.appendChild(heel.c); canvases.push(heel); }
   // towline
   const towg = new TowGauge();
-  const tc = cell('Towline', SHIP.towPoints?.[S.sc.escort?.tugPoint ?? 0]?.name ?? '', 'tow');
-  const trow = document.createElement('div'); trow.className = 'row'; tc.appendChild(trow);
+  const tl = cell('Line', SHIP.towPoints?.[S.sc.escort?.tugPoint ?? 0]?.name ?? '', 'towl'), tc = cell('Winch', '', 'tow'), tension = tc.querySelector('b')!;
+  const trow = document.createElement('div'); trow.className = 'row'; tl.appendChild(trow);
   trow.appendChild(towg.c); canvases.push(towg);
   const tstat = document.createElement('div'); tstat.className = 'stat'; trow.appendChild(tstat);
   const tb = document.createElement('div'); tb.className = 'row wrap'; tc.appendChild(tb);
   const modes: [string, string][] = [['brake', 'BRAKE'], ['render', 'RENDER'], ['heave', 'HEAVE'], ['pay', 'PAY OUT'], ['released', 'RELEASE']];
   tb.innerHTML = modes.map(([m, t]) => `<button class="cb${m === 'released' ? ' warn' : ''}" data-m="${m}">${t}</button>`).join('');
   tb.querySelectorAll<HTMLButtonElement>('button').forEach(b => (b.onclick = () => { const l = S.rt.escort?.line; if (l && !l.parted && l.mode !== 'released') { l.mode = b.dataset.m as typeof l.mode; uiTick('detent'); } }));
-  tc.hidden = !S.rt.escort;
+  tc.hidden = tl.hidden = !S.rt.escort;
   // ice
   const iceStat = document.createElement('div'); iceStat.className = 'stat';
   if (S.rt.ice) { const ic = cell('Ice', 'LEVEL ICE', 'status'); ic.appendChild(iceStat); }
   // buttons
   const bc = cell('', '', 'btns');
-  bc.innerHTML = `<button class="cb warn" data-a="stop">ALL STOP</button>`;
+  bc.innerHTML = `<button class="cb warn" data-a="stop">ALL STOP</button>`; bc.append(bench.button);
   const stop = () => { for (const [, i] of units) S.cmd.pods[i].rpm = 0; uiTick('detent'); };
   (bc.querySelector('[data-a=stop]') as HTMLButtonElement).onclick = stop;
   let statHtml = '';
@@ -678,6 +677,8 @@ export function buildTugStation(host: HTMLElement, vsp: boolean): Station {
           <div class="k">BRAKING</div><div class="v">${(Math.max(0, -along) * l.T / 9.81e3).toFixed(0)} t</div>
           <div class="k">SHIP</div><div class="v${esc.failed ? ' warn' : ''}">${pad3(st.psi / DEG)}° ${(Math.hypot(st.u, st.v) / 0.514444).toFixed(1)} kn${esc.failed && fl ? ' · ' + (fl.kind === 'rudder' ? 'RUDDER JAMMED' : 'ENGINE FAILED') : ''}</div>`;
         if (html !== statHtml) { statHtml = html; tstat.innerHTML = html; }
+        const pull = l.parted ? 'PARTED' : l.mode === 'released' ? 'FREE' : `${(l.T / 9.81e3).toFixed(0)} t`;
+        if (tension.textContent !== pull) { tension.textContent = pull; tension.classList.toggle('warn', l.parted || l.T > l.brake); }
       }
     },
     keys(keys, dt) {
@@ -695,7 +696,7 @@ export function buildTugStation(host: HTMLElement, vsp: boolean): Station {
     },
     owns: k => k === 'x' || ARROWS.includes(k) || units.some((_, u) => keyMap[u]?.includes(k)),
     keydown(k) { if (k === 'x') stop(); },
-    resize() { for (const c of canvases) c.resize(); },
+    resize() { bench.fit(); for (const c of canvases) c.resize(); },
     zero() { stop(); },
   };
 }
@@ -708,19 +709,10 @@ class JetLever extends Canvas {
   constructor(public units: number[], public label: string) {
     super('lev', `${label} waterjet lever: ahead up, bucket zero at the centre, astern down`);
     const c = S.cmd.pods[units[0]]; this.v = jetToLever(c.bucket ?? 1, c.rpm, SHIP.pods[units[0]].jet!.idle);
-    const lin = new LinearDetent();
-    let raw = 0;
-    const ptr = (e: PointerEvent) => {
-      const r = this.c.getBoundingClientRect(), H = r.height - 28;
-      raw = (r.height / 2 - (e.clientY - r.top)) / (H / 2);
-      const v = lin.update(raw);
+    slotLever(this.c, new LinearDetent(), () => this.v, v => {
       if (v !== 0 && (Math.abs(v) >= BAND) !== (Math.abs(this.v) >= BAND)) uiTick('detent');   // bucket fully up or down: impeller takes over
       this.set(v);
-    };
-    this.c.addEventListener('pointerdown', e => { this.c.setPointerCapture(e.pointerId); lin.begin(this.v); ptr(e); });
-    this.c.addEventListener('pointermove', e => { if (this.c.hasPointerCapture(e.pointerId)) ptr(e); });
-    const end = (e: PointerEvent) => { if (this.c.hasPointerCapture(e.pointerId)) this.set(lin.release(raw)); };
-    this.c.addEventListener('pointerup', end); this.c.addEventListener('pointercancel', end);
+    }, SLOT_X);
   }
   set(v: number) {
     this.v = v;
@@ -730,7 +722,7 @@ class JetLever extends Canvas {
   y(v: number) { return 14 + (this.h - 28) / 2 * (1 - v); }
   draw() {
     if (this.h < 60) return;
-    const g = this.begin(), x = this.w / 2 - 6, i = this.units[0], ps = S.rt.state.pods[i], idle = SHIP.pods[i].jet!.idle;
+    const g = this.begin(), x = SLOT_X, i = this.units[0], ps = S.rt.state.pods[i], idle = SHIP.pods[i].jet!.idle;
     g.fillStyle = D.K.rule; g.fillRect(x - 3, this.y(1), 6, this.y(-1) - this.y(1));
     // bucket band around zero, impeller band beyond
     g.fillStyle = D.K.muted; g.globalAlpha = 0.25; g.fillRect(x - 6, this.y(BAND), 12, this.y(-BAND) - this.y(BAND)); g.globalAlpha = 1;
@@ -740,7 +732,7 @@ class JetLever extends Canvas {
       g.beginPath(); g.moveTo(x + 7, yy); g.lineTo(x + (big ? 16 : 12), yy); g.stroke();
     }
     this.font(8.5); g.fillStyle = D.K.muted; g.textAlign = 'left'; g.textBaseline = 'middle';
-    g.fillText('BUCKET', x + 18, this.y(0) - 9); g.fillText('ZERO', x + 18, this.y(0) + 2);
+    g.fillText('BUCKET', x + 18, this.y(0) - 9, this.w - x - 19); g.fillText('ZERO', x + 18, this.y(0) + 2);
     g.fillText('RPM', x + 18, this.y(0.75)); g.fillText('RPM', x + 18, this.y(-0.75));
     g.textAlign = 'center'; g.textBaseline = 'top'; g.fillText('AH', x, 0); g.textBaseline = 'bottom'; g.fillText('AS', x, this.h);
     // cavitation ceiling
@@ -786,20 +778,28 @@ class JetGauge extends Canvas {
 /** Joystick for the jets and bow thruster: drag for surge and sway, the twist bar for yaw. */
 class JetJoy extends Canvas {
   fx = 0; fy = 0; nz = 0;
+  /** Somebody has hold of it: it does not spring back. */
+  held = false;
   constructor() {
     super('jjoy', 'Joystick: drag for ahead, astern and sideways; twist bar below turns her');
-    const ptr = (e: PointerEvent) => {
-      const r = this.c.getBoundingClientRect(), R = Math.min(r.width, r.height - 26) / 2 - 10, cx = r.width / 2, cy = R + 10;
-      const ex = e.clientX - r.left, ey = e.clientY - r.top;
-      if (ey > cy + R + 4) { this.nz = Math.max(-1, Math.min(1, (ex - cx) / R)); if (Math.abs(this.nz) < 0.06) this.nz = 0; return; }
-      let x = (ex - cx) / R, y = -(ey - cy) / R; const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
-      if (Math.abs(x) < 0.06) x = 0; if (Math.abs(y) < 0.06) y = 0;
-      if ((x === 0 && y === 0) !== (this.fx === 0 && this.fy === 0)) uiTick('detent');
-      this.fx = y; this.fy = x;
+    const face = () => { const r = this.c.getBoundingClientRect(), R = Math.min(r.width, r.height - 26) / 2 - 10; return { cx: r.left + r.width / 2, cy: r.top + R + 10, R }; };
+    const dead = (v: number) => (Math.abs(v) < 0.06 ? 0 : v), below = (y: number) => { const { cy, R } = face(); return y > cy + R + 4; };
+    const twist = (v: number) => { this.nz = dead(Math.max(-1, Math.min(1, v))); };
+    const push = (x: number, y: number) => {
+      const m = Math.max(1, Math.hypot(x, y)), a = dead(x / m), b = dead(y / m);
+      if ((a === 0 && b === 0) !== (this.fx === 0 && this.fy === 0)) uiTick('detent');
+      this.fx = b; this.fy = a;
     };
-    this.c.addEventListener('pointerdown', e => { this.c.setPointerCapture(e.pointerId); ptr(e); });
-    this.c.addEventListener('pointermove', e => { if (this.c.hasPointerCapture(e.pointerId)) ptr(e); });
-    this.c.addEventListener('dblclick', () => { this.fx = this.fy = this.nz = 0; });
+    let x0 = 0, y0 = 0, n0 = 0;
+    dragControl(this.c, {
+      handle: (_x, y) => { const { cx, cy, R } = face(); return below(y) ? [cx + this.nz * R, cy + R + 14] : [cx + this.fy * R, cy - this.fx * R]; },
+      begin: () => { this.held = true; x0 = this.fy; y0 = this.fx; n0 = this.nz; },
+      to: (x, y) => { const { cx, cy, R } = face(); if (below(y)) twist((x - cx) / R); else push((x - cx) / R, (cy - y) / R); },
+      by: (xa, ya, x, y) => { const { R } = face(); if (below(ya)) twist(n0 + (x - xa) / R); else push(x0 + (x - xa) / R, y0 + (ya - y) / R); },
+      end: () => {},
+      zero: () => { this.fx = this.fy = this.nz = 0; },
+    });
+    for (const t of ['pointerup', 'pointercancel']) this.c.addEventListener(t, () => { this.held = false; });
   }
   draw() {
     if (this.w < 60) return;
@@ -823,17 +823,13 @@ class JetJoy extends Canvas {
 
 /** Waterjet craft: thrust levers per side, nozzle helm, jet indicators, joystick, comfort. */
 export function buildJetStation(host: HTMLElement): Station {
-  host.innerHTML = '';
   const canvases: Canvas[] = [];
-  const cell = (title: string, right = '', cls = '') => {
-    const d = document.createElement('section'); d.className = 'cell ' + cls;
-    d.innerHTML = `<div class="tag"><span>${title}</span><b>${right}</b></div>`; host.appendChild(d); return d;
-  };
+  const bench = new Bench(host, 'ENGINE ROOM', () => { for (const c of canvases) c.resize(); }), cell = bench.cell.bind(bench);
   const units = jets(), all = units.map(([, i]) => i);
   const port = units.filter(([p]) => p.y < 0).map(([, i]) => i), stbd = units.filter(([p]) => p.y >= 0).map(([, i]) => i);
   let mode: 'transit' | 'joy' = 'transit', linked = true;
   // levers
-  const lc = cell('Jets', 'LINKED', 'eng');
+  const lc = cell('Jets', 'LINKED', 'eng two');
   const lrow = document.createElement('div'); lrow.className = 'row'; lc.appendChild(lrow);
   const levers = [new JetLever(port, 'Port'), new JetLever(stbd, 'Starboard')];
   levers.forEach((l, k) => { const t = document.createElement('span'); t.className = 'unit-tag'; t.textContent = k ? 'STBD' : 'PORT'; t.style.color = k ? D.K.stbd : D.K.port; lrow.appendChild(t); lrow.appendChild(nudged(l.c, 'side', `${k ? 'Starboard' : 'Port'} jet`, () => l.nudge(-1), () => l.nudge(1))); canvases.push(l); });
@@ -872,7 +868,7 @@ export function buildJetStation(host: HTMLElement): Station {
     nudgeSlider(btEl, 'Bow thruster', v => { if (mode !== 'joy') S.cmd.bt = v; }, () => S.cmd.bt);
   }
   const bc = cell('', '', 'btns');
-  bc.innerHTML = '<button class="cb warn" data-a="zero">BUCKETS ZERO</button><button class="cb" data-a="mid">MIDSHIPS</button>';
+  bc.innerHTML = '<button class="cb warn" data-a="zero">BUCKETS ZERO</button><button class="cb" data-a="mid">MIDSHIPS</button>'; bc.append(bench.button);
   const zero = () => { for (const l of levers) l.set(0); joy.fx = joy.fy = joy.nz = 0; uiTick('detent'); };
   const mid = () => helm.set(0);
   (bc.querySelector('[data-a=zero]') as HTMLButtonElement).onclick = zero;
@@ -893,7 +889,7 @@ export function buildJetStation(host: HTMLElement): Station {
         <div class="k">LATERAL</div><div class="v${Math.abs(ay) > 0.2 ? ' warn' : ''}">${Math.abs(ay).toFixed(2)} g<div class="meter"><i style="width:${Math.min(100, Math.abs(ay) / 0.3 * 100).toFixed(0)}%"></i></div></div>
         <div class="k">FORE-AFT</div><div class="v${Math.abs(along) > 0.2 ? ' warn' : ''}">${Math.abs(along).toFixed(2)} g${hard ? ' · PASSENGERS AT RISK' : ''}</div>`;
       if (html !== statHtml) { statHtml = html; stat.innerHTML = html; }
-      if (btEl) { const el = host.querySelector('[data-k=bt]'); const v = st.bt; if (el) el.textContent = thrText(v); if (mode === 'joy') btEl.value = String(Math.round(S.cmd.bt * 100)); }
+      if (btEl) { const el = host.querySelector('[data-k=bt]'); const v = st.bt; if (el) el.innerHTML = thrText(v); if (mode === 'joy') btEl.value = String(Math.round(S.cmd.bt * 100)); }
     },
     keys(keys, dt) {
       if (mode === 'joy') {
@@ -911,7 +907,7 @@ export function buildJetStation(host: HTMLElement): Station {
       if (k === 'm' && mode !== 'joy') mid();
       if (k === 'j') setMode(mode === 'joy' ? 'transit' : 'joy');
     },
-    resize() { for (const c of canvases) c.resize(); },
+    resize() { bench.fit(); for (const c of canvases) c.resize(); },
     zero() { zero(); mid(); S.cmd.bt = 0; if (btEl) btEl.value = '0'; },
   };
 }
@@ -970,7 +966,7 @@ class ThrusterPanel extends Canvas {
       const cx = cw * (k + 0.5), cy = this.h / 2 - 6, R = Math.min(cw / 2 - 4, this.h / 2 - 16);
       const util = d.last?.util[k] ?? 0, out = !av[k];
       this.font(8.5, 700); g.fillStyle = out ? D.K.warn : D.K.muted; g.textAlign = 'center'; g.textBaseline = 'top';
-      g.fillText(out ? (d.faults.blackout > 0 ? 'NO POWER' : (d.faults.restart[k] ?? 0) > 0 ? 'STARTING' : 'TRIPPED') : a.label, cx, 0);
+      g.fillText(out ? (d.faults.blackout > 0 ? 'NO POWER' : (d.faults.restart[k] ?? 0) > 0 ? 'STARTING' : 'TRIPPED') : a.label, cx, 0, cw - 3);
       if (a.kind === 'azi') {
         g.fillStyle = D.K['panel-solid']; g.strokeStyle = D.K.rule; g.lineWidth = 1;
         g.beginPath(); g.arc(cx, cy + 4, R, 0, Math.PI * 2); g.fill(); g.stroke();
@@ -1023,17 +1019,14 @@ class CapPlot extends Canvas {
 
 /** DP console: modes, joystick, position plot, thrusters, capability, references, instructor faults. */
 export function buildDpStation(host: HTMLElement): Station {
-  host.innerHTML = '';
   const canvases: Canvas[] = [];
-  const cell = (title: string, right = '', cls = '') => {
-    const d = document.createElement('section'); d.className = 'cell ' + cls;
-    d.innerHTML = `<div class="tag"><span>${title}</span><b>${right}</b></div>`; host.appendChild(d); return d;
-  };
+  const bench = new Bench(host, 'DETAILS', () => { for (const c of canvases) c.resize(); }), cell = bench.cell.bind(bench);
   const dps = () => S.rt.dps!;
   // modes and setpoint
   const mc = cell('DP mode', '', 'dpmode');
   mc.insertAdjacentHTML('beforeend', `<div class="row wrap">${[['joy', 'JOYSTICK'], ['hdg', 'AUTO HDG'], ['auto', 'AUTO POS']].map(([m, t]) => `<button class="cb" data-m="${m}">${t}</button>`).join('')}</div>
     <div class="row wrap sp">${[['f', '▲ 5 m'], ['a', '▼ 5 m'], ['p', '◀ 5 m'], ['s', '▶ 5 m'], ['l', '↺ 5°'], ['r', '↻ 5°']].map(([k, t]) => `<button class="cb" data-sp="${k}">${t}</button>`).join('')}</div>`);
+  mc.append(bench.button);
   const modeBtns = [...mc.querySelectorAll<HTMLButtonElement>('[data-m]')];
   const setMode = (m: 'joy' | 'hdg' | 'auto') => { dps().setMode(m, S.rt.sensors.out.est); uiTick('detent'); };
   modeBtns.forEach(b => (b.onclick = () => setMode(b.dataset.m as 'joy')));
@@ -1085,7 +1078,7 @@ export function buildDpStation(host: HTMLElement): Station {
       if (html !== statHtml) { statHtml = html; stat.innerHTML = html; }
     },
     keys(keys, dt) {
-      const ax = (a: string, b: string, v: number) => (held(keys, a) ? Math.max(-1, v - 1.2 * dt) : held(keys, b) ? Math.min(1, v + 1.2 * dt) : v * Math.max(0, 1 - 3 * dt));
+      const ax = (a: string, b: string, v: number) => (held(keys, a) ? Math.max(-1, v - 1.2 * dt) : held(keys, b) ? Math.min(1, v + 1.2 * dt) : joy.held ? v : v * Math.max(0, 1 - 3 * dt));
       joy.fx = ax('s', 'w', joy.fx); joy.fy = ax('a', 'd', joy.fy); joy.nz = ax('q', 'e', joy.nz);
     },
     owns: k => 'wasdqexijkluo123'.includes(k) || ARROWS.includes(k),
@@ -1095,7 +1088,7 @@ export function buildDpStation(host: HTMLElement): Station {
       if (k === '1') setMode('joy'); if (k === '2') setMode('hdg'); if (k === '3') setMode('auto');
       if (k === 'x') joy.fx = joy.fy = joy.nz = 0;
     },
-    resize() { for (const c of canvases) c.resize(); },
+    resize() { bench.fit(); for (const c of canvases) c.resize(); },
     zero() { joy.fx = joy.fy = joy.nz = 0; },
   };
 }

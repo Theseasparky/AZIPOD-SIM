@@ -725,7 +725,7 @@ function mountStation() {
   const az = (SHIP.station ?? 'azipod') === 'azipod';
   $('st-az').hidden = !az; $('st-gen').hidden = az;
   $('heel-az').hidden = !(az && SHIP.roll);
-  const kind = SHIP.station ?? 'azipod';
+  const kind = SHIP.station ?? 'azipod'; (document.querySelector('.tray') as HTMLElement).dataset.station = kind;
   station = az ? null : kind === 'asd' || kind === 'vsp' ? buildTugStation($('st-gen'), kind === 'vsp') : kind === 'waterjet' ? buildJetStation($('st-gen')) : kind === 'dp' ? buildDpStation($('st-gen')) : buildStation($('st-gen'));
   requestAnimationFrame(() => { station?.resize(); heelAz.resize(); D.refreshLayout(); layout3d(); placePanels(); });
 }
