@@ -91,6 +91,19 @@ export function fromScr(x: number, y: number): [number, number] {
   const det = M[0] * M[3] - M[1] * M[2], dx = x - M[4], dy = y - M[5];
   return [(-M[1] * dx + M[0] * dy) / det, (M[3] * dx - M[2] * dy) / det];
 }
+/** Put the point (n, e) of the world at (x, y) on the screen. */
+export function pin(n: number, e: number, x: number, y: number) {
+  setWorld(); const [n1, e1] = fromScr(x, y);
+  S.view.cN += n - n1; S.view.cE += e - e1; setWorld();
+}
+/** The chart follows her: she stays where she is on it. */
+export function followShip(n: number, e: number) { const [ox, oy] = chartCentre(); pin(n, e, ox + S.view.at[0], oy + S.view.at[1]); }
+/** Go on following her from where she is now on the chart; false when that is off it. */
+export function keepFollowing(n: number, e: number) {
+  const [x, y] = toScr(n, e), [ox, oy] = chartCentre();
+  S.view.at = [x - ox, y - oy];
+  return x > 0 && x < W && y > LAY.hudBottom && y < (LAY.overlayTray ? H : LAY.trayTop);
+}
 const px = (p: number) => p / S.view.scale;
 type Pose = { n: number; e: number; psi: number };
 export function bodyTransform(p: Pose) {

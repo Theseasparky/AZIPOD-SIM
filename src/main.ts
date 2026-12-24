@@ -120,7 +120,7 @@ function loadScenario(sc: Scenario, at?: { n: number; e: number; psi: number; kn
   if (sc.ice) S.rt.ice = new IceState(sc.ice);
   applyEnv();
   S.rt.sensors.reset();
-  S.view.follow = true; S.view.cN = st.n; S.view.cE = st.e;
+  S.view.follow = true; S.view.at = [0, 0]; S.view.cN = st.n; S.view.cE = st.e;
   S.view.scale = (Math.min(innerWidth, Math.max(300, innerHeight - 380)) / 520) * sc.zoom;
   S.pred.tracks = [];
   S.quay.forEach(q => { q.d = Infinity; q.rate = 0; });
@@ -968,7 +968,7 @@ $('st-now').onclick = () => {
     Object.assign(S.cmd.pods[i], o); st.pods[i].rpm = o.rpm; if (o.pitch !== undefined) st.pods[i].pitch = o.pitch; if (o.bucket !== undefined) st.pods[i].bucket = o.bucket;
   });
   S.pred.tracks = []; S.view.cN = p.n; S.view.cE = p.e;
-  closeStartPick(); S.view.follow = true; syncButtons();
+  closeStartPick(); S.view.follow = true; S.view.at = [0, 0]; syncButtons();
   toast(w.ok ? 'She is where you put her.' : `She is where you put her, but ${w.least.toFixed(1)} m is not enough for her ${SHIP.T} m draught.`);
 };
 $('b-place').onclick = () => (startPick.on ? closeStartPick() : openStartPick());
@@ -1021,21 +1021,29 @@ $('b-tugs').onclick = () => { const p = $('p-tugs'); p.hidden = !p.hidden; $('p-
 
 // ---------------------------------------------------------------- map gestures
 const ptrs = new Map<number, { x: number; y: number }>();
-let pinch0 = 0, scale0 = 1;
+/** Two fingers on the chart: the point of the world between them stays there. */
+let pinch: { d0: number; s0: number; n: number; e: number } | null = null, pinched = false;
+const between = () => { const [a, b] = [...ptrs.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) }; };
 D.cv.addEventListener('pointerdown', e => {
   D.cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); scale0 = S.view.scale; }
+  if (ptrs.size === 1) pinched = false;
+  if (ptrs.size === 2) { const m = between(), [n, ee] = D.fromScr(m.x, m.y); pinch = { d0: m.d, s0: S.view.scale, n, e: ee }; pinched = true; }
 });
 D.cv.addEventListener('pointermove', e => {
   const p = ptrs.get(e.pointerId); if (!p) return;
-  if (ptrs.size === 1) {
+  if (ptrs.size === 1 && !pinched) {                       // the finger left over from a pinch does not drag
     const [n0, e0] = D.fromScr(p.x, p.y), [n1, e1] = D.fromScr(e.clientX, e.clientY);
     S.view.cN -= n1 - n0; S.view.cE -= e1 - e0;
     if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > 0.5 && S.view.follow) { S.view.follow = false; syncButtons(); }
   }
   p.x = e.clientX; p.y = e.clientY;
-  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; zoomTo(scale0 * Math.hypot(a.x - b.x, a.y - b.y) / pinch0); }
+  if (pinch && ptrs.size === 2) { const m = between(); zoomTo(pinch.s0 * m.d / pinch.d0); D.pin(pinch.n, pinch.e, m.x, m.y); }
 });
+/** After a zoom about some other point than the ship: go on following her from there, if she is still on the chart. */
+function refollow() {
+  const at = D.shownPose();
+  if (S.view.follow && !D.keepFollowing(at.n, at.e)) { S.view.follow = false; syncButtons(); }
+}
 // berth editor: a tap (not a drag) on the chart adds or removes a fender or bollard there
 let downAt: { x: number; y: number } | null = null;
 D.cv.addEventListener('pointerdown', e => { downAt = ptrs.size === 1 ? { x: e.clientX, y: e.clientY } : null; });
@@ -1048,9 +1056,13 @@ const up = (e: PointerEvent) => {
     startPick.pose.n = n; startPick.pose.e = ee; startHint(); uiTick('step');
   }
   ptrs.delete(e.pointerId);
+  if (pinch && ptrs.size < 2) { pinch = null; refollow(); }
 };
 D.cv.addEventListener('pointerup', up); D.cv.addEventListener('pointercancel', up);
-D.cv.addEventListener('wheel', e => { e.preventDefault(); zoomTo(S.view.scale * Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+D.cv.addEventListener('wheel', e => {                      // about the cursor
+  e.preventDefault(); const [n, ee] = D.fromScr(e.clientX, e.clientY);
+  zoomTo(S.view.scale * Math.exp(-e.deltaY * 0.0015)); D.pin(n, ee, e.clientX, e.clientY); refollow();
+}, { passive: false });
 // a small craft in a marina is worked at a few pixels to the decimetre
 function zoomTo(s: number) { S.view.scale = Math.max(0.1, Math.min(SHIP.L < 40 ? 30 : 8, s)); }
 
@@ -1080,7 +1092,8 @@ function syncButtons() {
   $('b-pos').setAttribute('aria-pressed', String(S.rt?.dp.posHold ?? false));
 }
 $('b-pred').onclick = () => { S.pred.mode = ((S.pred.mode + 1) % 3) as 0 | 1 | 2; S.pred.tracks = []; syncButtons(); };
-$('b-follow').onclick = () => { S.view.follow = !S.view.follow; syncButtons(); };
+// following her somewhere off the middle, after a zoom: the first press brings her back to it
+$('b-follow').onclick = () => { S.view.follow = !S.view.follow || Math.hypot(...S.view.at) > 40; S.view.at = [0, 0]; syncButtons(); };
 $('b-view').onclick = () => { S.view.headUp = !S.view.headUp; syncButtons(); };
 $('b-3d').onclick = () => set3d(({ '2d': 'split', split: '3d', '3d': '2d' } as const)[S.disp.view]);
 $('b-zin').onclick = () => zoomTo(S.view.scale * 1.4);
@@ -1117,6 +1130,17 @@ const pressable = (el: HTMLElement, fn: () => void) => { el.onclick = fn; el.onk
 pressable(hudEl, toggleHud);
 pressable($('legend'), () => { legendOpen = !legendOpen; updateLegend(); });
 $('b-menu').onclick = () => { $('sheet').hidden = false; pause.add('menu'); syncButtons(); startSheetWork(); setTimeout(drawPosterPlots, 30); };
+// A slider in the menu jumps to a finger as it lands. When that turns out to be the start of a scroll, it goes back.
+let landed: { el: HTMLInputElement; was: string } | null = null;
+document.addEventListener('pointerdown', e => {
+  const el = e.target; landed = el instanceof HTMLInputElement && el.type === 'range' && el.closest('.sheet, .panel') ? { el, was: el.value } : null;
+}, true);
+document.addEventListener('pointercancel', () => {
+  if (!landed || landed.el.value === landed.was) return;
+  landed.el.value = landed.was; landed.el.dispatchEvent(new Event('input', { bubbles: true }));
+}, true);
+// the menu may be enlarged with two fingers; while the page is, the readouts and the tray let it be made smaller again
+visualViewport?.addEventListener('resize', () => $('app').classList.toggle('zoomed', visualViewport!.scale > 1.01));
 function closeSheet() {
   if ($('sheet').hidden) return;
   $('sheet').hidden = true; pause.drop('menu'); syncButtons();
@@ -1454,8 +1478,8 @@ function frame(now: number) {
   const t0 = performance.now();
   requestPrediction(now);
   const est = D.shownPose();
-  if (S.view.follow) { S.view.cN = est.n; S.view.cE = est.e; }
   S.view.rot += wrap((S.view.headUp ? est.psi : 0) - S.view.rot) * Math.min(1, dtReal * 6);
+  if (S.view.follow && !pinch) D.followShip(est.n, est.e);
   D.updateQuayLines(S.paused ? 0 : dtReal * SPEEDS[S.speedIdx]);
 
   if (S.disp.view !== '3d') {

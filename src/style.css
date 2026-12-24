@@ -16,6 +16,10 @@ body { background: var(--water); color: var(--ink); -webkit-tap-highlight-color:
 #app { position: fixed; inset: 0; overflow: clip; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 #map { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
 button, summary, input[type=checkbox] { touch-action: manipulation; }
+/* two fingers zoom the chart, never the page round it; the menu can be enlarged, and then the readouts let go of it again */
+.hud, .tray { touch-action: none; }
+.mapbtns { touch-action: pan-x; }
+.zoomed .hud, .zoomed .tray { touch-action: pinch-zoom; }
 
 /* ================= the console: one dark system for every control, in every chart palette =================
    The control surfaces set the tokens their contents (and the canvas instruments, which read them from the tray) inherit,
@@ -139,8 +143,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .btscale span:first-child { color: var(--color-port); }
 .btscale span:last-child { color: var(--color-stbd); }
 #bt-val { color: var(--color-ink); }
-input[type=range] { width: 100%; accent-color: var(--color-accent); touch-action: none; }
-#bt, .btwrap input[type=range] { -webkit-appearance: none; appearance: none; height: 40px; background: transparent; }
+input[type=range] { width: 100%; accent-color: var(--color-accent); touch-action: pan-y; }
+#bt, .btwrap input[type=range] { -webkit-appearance: none; appearance: none; height: 40px; background: transparent; touch-action: none; }
 #bt::-webkit-slider-runnable-track, .btwrap input[type=range]::-webkit-slider-runnable-track {
   height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--color-port), var(--color-paper-4) 50%, var(--color-stbd));
 }
@@ -228,7 +232,7 @@ input[type=range] { width: 100%; accent-color: var(--color-accent); touch-action
   position: absolute; inset: 0; z-index: var(--z-sheet); background: var(--color-paper); overflow-y: auto;
   padding-left: var(--gutL); padding-right: var(--gutR);
   padding-top: calc(env(safe-area-inset-top, 0px) + var(--space-md)); padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 32px);
-  -webkit-user-select: text; user-select: text; touch-action: pan-y; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  -webkit-user-select: text; user-select: text; touch-action: pan-y pinch-zoom; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
 }
 .sheet-inner { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 6px; }
 .sheet-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-sm); padding-bottom: var(--space-xs); }

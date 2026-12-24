@@ -399,6 +399,11 @@ const finger = async page => {
   await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true });
   return {
     tap: async (x, y, ms = 40) => { await send('touchStart', [{ x, y }]); await page.waitForTimeout(ms); await send('touchEnd', []); await page.waitForTimeout(60); },
+    /** Two fingers either side of (x, y), from r0 to r1 px apart from it, their middle moving by (dx, dy). */
+    pinch: async (x, y, r0, r1, dx = 0, dy = 0) => {
+      const at = k => { const r = r0 + (r1 - r0) * k; return [{ x: x + dx * k - r, y: y + dy * k, id: 1 }, { x: x + dx * k + r, y: y + dy * k, id: 2 }]; };
+      await send('touchStart', at(0).slice(0, 1)); await send('touchStart', at(0)); for (let k = 1; k <= 10; k++) { await send('touchMove', at(k / 10)); await page.waitForTimeout(16); } await send('touchEnd', at(1).slice(0, 1)); await send('touchEnd', []); await page.waitForTimeout(100);
+    },
     drag: async (x0, y0, x1, y1) => { await send('touchStart', [{ x: x0, y: y0 }]); for (let k = 1; k <= 8; k++) await send('touchMove', [{ x: x0 + (x1 - x0) * k / 8, y: y0 + (y1 - y0) * k / 8 }]); await send('touchEnd', []); await page.waitForTimeout(60); },
   };
 };
@@ -499,6 +504,35 @@ for (const [width, height] of [[375, 667], [320, 568], [852, 393]]) probe('P3-02
   const p = await open('', { vp: { width, height }, gate: true }), r = await p.evaluate(() => { const q = e => { const b = e.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; }, g = document.querySelector('.gate-card'), n = [...g.querySelectorAll('p')].find(e => /not for navigation/.test(e.textContent)).querySelector('b').getBoundingClientRect(), b = document.getElementById('gate-ok').getBoundingClientRect(); return [q(document.getElementById('gate-h')), q(document.getElementById('gate-ok')), n.top > 0 && n.bottom < b.top]; });
   ok(r.every(Boolean), `heading ${r[0]}, button ${r[1]}, notice ${r[2]}`);
   await p.evaluate(() => { const g = document.getElementById('gate'); g.scrollTop = 1e4; }); ok(await p.evaluate(() => { const c = document.querySelector('.gate-card .credit').getBoundingClientRect(), b = document.getElementById('gate-ok').getBoundingClientRect(); return c.bottom <= b.top; }), 'the last lines stay under the button');
+});
+
+// ---------------------------------------------------------------- P3-03: two fingers
+const world = (page, x, y) => page.evaluate(([x, y]) => globalThis.__azb.D.fromScr(x, y), [x, y]);
+probe('P3-03', 'a pinch keeps the water under the fingers, moves with them, and she is still followed', async open => {
+  const p = await open('?scenario=trials&ship=spirit', { vp: PHONE }), f = await finger(p); await p.click('#b-pause'); await p.waitForTimeout(300);
+  const zoom = () => p.evaluate(() => globalThis.__azb.S.view.scale), s0 = await zoom(), a = await world(p, 300, 300); await f.pinch(300, 300, 30, 60); await p.waitForTimeout(300);
+  const b = await world(p, 300, 300), s1 = await zoom(); ok(Math.hypot(a[0] - b[0], a[1] - b[1]) < 5, `moved ${Math.hypot(a[0] - b[0], a[1] - b[1]).toFixed(1)} m`); ok(Math.abs(s1 / s0 - 2) < 0.05, `scale ×${s1 / s0}`); ok((await ui(p)).follow, 'no longer followed');
+  await f.pinch(200, 300, 50, 50, 40, 60); await p.waitForTimeout(300); const c = await world(p, 200, 300), d = await world(p, 240, 360); ok(Math.hypot(c[0] - d[0], c[1] - d[1]) > 5, 'no two-finger pan');
+  const at = await p.evaluate(() => { const { S } = globalThis.__azb; return globalThis.__azb.D.toScr(S.rt.state.n, S.rt.state.e); }); await p.click('#b-pause'); await run(p, 60); await p.waitForTimeout(500);
+  const now = await p.evaluate(() => { const { S } = globalThis.__azb; return globalThis.__azb.D.toScr(S.rt.state.n, S.rt.state.e); }); ok(Math.hypot(at[0] - now[0], at[1] - now[1]) < 12, `after a minute under way she is ${Math.hypot(at[0] - now[0], at[1] - now[1]).toFixed(0)} px away`);
+});
+probe('P3-03', 'the wheel zooms about the cursor; zoomed off the chart she is let go, and FOLLOW brings her back', async open => {
+  const p = await open('?scenario=trials&ship=spirit'); await p.click('#b-pause'); await p.waitForTimeout(300); await p.mouse.move(900, 300); const a = await world(p, 900, 300);
+  await p.mouse.wheel(0, -300); await p.waitForTimeout(300); const b = await world(p, 900, 300); ok(Math.hypot(a[0] - b[0], a[1] - b[1]) < 1, `moved ${Math.hypot(a[0] - b[0], a[1] - b[1])} m`); ok((await ui(p)).follow, 'let go at once');
+  for (let i = 0; i < 5; i++) await p.mouse.wheel(0, -500); await p.waitForTimeout(300); ok(!(await ui(p)).follow, 'still followed, off the chart');
+  await p.click('#b-follow'); await p.waitForTimeout(300); const d = await p.evaluate(() => { const { S, D } = globalThis.__azb, q = D.toScr(S.rt.state.n, S.rt.state.e), c = D.chartCentre(); return Math.hypot(q[0] - c[0], q[1] - c[1]); }); ok(d < 20, `${d} px off the middle`);
+});
+probe('P3-03', 'two fingers on the readouts or the tray do not enlarge the page; in the menu they do', async open => {
+  const p = await open('?scenario=trials&ship=spirit', { vp: PHONE }), f = await finger(p), z = () => p.evaluate(() => visualViewport.scale);
+  await f.pinch(190, 50, 20, 90); ok(await z() === 1, `readouts: ${await z()}`); const t = await box(p, '.tray'); await f.pinch(190, t.b - 20, 20, 90); ok(await z() === 1, `tray: ${await z()}`); const m = await box(p, '.mapbtns'); await f.pinch(190, m.y, 20, 90); ok(await z() === 1, `chips: ${await z()}`);
+  await p.click('#b-menu'); await p.waitForTimeout(300); await f.pinch(190, 400, 20, 90); ok(await z() > 1.2, `menu: ${await z()}`);
+});
+probe('P3-03', 'a swipe over the wind slider scrolls the menu and leaves the wind; a drag along it sets it', async open => {
+  const p = await open('?scenario=trials&ship=spirit', { vp: PHONE }), f = await finger(p); await p.click('#b-pause'); await p.click('#b-menu');
+  await p.evaluate(() => { const s = document.getElementById('s-ws'); for (const t of document.querySelectorAll('[role=tab]')) { t.click(); s.closest('details').open = true; if (s.getClientRects().length) break; } s.scrollIntoView({ block: 'center' }); }); await p.waitForTimeout(300);
+  const st = () => p.evaluate(() => [document.getElementById('s-ws').value, document.getElementById('sheet').scrollTop, globalThis.__azb.S.env.windKn]), a = await st(), r = await box(p, '#s-ws');
+  await f.drag(r.l + r.w * 0.8, r.y, r.l + r.w * 0.8 + 3, r.y - 150); await p.waitForTimeout(400); const b = await st(); ok(b[1] > a[1] + 60, `scrolled ${b[1] - a[1]} px`); ok(b[0] === a[0] && b[2] === a[2], `wind ${a[2]} to ${b[2]}`);
+  const q = await box(p, '#s-ws'); await f.drag(q.l + 10, q.y, q.l + 120, q.y); ok(+(await st())[0] > 5, `along it: ${await st()}`);
 });
 
 // ---------------------------------------------------------------- run them, a few pages at a time

@@ -28,7 +28,8 @@ export const S = {
   water: null as Water | null,
   cmd: { pods: [{ alpha: 0, rpm: 0 }, { alpha: 0, rpm: 0 }], bt: 0, mode: 'twin' } as Command,
   env: { windKn: 0, windFrom: 0, curKn: 0, curSet: 0, gusts: false, tide: 'hw' as TideStage },
-  view: { cN: 0, cE: 0, scale: 1, headUp: false, follow: true, rot: 0 },
+  /** `at`: while the chart follows her, where she is kept, off the middle of it [px]. */
+  view: { cN: 0, cE: 0, scale: 1, headUp: false, follow: true, at: [0, 0] as [number, number], rot: 0 },
   /** Random traffic: how much, the seed it was drawn with, the AIS target picked, and whether the AIS card is open. */
   traffic: { level: 'off' as 'off' | 'light' | 'busy', seed: 1, sel: null as Traffic | null, open: true },
   pred: {
