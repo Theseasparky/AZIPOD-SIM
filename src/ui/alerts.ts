@@ -10,7 +10,7 @@ import { atBerth, endKind } from './endcard';
 import { ordersNow } from './fold';
 import { exerciseOver } from './guide';
 import { ordersChanged } from './orders';
-import { S } from './state';
+import { S, calledWithin } from './state';
 
 const $ = (id: string) => document.getElementById(id)!;
 const BERTH_EVERY = 5000;                                 // between two readings of the way to the berth [ms]
@@ -58,7 +58,7 @@ function collect(rt: Runtime): Alarm[] {
   // what is ahead of her, as things are set
   const cur = S.pred.tracks.find(t => t.alt === 'current'), wait = { enter: 300, leave: 1500 };
   if (S.pred.mode && cur && !rt.ci.active && !rt.aground) {
-    const p = cur.poses.at(-1), at: [number, number] = p ? [p.n, p.e] : here, c = cur.contactT, g = cur.groundT;
+    const p = cur.poses.at(-1), at: [number, number] = p ? [p.n, p.e] : here, soonEnough = (t: number | null) => (t !== null && t <= calledWithin(rt.sensors.out.sog / KN) ? t : null), c = soonEnough(cur.contactT), g = soonEnough(cur.groundT);
     if (c !== null && landing(cur, S.berth.target, SHIP)) out.push({ id: 'landing', tier: 'advisory', text: `Landing in ${c.toFixed(0)} s`, say: `Landing ${soon(c)}`, at, ...wait });
     else if (c !== null) { if (st.t >= SETTLE) out.push({ id: 'contact ahead', tier: near.below(c) ? 'caution' : 'advisory', text: `Predicted contact in ${c.toFixed(0)} s`, say: `Predicted contact ${soon(c)}`, at, ...wait }); }
     else if (g !== null) out.push({ id: 'ground ahead', tier: 'caution', text: `Predicted grounding in ${g.toFixed(0)} s`, say: `Predicted grounding ${soon(g)}`, at, ...wait });

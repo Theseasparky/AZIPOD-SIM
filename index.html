@@ -93,6 +93,7 @@
       </span>
       <span class="set" role="group" aria-label="View">
         <button id="b-pred" class="mb on">PRED</button>
+        <button id="b-layers" class="mb">LAYERS</button>
         <button id="b-view" class="mb">N-UP</button>
         <button id="b-3d" class="mb">2D</button>
         <button id="b-cam" class="mb" hidden>BRIDGE</button>
@@ -174,6 +175,12 @@
     <div class="lk-log" id="lock-log" aria-live="polite"></div>
     <p class="hint">Call before you reach the gate. Enter on green at no more than 2 knots, make fast at least two lines, and tend them while the chamber levels. Red and green together: get ready, the gate is opening.</p>
   </section>
+  <section class="panel" id="p-layers" hidden aria-label="Layers on the chart">
+    <div class="panel-head"><span class="tag">Layers on the chart</span><button class="x" data-close="p-layers" aria-label="Close">×</button></div>
+    <div class="seg" id="layers" role="group" aria-label="Layers"><button data-v="ghosts">Ghost hulls</button><button data-v="swept">Swept path</button><button data-v="pivot">Pivot point</button><button data-v="forces">Forces</button><button data-v="closing">Closing speed</button></div>
+    <p class="hint" id="layer-says" role="status">Press one to put it on the chart or take it off.</p>
+  </section>
+
   <section class="panel" id="p-tugs" hidden aria-label="Tugs">
     <div class="panel-head"><span class="tag" id="tug-head">Tugs</span><button class="x" data-close="p-tugs" aria-label="Close">×</button></div>
     <div id="tugs"></div>
@@ -371,15 +378,17 @@
       </details>
       <details class="sec"><summary><h2>Predictor</h2></summary>
       <div class="env-grid">
-        <label for="s-gc">Ghost hulls <output id="o-gc"></output></label><input type="range" id="s-gc" min="1" max="5" step="1" />
-        <label for="s-gi">Interval <output id="o-gi"></output></label><input type="range" id="s-gi" min="0" max="12" step="1" />
+        <span class="lbl" id="l-steps">Ghost hulls at</span>
+        <div class="seg" id="seg-steps" role="group" aria-labelledby="l-steps"><button data-v="fixed">30, 60, 120 and 180 s</button><button data-v="even">Even steps</button></div>
+        <label for="s-gc" class="even">How many <output id="o-gc"></output></label><input type="range" id="s-gc" class="even" min="1" max="5" step="1" />
+        <label for="s-gi" class="even">Interval <output id="o-gi"></output></label><input type="range" id="s-gi" class="even" min="0" max="12" step="1" />
         <span class="lbl">What-if tracks</span>
         <div class="chips" id="alts"></div>
         <span class="lbl">Prediction runs on</span>
         <div class="seg" id="seg-src"><button data-v="ideal">Ideal model</button><button data-v="onboard">Onboard</button></div>
         <label class="chk"><input type="checkbox" id="s-static" /> Static ROT arc (what most ECDIS and PPUs draw)</label>
       </div>
-      <p class="note">Clean chart detail (default) shows the predicted bow and stern tracks with ghost hulls and the forward/aft side speeds (turn those off under Sensors &amp; display); Full adds the shoulder tracks, time labels, force arrows, wash marks and the effects list. Onboard runs the predictor the way a real bridge does: from sensor readings, an estimated current, measured wind and a ship model that is a few percent off. Ideal sees the truth. PRED cycles off, track only, and track plus what-if.</p>
+      <p class="note">Clean chart detail (default) shows the predicted bow and stern tracks with ghost hulls and the forward/aft side speeds (turn those off under Sensors &amp; display); Full adds the shoulder tracks, wash marks and the effects list, and switches the forces on. LAYERS over the chart has a button for each of the ghost hulls, swept path, pivot point, forces and closing speed. Onboard runs the predictor the way a real bridge does: from sensor readings, an estimated current, measured wind and a ship model that is a few percent off. Ideal sees the truth. PRED cycles off, track only, and track plus what-if.</p>
       </details>
       <details class="sec"><summary><h2>Sensors &amp; display</h2></summary>
       <div class="env-grid">

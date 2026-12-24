@@ -4,7 +4,7 @@ const $ = (id: string) => document.getElementById(id)!;
 
 /** Panel → chip. */
 const CHIP: Record<string, string> = {
-  'p-lines': 'b-lines', 'p-tugs': 'b-tugs', 'p-anchor': 'b-anchor', 'p-bridge': 'b-bridge', 'p-lock': 'b-lock', 'p-dmg': 'b-dmg', 'p-coach': 'b-coach', 'p-replay': 'b-rewind',
+  'p-lines': 'b-lines', 'p-tugs': 'b-tugs', 'p-anchor': 'b-anchor', 'p-bridge': 'b-bridge', 'p-lock': 'b-lock', 'p-dmg': 'b-dmg', 'p-coach': 'b-coach', 'p-replay': 'b-rewind', 'p-layers': 'b-layers',
 };
 let hooks = { place() {}, leaving(_next: string | null) {} };
 

@@ -5,7 +5,7 @@ const $ = (id: string) => document.getElementById(id)!;
 
 const narrow = matchMedia('(max-width: 600px)'), tiny = matchMedia('(max-width: 640px) and (max-height: 400px)');
 /** Behind MORE on a phone, in this order; and what stays out in a tiny window. */
-const BEHIND = ['b-lines', 'b-tugs', 'b-anchor', 'b-place', 'b-rewind', 'b-restart', 'b-help'], KEPT = ['b-menu', 'b-install', 'b-pause', 'b-speed'];
+const BEHIND = ['b-lines', 'b-tugs', 'b-anchor', 'b-place', 'b-layers', 'b-rewind', 'b-restart', 'b-help'], KEPT = ['b-menu', 'b-install', 'b-pause', 'b-speed'];
 /** RESTART comes out, beside PAUSE and lit, while she is aground or lost. */
 let front = false, place = () => {};
 

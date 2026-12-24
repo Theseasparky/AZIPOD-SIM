@@ -26,6 +26,12 @@ const DAY_CONSOLE = 'dark';
 /** How much the readouts say, as the app comes: the owner's to choose (ui/readouts.ts). */
 const HUD_PRESET = 'standard';
 
+/** Where the ghost hulls stand along the track [s], and whether it is there or at even steps, as the app comes. */
+export const GHOSTS_AT = [30, 60, 120, 180];
+const GHOST_STEPS = 'fixed';
+/** What the LAYERS strip puts on the chart, as the app comes (ui/layers.ts). */
+const LAYERS = { ghosts: true, swept: false, pivot: false, forces: false, closing: true };
+
 export const S = {
   sc: null as unknown as Scenario,
   shipId: null as string | null,          // chosen ship; null = the scenario's own
@@ -40,7 +46,8 @@ export const S = {
   traffic: { level: 'off' as 'off' | 'light' | 'busy', seed: 1, sel: null as Traffic | null, open: true },
   pred: {
     mode: 1 as 0 | 1 | 2,                 // off / track / track + what-if
-    count: 2, intervalIdx: 0,             // 0 = auto, else ×10 s
+    steps: GHOST_STEPS as 'fixed' | 'even',
+    count: 2, intervalIdx: 0,             // at even steps: how many, and how far apart (0 = auto, else ×10 s)
     alts: new Set<Alt>(['port', 'stbd', 'crash', 'coast']),
     source: 'onboard' as 'ideal' | 'onboard',
     staticArc: false,
@@ -48,6 +55,7 @@ export const S = {
     interval: 30, horizon: 150,
   },
   disp: { vecMin: 1, unit: 'ms' as Unit, palette: 'auto' as Palette, dayConsole: DAY_CONSOLE as 'dark' | 'light', text: 'm' as 's' | 'm' | 'l', truth: false, detail: 'clean' as 'clean' | 'full', view: '2d' as '2d' | 'split' | '3d', sound: true, vol: 0.6, haptics: true, gfx: 'auto' as 'auto' | 'low' | 'high', cam: 'bridge' as 'bridge' | 'port' | 'stbd' | 'chase' | 'pods', damage: 'on' as 'on' | 'off', latSpd: false, azLimit: AZ_LIMIT_DEFAULT, keys: true, hud: HUD_PRESET as 'trainee' | 'standard' | 'pro', hudOpen: false },
+  layers: { ...LAYERS },
   sensMode: 'real' as SensorMode,
   speedIdx: 0,
   get paused() { return held.size > 0; },
@@ -71,8 +79,13 @@ export const S = {
 export const full = () => S.disp.detail === 'full';
 export const SPEEDS = [1, 2, 4, 8];
 
+/** The times of the ghost hulls [s]; the last is how far ahead the track goes. */
+export const ghostTimes = () => (S.pred.steps === 'fixed' ? GHOSTS_AT : Array.from({ length: S.pred.count }, (_, k) => (k + 1) * S.pred.interval));
 /** Auto ghost spacing: tighter in the berth, longer in transit (PPU/docking-display practice). */
 export function ghostInterval(sogKn: number) {
-  if (S.pred.intervalIdx > 0) return S.pred.intervalIdx * 10;
-  return sogKn < 3 ? 30 : sogKn < 8 ? 45 : 60;
+  return S.pred.intervalIdx > 0 ? S.pred.intervalIdx * 10 : autoInterval(sogKn);
 }
+const autoInterval = (sogKn: number) => (sogKn < 3 ? 30 : sogKn < 8 ? 45 : 60);
+/** How far ahead a contact or a grounding on the track is called out [s]. The ghost hulls may stand further off than that:
+ *  three minutes ahead, any bend in a channel ends on its bank. */
+export const calledWithin = (sogKn: number) => (S.pred.steps === 'fixed' ? 2 * autoInterval(sogKn) : Infinity);

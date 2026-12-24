@@ -19,6 +19,7 @@ const CHIPS: Record<string, [does: string, key?: string]> = {
   'b-pause': ['stops the clock and starts it again', 'Space'],
   'b-speed': ['how fast time runs: 1, 2, 4 or 8 times. Hold or right-click to go back a step', '[ ]'],
   'b-pred': ['shows where she will be. Cycles off, track, what-if', 'P'],
+  'b-layers': ['ghost hulls, swept path, pivot point, forces and closing speed, each on or off'],
   'b-view': ['turns the chart: north up, or her heading up', 'H'],
   'b-3d': ['chart, split screen or 3D view', 'V'],
   'b-cam': ['3D camera: bridge, port wing, starboard wing, chase, pods', 'C'],
@@ -37,7 +38,7 @@ const CHIPS: Record<string, [does: string, key?: string]> = {
   'b-ais': ['the ships around her'],
   'b-dmg': ['damage control: flooding, trim and list'],
   'b-coach': ['training guide: tips, steps and suggestions'],
-  'b-more': ['lines, anchors, rewind and the rest'],
+  'b-more': ['lines, anchors, layers, rewind and the rest'],
 };
 const CONSOLE: Record<string, [does: string, key?: string]> = {
   'b-mode': ['how the pods are worked: linked, each on its own, or by joystick', 'M'],

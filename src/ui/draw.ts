@@ -16,7 +16,8 @@ import { fenIndexed } from '../physics/spatial';
 import { lineMBL, tugEngaged } from '../physics/mooring';
 import type { Alt, Track } from '../physics/predict';
 import type { Traffic } from '../physics/traffic';
-import { S, SPEEDS, full } from './state';
+import { S, SPEEDS, full, ghostTimes } from './state';
+import { emptyBreakdown, wrap } from '../physics/sim';
 import { Room, around, hullBoxes, settle, shorten, stacked, type Box } from './labels';
 import { closingSpeed, guideSpeed } from '../guide/align';
 import { pivotPoint } from '../guide/vectors';
@@ -548,6 +549,7 @@ export function drawPredictions() {
     }
   }
   if (!cur || cur.poses.length < 2) return;
+  if (S.layers.swept) { ctx.fillStyle = C.predict; ctx.globalAlpha = 0.14; ctx.fill(sweptPath(cur)); ctx.globalAlpha = 1; }
   // current settings: tracks from bow, stern and both shoulders
   ctx.strokeStyle = C.predict;
   for (const [x, y, w] of REF().filter(r => full() || r[1] === 0)) {
@@ -558,19 +560,32 @@ export function drawPredictions() {
   }
   ctx.globalAlpha = 1;
   // time-stepped ghost hulls
-  const iv = S.pred.interval;
-  for (let k = 1; k <= S.pred.count; k++) {
-    const t = k * iv;
+  if (S.layers.ghosts) for (const [k, t] of ghostTimes().entries()) {
     if (t >= cur.poses.length) break;
-    const p = cur.poses[t];
-    ctx.save(); bodyTransform(p); hullPath();
-    ctx.lineWidth = px(k === 1 ? 1.6 : 1.2); ctx.globalAlpha = 1 - (k - 1) * 0.13; ctx.stroke(); ctx.restore();
+    ctx.save(); bodyTransform(cur.poses[t]); hullPath();
+    ctx.lineWidth = px(k === 0 ? 1.6 : 1.2); ctx.globalAlpha = 1 - k * 0.13; ctx.stroke(); ctx.restore();
   }
   ctx.globalAlpha = 1;
   const stop = stopOf(cur);
   if (stop) { ctx.save(); bodyTransform(stop.at); hullPath(); ctx.strokeStyle = stop.col; ctx.lineWidth = px(2); ctx.setLineDash([px(5), px(3)]); ctx.stroke(); ctx.restore(); }
 }
 /** Where the prediction ends against something: contact, the bottom, or her berth. */
+/** The water she covers along a track: her outline at one pose after another, close enough together to leave no gaps, in one
+ *  path in chart metres. All of them run the same way round, so that filled it is one shape. Kept until the next track. */
+let swept: { of: Track; path: Path2D } | null = null;
+export function sweptPath(track: Track) {
+  if (swept?.of === track) return swept.path;
+  const path = new Path2D(), L = SHIP.L; let at = track.poses[0] as Pose;
+  const lay = (p: Pose) => { HULL.forEach(([x, y], i) => { const [n, e] = bodyToWorld(p, x, y); i ? path.lineTo(e, n) : path.moveTo(e, n); }); path.closePath(); at = p; };
+  for (const [i, p] of track.poses.entries()) {
+    const was = at; if (!i) { lay(p); continue; }
+    const dn = p.n - was.n, de = p.e - was.e, a = wrap(p.psi - was.psi), far = Math.hypot(dn, de) / (0.2 * L), round = Math.abs(a) / (4 * DEG);
+    if (far < 0.2 && round < 0.25 && i < track.poses.length - 1) continue;
+    for (let k = Math.max(1, Math.ceil(Math.max(far, round))), j = 1; j <= k; j++) lay({ n: was.n + dn * j / k, e: was.e + de * j / k, psi: was.psi + a * j / k });
+  }
+  swept = { of: track, path }; return path;
+}
+
 function stopOf(cur: Track) {
   const t = cur.contactT ?? (S.rt.aground ? null : cur.groundT); if (t === null) return null;          // on the bottom already: nothing to predict
   const land = landing(cur, S.berth.target, SHIP);
@@ -586,7 +601,8 @@ function trackWords(): { n: number; e: number; text: string; col: string; kind: 
     const fan = tracks.filter(t => t.alt !== 'current' && S.pred.alts.has(t.alt) && t.poses.length > 1);
     for (const t of cur && fan.length ? [...fan, cur] : fan) out.push({ ...last(t), text: ALT_END[t.alt], col: altColor(t.alt), kind: 'end' });
   }
-  if (cur && full()) for (let k = 1; k <= S.pred.count && k * S.pred.interval < cur.poses.length; k++) out.push({ ...cur.poses[k * S.pred.interval], text: `+${k * S.pred.interval} s`, col: C.predict, kind: 'time' });
+  // uneven steps have to say which is which
+  if (cur && S.layers.ghosts && (full() || S.pred.steps === 'fixed')) for (const t of ghostTimes()) if (t < cur.poses.length) out.push({ ...cur.poses[t], text: `+${t} s`, col: C.predict, kind: 'time' });
   if (S.pred.staticArc) { const [n, e] = staticArc().at(-1)!; out.push({ n, e, text: 'ROT arc', col: C.predict, kind: 'time' }); }
   return out;
 }
@@ -726,11 +742,43 @@ export function drawTraffic() {
   }
 }
 
+/** Metres of arrow to a newton, one scale for every force on the chart: her strongest unit flat out is 0.4 of her length. */
+const forceScale = () => 0.4 * SHIP.L / Math.max(...SHIP.pods.map(p => p.Tb * p.thrustMul), SHIP.bowThruster.Tmax, 1e3);
+/** Less than this is not drawn [N]. */
+const SMALL = 0.01;
+/** How hard a tug works, as a share of her bollard pull: up to the first of these she is green, up to the second amber,
+ *  above it in the warning colour. This simulator's choice, not a published limit. */
+export const TUG_LOAD = [0.5, 0.8];
+/** The three steps a load or a speed is shown in. */
+const step3 = () => [C.ok, C['alt-crash'], C.warn];
+const stepOf = (v: number, [lo, hi]: readonly number[]) => (v < lo ? 0 : v <= hi ? 1 : 2);
+const fmtT = (N: number) => `${(Math.abs(N) / 9.81e3).toFixed(Math.abs(N) < 98.1e3 ? 1 : 0)} t`;
+const still = (): [number, number] => [0, 0], NO_WIND = { V: 0, from: 0 };
+let push = { wet: emptyBreakdown(0), calm: emptyBreakdown(0) };
+/** What the current does to her hull: the water's force on it as she moves now, less what it would be if the water stood
+ *  still. In her own axes [N]; `x`: where along her it acts. Null without a current. */
+export function currentPush() {
+  const { model, state: st, env } = S.rt; if (Math.hypot(...env.current(st.n, st.e)) < 0.03) return null;
+  if (push.wet.pods.length !== SHIP.pods.length) push = { wet: emptyBreakdown(SHIP.pods.length), calm: emptyBreakdown(SHIP.pods.length) };
+  model.accel(st, env, NO_WIND, null, push.wet); model.accel(st, { ...env, current: still }, NO_WIND, null, push.calm);
+  const a = push.wet.hull, b = push.calm.hull, Y = a.Y - b.Y, half = SHIP.L / 2;
+  return { X: a.X - b.X, Y, x: Math.abs(Y) > 1 ? Math.max(-half - SHIP.xg, Math.min(half - SHIP.xg, (a.N - b.N) / Y)) : 0 };
+}
+/** What the wind, the current and the tugs do to her: where in her axes each acts, and for a tug where her figure stands (`at`),
+ *  on her far side, as the arrow ends in the hull. */
+function outerForces() {
+  const rt = S.rt, k = forceScale(), least = SMALL / k * SHIP.L, w = rt.bd.wind, cur = currentPush(), out: { id: string; x: number; y: number; X: number; Y: number; text: string; col: string; at?: number }[] = [];
+  if (Math.hypot(w.X, w.Y) > least) out.push({ id: 'wind', x: SHIP.windage.xw, y: 0, X: w.X, Y: w.Y, text: `WIND ${fmtT(Math.hypot(w.X, w.Y))}`, col: C.muted });
+  if (cur && Math.hypot(cur.X, cur.Y) > least) out.push({ id: 'current', x: cur.x, y: 0, X: cur.X, Y: cur.Y, text: `CURRENT ${fmtT(Math.hypot(cur.X, cur.Y))}`, col: C.guide });
+  for (const t of rt.tugs) if (tugEngaged(t) && Math.abs(t.F) > 5e3) out.push({ id: t.name, x: t.x, y: -Math.sign(t.F) * (SHIP.B / 2 + 2), X: 0, Y: t.F, at: t.side * (SHIP.B / 2 + (t.F * t.side > 0 ? 64 : 24)), text: `${t.F * t.side < 0 ? 'PUSH' : 'PULL'} ${fmtT(t.F)}`, col: step3()[stepOf(Math.abs(t.F) / t.Fmax, TUG_LOAD)] });
+  return out;
+}
+
 export function drawTugs() {
   const rt = S.rt, est = shownPose();
   for (const t of rt.tugs) {
     if (!tugEngaged(t)) continue;                         // standing by out of sight until called
-    const pushing = t.F * t.side < -1e3, pulling = t.F * t.side > 1e3;
+    const pulling = t.F * t.side > 1e3;
     const off = pulling ? 45 : SHIP.B / 2 + 6;
     ctx.save(); bodyTransform(est); ctx.translate(t.x, t.side * off);
     if (pulling) { ctx.strokeStyle = C.ink; ctx.lineWidth = px(1); ctx.beginPath(); ctx.moveTo(0, -t.side * 6); ctx.lineTo(0, -t.side * (off - SHIP.B / 2)); ctx.stroke(); }
@@ -739,12 +787,11 @@ export function drawTugs() {
     ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(6, 5); ctx.lineTo(-14, 5); ctx.lineTo(-14, -5); ctx.lineTo(6, -5); ctx.closePath();
     ctx.fillStyle = C.hull; ctx.fill(); ctx.strokeStyle = t.repos > 0 ? C.muted : C.ink; ctx.lineWidth = px(1.4); ctx.stroke();
     ctx.restore();
-    if (Math.abs(t.F) > 5e3) {
+    if (Math.abs(t.F) > 5e3 && !S.layers.forces) {           // with the forces on, drawShip puts it with the others
       ctx.save(); bodyTransform(est);
       ctx.strokeStyle = ctx.fillStyle = C.ink; ctx.lineWidth = px(2);
       const Fs = SHIP.L * 0.25 / t.Fmax, y0 = -Math.sign(t.F) * (SHIP.B / 2 + 2);
       arrow(t.x, y0, t.x, y0 + t.F * Fs, Math.max(4, px(9)));
-      void pushing;
       ctx.restore();
     }
   }
@@ -788,21 +835,18 @@ export function drawShip() {
   }
   // fairleads
   if (full()) for (const l of rt.lines) { ctx.fillStyle = C.muted; ctx.fillRect(l.fair[0] - 0.8, l.fair[1] - 0.8, 1.6, 1.6); }
-  const btx = SHIP.bowThruster.x;
+  const btx = SHIP.bowThruster.x, Fs = forceScale(), least = SMALL / Fs * SHIP.L;
+  const thrust = (x: number, y: number, X: number, Y: number, col: string, w = 2.4) => { if (Math.hypot(X, Y) < least) return; ctx.strokeStyle = ctx.fillStyle = col; ctx.lineWidth = px(w); arrow(x, y, x + X * Fs, y + Y * Fs, px(9)); };
   if (SHIP.bowThruster.Tmax > 0) { ctx.strokeStyle = C.muted; ctx.strokeRect(btx - 1.5, -7, 3, 14); }
   if (SHIP.sternThruster) {
     const sx = SHIP.sternThruster.x; ctx.strokeStyle = C.muted; ctx.strokeRect(sx - 1.5, -5, 3, 10);
     const sb = bd.sbt;
-    if (full() && sb && Math.abs(sb.Y) > 2e3) { ctx.strokeStyle = ctx.fillStyle = C.own; ctx.lineWidth = px(2.4); const y0 = Math.sign(sb.Y) * 8; arrow(sx, y0, sx, y0 + sb.Y * 32 / 400e3, Math.max(4, px(9))); }
+    if (S.layers.forces && sb) thrust(sx, 0, 0, sb.Y, C.own);
   }
-  const Fs = 32 / 400e3;
-  if (full() && Math.abs(bd.bt.Y) > 2e3) {
-    ctx.strokeStyle = ctx.fillStyle = C.own; ctx.lineWidth = px(2.4);
-    const y0 = Math.sign(bd.bt.Y) * 11; arrow(btx, y0, btx, y0 + bd.bt.Y * Fs, Math.max(4, px(9)));
-  }
+  if (S.layers.forces) thrust(btx, 0, 0, bd.bt.Y, C.own);
   SHIP.pods.forEach((p, i) => {
     const ps = st.pods[i], b = bd.pods[i];
-    if (p.kind === 'shaft') { drawShaft(p, ps, b, i, Fs); return; }
+    if (p.kind === 'shaft') { drawShaft(p, ps, b, i); if (S.layers.forces) thrust(p.x, p.y, b.X, b.Y, SHIP.pods.length > 1 ? podColors[i] : C.own); return; }
     // the unit's thrust axis: a waterjet pushes against its jet, so its glyph points opposite the nozzle
     ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(unitAxis(p, ps));
     const T = b.T, wl = Math.min(90, Math.abs(T) / 400e3 * 60);
@@ -817,12 +861,9 @@ export function drawShip() {
     // propeller: ahead of the pod on a pulling Azipod, behind the leg on a pushing Z-drive
     if (p.kind !== 'waterjet' && p.kind !== 'vsp') ctx.fillRect(p.azimuth?.pusher ? -4.2 : 3.4, -2.6, 0.8, 5.2);
     ctx.restore();
-    if (full() && Math.hypot(b.X, b.Y) > 5e3) { ctx.strokeStyle = ctx.fillStyle = podColors[i]; ctx.lineWidth = px(2.4); arrow(p.x, p.y, p.x + b.X * Fs, p.y + b.Y * Fs, Math.max(4, px(9))); }
+    if (S.layers.forces) thrust(p.x, p.y, b.X, b.Y, podColors[i]);
   });
-  if (full() && Math.hypot(bd.wind.X, bd.wind.Y) > 8e3) {
-    ctx.strokeStyle = ctx.fillStyle = C.muted; ctx.lineWidth = px(1.6);
-    arrow(SHIP.windage.xw, 0, SHIP.windage.xw + bd.wind.X * Fs, bd.wind.Y * Fs, Math.max(3, px(8)));
-  }
+  if (S.layers.forces) for (const f of outerForces()) thrust(f.x, f.y, f.X, f.Y, f.col, 2);
   ctx.restore();
   // wash striking a wall
   ctx.strokeStyle = C.own; ctx.lineWidth = px(1.2);
@@ -842,7 +883,7 @@ export function drawShip() {
 }
 
 /** Propeller (with its wash) and the rudder behind it, in body coordinates. */
-function drawShaft(p: PodSpec, ps: { alpha: number; rpm: number }, b: { X: number; Y: number; T: number }, i: number, Fs: number) {
+function drawShaft(p: PodSpec, ps: { alpha: number; rpm: number }, b: { T: number }, i: number) {
   const sh = p.shaft!, col = SHIP.pods.length > 1 ? podColors[i] : C.own, D = sh.prop.D;
   const T = b.T, wl = Math.min(90, Math.abs(T) / 400e3 * 50);
   if (wl > 2) {
@@ -859,7 +900,6 @@ function drawShaft(p: PodSpec, ps: { alpha: number; rpm: number }, b: { X: numbe
     ctx.beginPath(); ctx.moveTo(chord * 0.3, 0); ctx.lineTo(-chord * 0.7, 0); ctx.stroke();
     ctx.restore();
   }
-  if (full() && Math.hypot(b.X, b.Y) > 5e3) { ctx.strokeStyle = ctx.fillStyle = col; ctx.lineWidth = px(2.4); arrow(p.x, p.y, p.x + b.X * Fs, p.y + b.Y * Fs, Math.max(4, px(9))); }
 }
 
 /** How far the fenders by this point of a quay stand off it (0 where there are none within 25 m). */
@@ -916,10 +956,21 @@ export function updateQuayLines(dt: number) {
     Object.assign(q, best);
   });
 }
+/** Closing on the quay [kn]: green below the first, amber up to the second, in the warning colour above it. */
+export const CLOSING = [0.15, 0.3];
+const near3 = [0, 0];
+/** How fast this end of her closes on the quay, and the step that is; null while it does not, or the layer is off. With the
+ *  training guide's marks on, the speed is held against the guide's own figure instead. */
+function closingCue(k: number) {
+  if (!S.layers.closing || S.guide.on && S.guide.vectors) return null;
+  const v = closingSpeed(shownPose(), S.quay[k]), kn = v / KN; if (kn < 0.02) { near3[k] = 0; return null; }
+  const step = Math.max(stepOf(kn, CLOSING), Math.min(near3[k], stepOf(kn + 0.02, CLOSING))); near3[k] = step;      // up at once, down a little later: it does not flicker
+  return { v, step, col: step3()[step] };
+}
 export function drawQuayLines() {
-  for (const q of S.quay) {
+  for (const [k, q] of S.quay.entries()) {
     if (!isFinite(q.d) || q.d > (full() ? 250 : 60)) continue;
-    ctx.strokeStyle = C.ink; ctx.lineWidth = px(1); ctx.setLineDash([px(3), px(3)]);
+    const c = closingCue(k); ctx.strokeStyle = c ? c.col : C.ink; ctx.lineWidth = px(c ? 2 + c.step : 1); if (!c) ctx.setLineDash([px(3), px(3)]);
     ctx.beginPath(); ctx.moveTo(q.pe, q.pn); ctx.lineTo(q.e, q.n); ctx.stroke(); ctx.setLineDash([]);
   }
 }
@@ -932,8 +983,10 @@ export function latFmt(v: number) {
 export const latUnit = () => ({ cm: 'cm/s', ms: 'm/s', kn: 'kn' })[S.disp.unit];
 
 /** Training guide, VECTORS on: the pivot point, where her sideways speed is zero. Drawn only while she turns. */
+/** The pivot point, when it is asked for: as a layer, or among the training guide's marks. */
+const pivotNow = (est: { v: number; r: number }) => (S.layers.pivot || S.guide.on && S.guide.vectors ? pivotPoint(SHIP, est.v, est.r) : null);
 function drawPivot() {
-  const est = shownPose(), pv = S.guide.on && S.guide.vectors ? pivotPoint(SHIP, est.v, est.r) : null; if (!pv) return;
+  const est = shownPose(), pv = pivotNow(est); if (!pv) return;
   const [x, y] = toScr(...bodyToWorld(est, pv.x, 0));
   ctx.save();
   ctx.strokeStyle = C.guide; ctx.lineWidth = 1.5;
@@ -987,7 +1040,7 @@ function placeWords(now: number, m: Marks | null) {
   for (const c of hullBoxes(ox, oy, SHIP.LOA * S.view.scale, SHIP.B * S.view.scale, est.psi - S.view.rot)) room.hold(c);
   // what is about to happen
   const tracks = trackWords(), step = 18 * k, targets = S.rt.traffic.filter(q => !q.setup.moored);
-  const track = (q: (typeof tracks)[number]) => { const [x, y] = toScr(q.n, q.e); if (x > 0 && x < W && y > 0 && y < H) put([q.text], num, q.col, () => (q.kind === 'time' ? [[x, y]] : stacked(x, y, step)), { must: q.kind === 'stop', id: q.kind === 'stop' ? 'stop' : q.text }); };
+  const track = (q: (typeof tracks)[number]) => { const [x, y] = toScr(q.n, q.e); if (x > 0 && x < W && y > 0 && y < H) put([q.text], num, q.col, w => (q.kind === 'time' ? [[x, y], ...around(x, y, 10 + w / 2, 4, step)] : stacked(x, y, step)), { must: q.kind === 'stop', id: q.kind === 'stop' ? 'stop' : q.text }); };
   for (const q of tracks) if (q.kind === 'stop') track(q);
   const ship = (q: Traffic) => {
     const ai = q as Known, [x, y] = toScr(q.st.n, q.st.e), a = q.ais; if (!onIt(x, y)) return;
@@ -1001,8 +1054,12 @@ function placeWords(now: number, m: Marks | null) {
     put([`LINE ${(tow.T / 9.81e3).toFixed(0)} t`], `600 ${chartPx(12)} ${C.fontLabel}`, tow.T / tow.brake > 0.85 ? C.warn : C.own, w => around(x, y, 8 + w / 2, 6, 16 * k), { must: true, bare: true, id: 'tow' });
   }
   for (const q of tracks) if (q.kind !== 'stop') track(q);
-  const pv = S.guide.on && S.guide.vectors ? pivotPoint(SHIP, est.v, est.r) : null;
+  const pv = pivotNow(est);
   if (pv) { const [x, y] = toScr(...bodyToWorld(est, pv.x, 0)); put([`PIVOT ${pv.fromBow.toFixed(2)} L`], num, C.guide, w => around(x, y, Math.max(34, 12 + w / 2), 14, 24 * k), { must: true, id: 'pivot' }); }
+  if (S.layers.forces) for (const f of outerForces()) {
+    const k1 = forceScale(), [x, y] = toScr(...bodyToWorld(est, f.x + f.X * k1, f.at ?? f.y + f.Y * k1));
+    if (onIt(x, y)) put([f.text], num, f.col, w => around(x, y, 8 + w / 2, 8, 16 * k), { id: `force ${f.id}` });
+  }
   // aids to navigation; the depth over a shoal and the height under a bridge belong with them
   if (m) settleAids(m, toScr, room);
   for (const sh of S.sc.shoals) if (sh.label) {
@@ -1057,7 +1114,8 @@ function quayWords(put: Put, est: ReturnType<typeof shownPose>) {
     const closing = q.rate < -0.005;
     let txt = full() ? `${k ? 'AFT' : 'FWD'} ${q.d.toFixed(1)} m ${closing ? '▾' : q.rate > 0.005 ? '▴' : ''}${latFmt(q.rate)}` : `${q.d.toFixed(1)} m`;
     let col = closing && q.d < 15 && -q.rate > 0.15 ? C.warn : C.muted;
-    const cl = gv ? closingSpeed(est, q) : 0;
+    const cl = gv ? closingSpeed(est, q) : 0, cue = closingCue(k);
+    if (cue) { txt = `${full() ? `${k ? 'AFT' : 'FWD'} ` : ''}${q.d.toFixed(1)} m ${'▾'.repeat(cue.step + 1)} ${latFmt(cue.v)} ${latUnit()}`; col = cue.col; }
     if (gv && cl > 0.005) {                   // training guide: the closing speed against the guideline for this distance
       const g = guideSpeed(SHIP, q.d);
       txt = full() ? `${k ? 'AFT' : 'FWD'} ${q.d.toFixed(1)} m ▾${latFmt(cl)} / ${latFmt(g)}` : `${q.d.toFixed(1)} m ▾${latFmt(cl)} / ${latFmt(g)}`;

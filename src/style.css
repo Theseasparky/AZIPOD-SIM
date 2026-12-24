@@ -142,6 +142,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .mapbtns:has(#b-more[aria-expanded="true"]) { z-index: calc(var(--z-bar) + 1); }
 .mapbtns:has(.chips-more > .on) #b-more { color: var(--color-accent); border-color: var(--color-accent); }
 .mb { flex: none; height: 34px; min-width: 0; padding: 0 11px; }
+@media (min-width: 1200px) and (max-width: 1365px) { .chiprow, .set { gap: 5px; } .mb { padding: 0 9px; } }     /* all of them in one row, the camera's too */
 .mb.sq { width: 34px; padding: 0; font-size: var(--text-lg); font-weight: 300; }
 /* the pair on one ground, with a magnifier to say what they do */
 .zoom { display: flex; align-items: center; gap: 0; background: var(--color-paper-2); border-radius: var(--radius-ctl); pointer-events: auto; }
@@ -263,6 +264,7 @@ input[type=range] { width: 100%; accent-color: var(--color-accent); touch-action
   touch-action: pan-y; overscroll-behavior: contain;
 }
 .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+@media (min-width: 720px) and (min-height: 521px) { #p-layers { max-width: 640px; } }     /* the strip in one row */
 .x { width: 28px; height: 28px; padding: 0; font-size: var(--text-md); font-weight: 300; position: relative; }
 .x::after { content: ""; position: absolute; inset: -10px; }
 .hint { margin: 0; font-size: 0.8125rem; color: var(--color-muted); line-height: 1.45; }

@@ -590,7 +590,7 @@ probe('P3-04d', 'chips: MORE holds four of them under 600 px, the end fades, and
   await p.evaluate(() => { document.querySelector('.chiprow').scrollLeft = 0; document.getElementById('b-3d').click(); }); await p.waitForFunction(() => globalThis.__azb.v3, null, { timeout: 30000 }); await p.waitForTimeout(400); ok(await cover('b-cam'), 'the camera chip is out of sight');
   await p.waitForFunction(() => { const r = document.querySelector('.chiprow'), at = !/fade-r/.test(r.className); r.scrollLeft = 1e4; return at; }, null, { polling: 100, timeout: 4000 }).catch(() => {}); ok(/fade-l/.test(await cls()) && !/fade-r/.test(await cls()), `at the end: ${await cls()}`);
   await p.setViewportSize({ width: 1280, height: 720 }); await p.waitForTimeout(250); ok(await seen() === 4 && !await p.isVisible('#b-more') && !/fade/.test(await cls()), `wide: ${await seen()} ${await cls()}`);
-  ok(await p.evaluate(() => [...document.querySelectorAll('.mapbtns .mb')].filter(b => b.getClientRects().length).map(b => b.id).join().startsWith('b-menu,b-pause,b-speed,b-rewind,b-restart,b-pred,b-view,b-3d,b-cam,b-follow,b-target,') && [...document.querySelectorAll('.mapbtns .mb')].filter(b => b.getClientRects().length).map(b => b.id).join().includes(',b-lines,b-tugs,b-anchor,b-place,')), 'the order on a wide screen');
+  ok(await p.evaluate(() => [...document.querySelectorAll('.mapbtns .mb')].filter(b => b.getClientRects().length).map(b => b.id).join().startsWith('b-menu,b-pause,b-speed,b-rewind,b-restart,b-pred,b-layers,b-view,b-3d,b-cam,b-follow,b-target,') && [...document.querySelectorAll('.mapbtns .mb')].filter(b => b.getClientRects().length).map(b => b.id).join().includes(',b-lines,b-tugs,b-anchor,b-place,')), 'the order on a wide screen');
 });
 
 const chartShare = page => page.evaluate(() => { const L = globalThis.__azb.D.LAY; return (L.trayTop - document.getElementById('hud').getBoundingClientRect().bottom) / innerHeight; });
@@ -628,6 +628,69 @@ probe('P8-1', 'the readouts come in Standard; the preset is kept, a press opens 
   await preset(p, 'trainee'); await p.hover('#r-rot'); await p.waitForSelector('#gloss:not([hidden])'); ok(/^ROT Rate of turn/.test(await p.textContent('#gloss')), await p.textContent('#gloss')); await p.keyboard.press('Escape'); await p.waitForTimeout(700); ok(!await p.isVisible('#gloss'), 'Escape puts it away, though the figure goes on changing'); await p.click('#hud'); const all = await readouts(p); ok(/Course/.test(all.names) && all.env, JSON.stringify(all)); await p.click('#hud');
   await preset(p, 'pro'); await p.waitForTimeout(2300); await p.reload(); await p.waitForFunction(() => globalThis.__azb?.S.rt); await p.waitForTimeout(300); const r = await readouts(p); ok(r.env && /^HDG/.test(r.names) && await p.getAttribute('#seg-hud [data-v="pro"]', 'aria-pressed') === 'true', `after a reload: ${JSON.stringify(r)}`);
 });
+
+// ---------------------------------------------------------------- P8-2: the layers on the chart
+const ALL_LAYERS = { ghosts: true, swept: true, pivot: true, forces: true, closing: true };
+/** What the chart writes in one frame, with the colour of each word. */
+const chartWords = page => page.evaluate(() => {
+  const { D, tick } = globalThis.__azb, g = CanvasRenderingContext2D.prototype, f = g.fillText, out = [];
+  g.fillText = function (s, ...a) { if (this.canvas.id === 'map') out.push([String(s), this.fillStyle]); return f.call(this, s, ...a); };
+  tick(100); g.fillText = f; return { out, ok: D.C.ok, amber: D.C['alt-crash'], warn: D.C.warn };
+});
+probe('P8-2', 'LAYERS: each of the five has its own button, puts its own marks on the chart and takes them off, and is kept', async open => {
+  const p = await open('?scenario=quai27&ship=spirit&wind=0@0&current=0@0&capture'); await offBerth(p, 0, 20, 0);
+  await p.evaluate(() => { const { S } = globalThis.__azb; S.paused = true; S.rt.state.v = -0.1; S.rt.state.r = 0.004; S.rt.sensors.mode = S.sensMode = 'ideal'; S.rt.step(1e-6); S.view.scale = 1.6; for (const t of S.rt.tugs) { t.order = 0.7; t.F = -t.side * 0.7 * t.Fmax; } }); await ticks(p, 6, 100); await predicted(p); await p.evaluate(() => { globalThis.__azb.S.pred.pending = true; globalThis.__azb.S.pred.lastSend = 1e12; });
+  await p.click('#b-layers'); ok(await p.getAttribute('#b-layers', 'aria-expanded') === 'true' && await p.locator('#layers button').count() === 5, 'the strip');
+  const pressed = () => p.evaluate(() => [...document.querySelectorAll('#layers button')].map(b => +(b.getAttribute('aria-pressed') === 'true')).join('')); ok(await pressed() === '10001', `at first: ${await pressed()}`);
+  // the chart round her, away from the lights that flash
+  const pic = () => p.evaluate(() => { const { S, D, tick } = globalThis.__azb, c = document.getElementById('map'); for (let i = 0; i < 2; i++) tick(100); const [x, y] = D.toScr(S.rt.state.n, S.rt.state.e), d = c.getContext('2d').getImageData(x - 200, y - 90, 400, 180).data; let h = 0; for (let i = 0; i < d.length; i += 4) h = (h * 31 + d[i] * 65536 + d[i + 1] * 256 + d[i + 2]) | 0; return h; });
+  ok(await pic() === await pic(), 'two frames of the same are not the same');
+  for (const k of ['ghosts', 'swept', 'pivot', 'forces', 'closing']) {
+    const press = () => p.click(`#layers [data-v="${k}"]`), a = await pic(); await press(); const b = await pic(); const word = { ghosts: /^\+\d+ s$/, pivot: /^PIVOT \d/, forces: /^PUSH \d/, closing: / m ▾/ }[k], has = async () => (await chartWords(p)).out.some(w => word?.test(w[0])), wrote = await has(); await press(); ok(a !== b && (word ? k === 'ghosts' || wrote !== await has() : a === await pic()), `${k}: ${a} ${b} ${wrote}`); ok((await p.textContent('#layer-says')).length > 40, `${k}: ${await p.textContent('#layer-says')}`);
+  }
+  for (const k of ['swept', 'pivot', 'forces']) await p.click(`#layers [data-v="${k}"]`); ok(await pressed() === '11111', await pressed());
+  const kept = await p.evaluate(() => new Promise(r => setTimeout(() => r(JSON.parse(localStorage.getItem('azb-settings') ?? '{}').layers), 2300))); ok(JSON.stringify(kept) === JSON.stringify(ALL_LAYERS), JSON.stringify(kept));
+  const q = await open('?scenario=quai27&ship=spirit', { store: { 'azb-settings': { pred: { mode: 0 }, layers: { ghosts: true } } } }); await q.click('#b-layers'); ok(await q.getAttribute('#layers [data-v="ghosts"]', 'aria-pressed') === 'false', 'with the prediction off there are no ghosts'); await q.click('#layers [data-v="swept"]'); ok(await q.evaluate(() => globalThis.__azb.S.pred.mode) === 1 && await predicted(q), 'the swept path switches the prediction on');
+});
+probe('P8-2', 'the same orders give the same run with every layer on and with none', async open => {
+  const end = async layers => { const p = await open('?scenario=quai27&ship=spirit&wind=25@120&current=1@300&gusts=on&capture', { store: { 'azb-settings': { layers } } }); return p.evaluate(() => { const { S, tick } = globalThis.__azb; S.rt.cmd.pods.forEach((q, i) => { q.rpm = 0.5; q.alpha = i ? 0.3 : -0.2; }); S.rt.cmd.bt = 0.5; for (let i = 0; i < 600; i++) tick(100); const s = S.rt.state; return JSON.stringify([s.t, s.n, s.e, s.psi, s.u, s.v, s.r]); }); };
+  const [a, b] = await Promise.all([end(ALL_LAYERS), end({ ghosts: false, swept: false, pivot: false, forces: false, closing: false })]); ok(a === b, `${a} ${b}`);
+});
+probe('P8-2', 'the ghosts stand where she is after 30, 60, 120 and 180 seconds, each with its time, and the swept path covers her all the way', async open => {
+  const p = await open('?scenario=trials&ship=spirit&capture'); await p.evaluate(() => { const { S } = globalThis.__azb; S.pred.source = 'ideal'; S.layers.swept = true; S.rt.state.u = 5; S.rt.cmd.pods.forEach(q => { q.rpm = 0.6; q.alpha = 0.35; }); S.rt.state.pods.forEach(q => { q.rpm = 0.6; q.alpha = 0.35; }); S.view.scale = 0.22; S.pred.tracks = []; });
+  await ticks(p, 1); await p.evaluate(() => { globalThis.__azb.S.paused = true; }); await p.waitForTimeout(400); await p.evaluate(() => { globalThis.__azb.S.pred.tracks = []; }); await ticks(p, 4, 100); await predicted(p);
+  const said = (await chartWords(p)).out.map(w => w[0]).filter(t => /^\+\d+ s$/.test(t)); ok(said.join() === '+30 s,+60 s,+120 s,+180 s', said.join());
+  const r = await p.evaluate(() => { const { S, D } = globalThis.__azb, rt = S.rt, t = S.pred.tracks.find(x => x.alt === 'current'), path = D.sweptPath(t), g = document.createElement('canvas').getContext('2d'), out = [], L = 290, B = 32;
+    const inside = (x, y, m = 0) => { const s = rt.state, c = Math.cos(s.psi), q = Math.sin(s.psi); return g.isPointInPath(path, s.e + q * x + c * (y + m), s.n + c * x - q * (y + m)); };
+    let lost = 0; for (let k = 1; k <= 3600; k++) { rt.step(); if (k % 100) continue; for (const [x, y] of [[0, 0], [L * 0.35, 0], [-L * 0.4, B * 0.4], [-L * 0.4, -B * 0.4]]) if (!inside(x, y)) lost++; if ([600, 1200, 2400, 3600].includes(k)) { const w = t.poses[k / 20]; out.push(+Math.hypot(w.n - rt.state.n, w.e - rt.state.e).toFixed(2)); } }
+    return { out, lost, side: inside(0, 200), len: t.poses.length }; });
+  ok(r.out.every(d => d < 1) && r.lost === 0 && !r.side && r.len === 181, JSON.stringify(r));
+});
+probe('P8-2', 'three minutes ahead is drawn, but a contact is called out no sooner than before', async open => {
+  const p = await open('?scenario=quai27&ship=spirit'); await p.evaluate(() => { const { S } = globalThis.__azb; S.rt.state.t = 20; S.paused = true; S.pred.pending = true; S.pred.lastSend = 1e12; globalThis.put = c => { S.pred.tracks = [{ ...S.pred.tracks[0], alt: 'current', contactT: c, groundT: null, hit: { with: 'pier', vn: 1, e: 1 } }]; }; });
+  await p.waitForFunction(() => globalThis.__azb.S.pred.tracks.length || (globalThis.__azb.S.pred.pending = false, globalThis.__azb.S.pred.lastSend = 0, false)); await p.evaluate(() => { const { S } = globalThis.__azb; S.pred.pending = true; S.pred.lastSend = 1e12; });
+  const called = async c => { await p.evaluate(c => put(c), c); await p.waitForTimeout(1900); return p.evaluate(() => [...document.querySelectorAll('.flag:not([hidden])')].some(b => /Predicted contact/.test(b.textContent))); };
+  ok(!await called(150), 'at 150 s'); ok(await called(50), 'at 50 s');
+});
+probe('P8-2', 'closing on the quay: green under 0.15 kn, amber to 0.30, red above, with one, two and three marks', async open => {
+  const p = await open('?scenario=quai27&ship=spirit&capture'); await p.evaluate(() => { const { S } = globalThis.__azb; S.paused = true; S.sensMode = S.rt.sensors.mode = 'ideal'; S.pred.mode = 0; S.disp.unit = 'kn'; });
+  for (const [kn, marks, k] of [[0.1, '▾', 'ok'], [0.2, '▾▾', 'amber'], [0.4, '▾▾▾', 'warn'], [0.05, '▾', 'ok']]) {
+    await offBerth(p, 0, 20, 0); await p.evaluate(v => { const { S } = globalThis.__azb, st = S.rt.state, side = S.berth.target.side ?? -1; Object.assign(st, { u: 0, r: 0, v: v * 0.51444 * side }); S.rt.sensors.update?.(st, 0); S.rt.step(1e-6); st.v = v * 0.51444 * side; S.rt.step(1e-6); }, kn); await ticks(p, 3, 100);
+    const w = await chartWords(p), hit = w.out.filter(([t]) => / m ▾/.test(t)); ok(hit.length === 2 && hit.every(([t, c]) => new RegExp(` m ${marks} 0\\.\\d+ kn$`).test(t) && c === w[k]), `${kn} kn: ${JSON.stringify(hit)} not ${marks} in ${w[k]}`);
+  }
+});
+probe('P8-2', 'the forces: a tug green, amber and red by her load, and the current pushing the way it sets', async open => {
+  const p = await open('?scenario=quai27&ship=spirit&current=1@340&capture', { store: { 'azb-settings': { layers: ALL_LAYERS, pred: { mode: 0 } } } }); await offBerth(p, 0, 60, 0); await p.evaluate(() => { globalThis.__azb.S.paused = true; globalThis.__azb.S.view.scale = 1.6; });
+  for (const [f, k] of [[0.3, 'ok'], [0.7, 'amber'], [0.95, 'warn']]) { await p.evaluate(f => { for (const t of globalThis.__azb.S.rt.tugs) { t.order = f; t.F = -t.side * f * t.Fmax; } }, f); await ticks(p, 2, 100); const w = await chartWords(p), hit = w.out.filter(([t]) => /^PUSH/.test(t)); ok(hit.length === 2 && hit.every(([, c]) => c === w[k]), `${f}: ${JSON.stringify(hit)} not ${w[k]}`); }
+  const c = await p.evaluate(() => { const { S, D } = globalThis.__azb, s = S.rt.state; Object.assign(s, { u: 0, v: 0, r: 0 }); const f = D.currentPush(), n = f.X * Math.cos(s.psi) - f.Y * Math.sin(s.psi), e = f.X * Math.sin(s.psi) + f.Y * Math.cos(s.psi); return { to: (Math.atan2(e, n) * 180 / Math.PI + 360) % 360, t: Math.hypot(n, e) / 9810 }; }); ok(Math.abs(c.to - 340) < 25 && c.t > 1, JSON.stringify(c));
+  const none = await p.evaluate(() => { const { S, D } = globalThis.__azb; S.rt.env.current = () => [0, 0]; return D.currentPush(); }); ok(none === null, 'no current, no arrow');
+});
+probe('P8-2', 'all five layers together take at most 2.5 ms a frame at PortMiami', async open => {
+  const p = await open('?scenario=miami-terminal-v&ship=spirit&wind=25@120&current=1@300&capture', { store: { 'azb-settings': { traffic: 'busy' } } }); await offBerth(p, 0, 20, 0); await p.evaluate(() => { const { S } = globalThis.__azb; S.rt.state.r = 0.004; for (const t of S.rt.tugs) { t.order = 0.7; t.F = -t.side * 0.7 * t.Fmax; } S.rt.cmd.bt = 0.6; }); await ticks(p, 20); await predicted(p);
+  const r = await p.evaluate(all => { const { S, D, tick } = globalThis.__azb, c = document.getElementById('map').getContext('2d'); S.paused = true;
+    const once = on => { for (const k in all) S.layers[k] = on; const a = performance.now(); tick(100); c.getImageData(0, 0, 1, 1); return performance.now() - a; }, off = [], on = []; for (let i = 0; i < 12; i++) { once(i % 2 === 0); }
+    for (let i = 0; i < 80; i++) { off.push(once(false)); on.push(once(true)); } const mid = a => a.sort((x, y) => x - y)[a.length >> 1]; return { off: mid(off), on: mid(on) }; }, ALL_LAYERS); ok(r.on - r.off <= 2.5, `${(r.on - r.off).toFixed(2)} ms: ${r.on.toFixed(2)} with them, ${r.off.toFixed(2)} without`); console.log(`       layers: ${(r.on - r.off).toFixed(2)} ms a frame, painted (${r.on.toFixed(2)} with, ${r.off.toFixed(2)} without)`);
+}, true);
 for (const ship of ['spirit', 'kcs', 'my50', 'hsc-cat', 'psv', 'asd-tug', 'vsp-tug']) probe('P3-04e', `${ship}: the console folds down to its orders, and comes back as it was`, async open => {
   const p = await open(`?scenario=trials&ship=${ship}`, { vp: { width: 375, height: 667 } }), f = await finger(p); await settled(p);
   const folds = on => p.waitForFunction(v => document.querySelector('.tray').classList.contains('folded') === v, on, { timeout: 4000 }).then(() => settled(p)).then(() => true, () => false);
@@ -1407,13 +1470,13 @@ probe('P5-07a', 'icons: drawn, one shape for a meaning, none written as a charac
 
 probe('P5-07b', 'the row is four groups with a line between them; what is on has a tint, a border and says so; a lost ship puts RESTART beside PAUSE', async open => {
   const p = await open('?scenario=miami-tstage&ship=spirit'), groups = () => p.evaluate(() => [...document.querySelectorAll('.chiprow .set')].filter(g => g.getClientRects().length).map(g => `${g.getAttribute('aria-label')}: ${[...g.querySelectorAll('button')].filter(b => b.getClientRects().length).map(b => b.id.slice(2)).join(' ')}`));
-  const want = ['App and simulation: menu pause speed rewind restart', 'View: pred view 3d follow target', 'Operations: lines tugs anchor place', 'Help and zoom: help zin zout']; ok((await groups()).join('|') === want.join('|'), (await groups()).join('|'));
+  const want = ['App and simulation: menu pause speed rewind restart', 'View: pred layers view 3d follow target', 'Operations: lines tugs anchor place', 'Help and zoom: help zin zout']; ok((await groups()).join('|') === want.join('|'), (await groups()).join('|'));
   const lines = await p.evaluate(() => [...document.querySelectorAll('.chiprow .set')].filter(g => g.getClientRects().length && getComputedStyle(g, '::before').content !== 'none').length); ok(lines === 3, `${lines} lines`);
   const look = () => p.evaluate(() => { const c = id => { const s = getComputedStyle(document.getElementById(id)); return [s.backgroundColor, s.borderTopColor, s.color, document.getElementById(id).getAttribute('aria-pressed')]; }; return { on: c('b-follow'), pred: c('b-pred'), off: c('b-place'), pause: c('b-pause') }; });
   await p.click('#b-pause'); await p.mouse.move(600, 400); await p.waitForFunction(() => { const g = id => getComputedStyle(document.getElementById(id)).backgroundColor; return g('b-pause') === g('b-follow'); }, null, { timeout: 4000 }).catch(() => {}); const l = await look(); ok(l.on.join() === l.pred.join() && l.on.join() === l.pause.join() && l.on[3] === 'true' && l.on[0] !== l.off[0] && l.on[1] !== l.off[1] && l.on[2] !== l.off[2], JSON.stringify(l));
   await p.click('#b-pause'); await p.focus('#b-restart'); await p.evaluate(() => { globalThis.__azb.S.rt.damage.lost = 'capsized'; }); await p.waitForFunction(() => document.getElementById('b-pause').nextElementSibling.id === 'b-restart', null, { timeout: 5000 }); ok(await p.evaluate(() => document.activeElement.id) === 'b-restart', `moved, and the focus is on ${await p.evaluate(() => document.activeElement.id)}`);
   const q = await open('?scenario=quai27&ship=spirit', { vp: PHONE, touch: true }), row = () => q.evaluate(() => [...document.querySelectorAll('.chiprow .mb')].filter(b => b.getClientRects().length).map(b => b.id.slice(2)).join(' ')); ok(await row() === 'menu pause speed pred view 3d follow target', `phone: ${await row()}`);
-  await q.evaluate(() => { globalThis.__azb.S.rt.damage.lost = 'capsized'; }); await q.waitForFunction(() => document.getElementById('b-pause').nextElementSibling?.id === 'b-restart', null, { timeout: 5000 }); await q.click('#b-more'); ok(await q.evaluate(() => [...document.querySelectorAll('#chips-more .mb')].map(b => b.id.slice(2)).join(' ')) === 'lines tugs anchor place rewind help', 'behind MORE, lost');
+  await q.evaluate(() => { globalThis.__azb.S.rt.damage.lost = 'capsized'; }); await q.waitForFunction(() => document.getElementById('b-pause').nextElementSibling?.id === 'b-restart', null, { timeout: 5000 }); await q.click('#b-more'); ok(await q.evaluate(() => [...document.querySelectorAll('#chips-more .mb')].map(b => b.id.slice(2)).join(' ')) === 'lines tugs anchor place layers rewind help', 'behind MORE, lost');
 });
 
 probe('P5-07c', 'the small buttons under a pod: a pair to turn it and a pair for its power, each under its caption; a magnifier before the zoom pair', async open => {

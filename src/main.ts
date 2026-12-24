@@ -18,6 +18,7 @@ import { askOpen, askPlace } from './ui/suit';
 import { consoleUp, helpOpen, initHelp, nameChip, nameChips, openHelp, tickHints } from './ui/help';
 import { cancelReplay, clearTape, initReplay, openReplay, record, rewind } from './ui/replay';
 import { drawGoal, hideGoal, initGoal, showGoal } from './ui/goal';
+import { initLayers, showLayers } from './ui/layers';
 import { initReadouts, setPreset, showReadouts } from './ui/readouts';
 import { initPanels, openPanel, refill, shutPanel, syncPanels } from './ui/panels';
 import { across, actual, ahead, along, asSlider, lever, refreshSliders, sayValue, turned } from './ui/slider';
@@ -56,7 +57,7 @@ import { countUse } from './stats';
 import { ANCHOR, SHACKLE } from './physics/anchor';
 onFeel(uiTick);
 import { FRAME_BACK, FRAME_MAX, Pace, speedText } from './ui/pace';
-import { pause, S, SPEEDS, ghostInterval } from './ui/state';
+import { pause, S, SPEEDS, ghostInterval, ghostTimes } from './ui/state';
 import { sanitizeSettings, type Settings } from './ui/settings-schema';
 import * as D from './ui/draw';
 import { renderModel, renderNone, renderPoster, renderTrials, renderValidation, drawPosterPlots } from './ui/sheet';
@@ -412,7 +413,7 @@ function requestPrediction(now: number) {
   if (S.pred.mode === 0 || S.pred.pending || now - S.pred.lastSend < 250) return;
   const rt = S.rt, r = rt.sensors.out;
   S.pred.interval = ghostInterval(r.sog / KN);
-  S.pred.horizon = S.pred.interval * S.pred.count;
+  S.pred.horizon = ghostTimes().at(-1)!;
   const onboard = S.pred.source === 'onboard';
   const job = forecastJob(rt, S.sc, { id: ++S.pred.jobId, onboard, horizon: S.pred.horizon, alts: ['current', ...(S.pred.mode === 2 ? S.pred.alts : [])], curKn: S.env.curKn, curSet: S.env.curSet, water: S.water?.snap() });
   S.pred.pending = true; S.pred.lastSend = now;
@@ -484,13 +485,13 @@ function updateLegend() {
   const shown = S.pred.mode ? S.pred.tracks.filter(t => t.alt === 'current' || (S.pred.mode === 2 && S.pred.alts.has(t.alt))) : [];
   const row = (t: Track) => { const o = D.trackOutcome(t); return `<span class="row"><svg class="sw" viewBox="0 0 30 4" aria-hidden="true"><path d="M0 2h30" style="stroke:${D.altColor(t.alt)}" stroke-dasharray="${D.ALT_DASH[t.alt].join(' ')}"/></svg><span class="nm">${D.ALT_SHORT[t.alt]}</span><span class="oc${o.bad ? ' bad' : ''}">${o.text}</span></span>`; };
   if (legendOpen) {
-    if (S.pred.mode) { rows.push(`<span class="hd">Prediction ${S.pred.count} × ${S.pred.interval} s, ${S.pred.source === 'onboard' ? 'onboard' : 'ideal'} ${icon('up')}</span>`); shown.forEach(t => rows.push(row(t))); }
+    if (S.pred.mode) { rows.push(`<span class="hd">Prediction ${S.pred.steps === 'fixed' ? `${S.pred.horizon} s` : `${S.pred.count} × ${S.pred.interval} s`}, ${S.pred.source === 'onboard' ? 'onboard' : 'ideal'} ${icon('up')}</span>`); shown.forEach(t => rows.push(row(t))); }
     if (fx.length) rows.push(`<span class="hd">Effects</span>` + fx.map(t => `<span class="row"><span class="oc">${t}</span></span>`).join(''));
   } else if (S.pred.mode || fx.length) {
     // collapsed: the as-set track plus anything that ends badly. Up before the first track is worked out too, or the focus would fall off it
     const bad = shown.filter(t => t.alt !== 'current' && D.trackOutcome(t).bad).length;
     const cur = shown.find(t => t.alt === 'current');
-    rows.push(`<span class="hd">Prediction ${S.pred.interval} s${bad ? `, ${bad} what-if ${icon('warn', 'warning')}` : ''}${fx.length ? `, ${fx.length} effect${fx.length > 1 ? 's' : ''}` : ''} ${icon('down')}</span>`);
+    rows.push(`<span class="hd">Prediction ${S.pred.horizon} s${bad ? `, ${bad} what-if ${icon('warn', 'warning')}` : ''}${fx.length ? `, ${fx.length} effect${fx.length > 1 ? 's' : ''}` : ''} ${icon('down')}</span>`);
     if (cur) rows.push(row(cur));
   }
   const html = rows.join('');
@@ -940,7 +941,7 @@ function updateAnchorPanel() {
 }
 $('b-anchor').onclick = () => { openPanel('p-anchor'); buildAnchors(); updateAnchorPanel(); };
 function placePanels() {
-  for (const id of ['p-lines', 'p-tugs', 'p-dmg', 'p-lock', 'p-bridge', 'p-coach', 'p-anchor', 'p-replay']) {
+  for (const id of ['p-lines', 'p-tugs', 'p-dmg', 'p-lock', 'p-bridge', 'p-coach', 'p-anchor', 'p-replay', 'p-layers']) {
     const el = $(id);
     el.style.bottom = `${innerHeight - D.LAY.trayTop + 8}px`;
     // A phone on its side has little room between the chips and the controls. The panels stand in the right half there
@@ -952,6 +953,8 @@ function placePanels() {
 }
 initPanels({ place: placePanels, leaving: next => { if (next !== 'p-replay') cancelReplay(); } });
 $('b-lines').onclick = () => { openPanel('p-lines'); buildLines(); };
+$('b-layers').onclick = () => { openPanel('p-layers'); };
+initLayers(() => { S.pred.mode = 1; syncButtons(); });
 $('b-bridge').onclick = () => { openPanel('p-bridge'); updateBridgePanel(true); };
 $('b-lock').onclick = () => { openPanel('p-lock'); updateLockPanel(true); };
 // ---------------------------------------------------------------- random traffic and the AIS card
@@ -1178,6 +1181,7 @@ function showSpeed() {
 }
 function syncButtons() {
   const tog = (id: string, on: boolean) => { const b = $(id); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); };
+  showLayers();
   $('b-pred').textContent = ['PRED OFF', 'PRED', 'PRED+IF'][S.pred.mode];
   tog('b-pred', S.pred.mode > 0); tog('b-follow', S.view.follow); $('b-target').hidden = !S.berth.target;
   $('b-view').textContent = S.view.headUp ? 'HEAD-UP' : 'N-UP';
@@ -1551,9 +1555,10 @@ function seg(id: string, get: () => string, set: (v: string) => void) {
   box.querySelectorAll<HTMLButtonElement>('button').forEach(b => (b.onclick = () => { set(b.dataset.v!); sync(); }));
   sync(); uiSyncs.push(sync);
 }
+seg('seg-steps', () => S.pred.steps, v => { S.pred.steps = v as typeof S.pred.steps; syncEnvUI(); });
 seg('seg-src', () => S.pred.source, v => (S.pred.source = v as 'ideal' | 'onboard'));
 seg('seg-sens', () => S.sensMode, v => { S.sensMode = v as typeof S.sensMode; S.rt.sensors.mode = S.sensMode; });
-seg('seg-detail', () => S.disp.detail, v => (S.disp.detail = v as 'clean' | 'full'));
+seg('seg-detail', () => S.disp.detail, v => { S.disp.detail = v as 'clean' | 'full'; S.layers.forces = v === 'full'; showLayers(); });
 seg('seg-dmg', () => S.disp.damage, v => { S.disp.damage = v as 'on' | 'off'; S.rt.damageOn = v === 'on'; });
 seg('seg-traffic', () => S.traffic.level, v => { S.traffic.level = v as typeof S.traffic.level; setRandomTraffic(); });
 seg('seg-unit', () => S.disp.unit, v => (S.disp.unit = v as typeof S.disp.unit));
@@ -1589,6 +1594,7 @@ function syncEnvUI() {
     const c = currentNow(S.sc, S.env.curKn, S.env.curSet, S.rt.state.t), h = S.water?.level('outer') ?? S.sc.tide ?? 0;
     $('o-tide').textContent = `+${h.toFixed(2)} m · ${c.kn < 0.05 ? 'slack' : `${c.f > 0 ? 'ebb' : 'flood'} ${c.kn.toFixed(1)} kn to ${fmtDeg(c.set)}`}`;
   }
+  for (const e of document.querySelectorAll<HTMLElement>('.even')) e.hidden = S.pred.steps !== 'even';
   $('o-gc').textContent = `${S.pred.count}`;
   $('o-gi').textContent = S.pred.intervalIdx ? `${S.pred.intervalIdx * 10} s` : 'auto (30 / 45 / 60 s by speed)';
   $('o-vec').textContent = `${S.disp.vecMin} min`;
@@ -1736,7 +1742,7 @@ for (const q of ['(prefers-color-scheme: dark)', '(prefers-contrast: more)']) ma
 new MutationObserver(dress).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { last = performance.now(); suspendAudio(); } else back = true; syncWakeLock(); });
 addEventListener('resize', resize);
-const settingsNow = (): Settings => ({ ship: S.shipId, headUp: S.view.headUp, traffic: S.traffic.level, aisOpen: S.traffic.open, disp: { ...S.disp }, sens: S.sensMode, pred: { mode: S.pred.mode, count: S.pred.count, intervalIdx: S.pred.intervalIdx, source: S.pred.source, staticArc: S.pred.staticArc, alts: [...S.pred.alts] } });
+const settingsNow = (): Settings => ({ ship: S.shipId, headUp: S.view.headUp, traffic: S.traffic.level, aisOpen: S.traffic.open, disp: { ...S.disp }, sens: S.sensMode, layers: { ...S.layers }, pred: { mode: S.pred.mode, steps: S.pred.steps, count: S.pred.count, intervalIdx: S.pred.intervalIdx, source: S.pred.source, staticArc: S.pred.staticArc, alts: [...S.pred.alts] } });
 function applySettings(v: Partial<Settings>) {
   if (v.ship !== undefined) S.shipId = v.ship;
   if (v.headUp !== undefined) S.view.headUp = v.headUp;
@@ -1745,6 +1751,7 @@ function applySettings(v: Partial<Settings>) {
   Object.assign(S.disp, v.disp);
   S.disp.view = '2d';                                     // always opens on the chart (?view= can still ask for another)
   if (v.sens) S.sensMode = v.sens;
+  Object.assign(S.layers, v.layers);
   if (v.pred) { const { alts, ...rest } = v.pred; Object.assign(S.pred, rest); if (alts) S.pred.alts = new Set(alts); }
   dress();
   showReadouts();

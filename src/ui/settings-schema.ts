@@ -14,7 +14,8 @@ export interface Settings {
   aisOpen: boolean;
   disp: Partial<Disp>;
   sens: SensorMode;
-  pred: Partial<Pick<typeof S.pred, 'mode' | 'count' | 'intervalIdx' | 'source' | 'staticArc'>> & { alts?: Alt[] };
+  layers: Partial<typeof S.layers>;
+  pred: Partial<Pick<typeof S.pred, 'mode' | 'steps' | 'count' | 'intervalIdx' | 'source' | 'staticArc'>> & { alts?: Alt[] };
 }
 
 export const CAM_IDS = ['bridge', 'port', 'stbd', 'chase', 'pods'] as const satisfies readonly Disp['cam'][];
@@ -32,8 +33,9 @@ const DISP: { [K in keyof Disp]: Check<Disp[K]> } = {
   detail: oneOf('clean', 'full'), view: oneOf('2d', 'split', '3d'), sound: bool, vol: num(0, 1), haptics: bool,
   gfx: oneOf('auto', 'low', 'high'), cam: oneOf(...CAM_IDS), damage: oneOf('on', 'off'), latSpd: bool, azLimit: bool, keys: bool, hud: oneOf('trainee', 'standard', 'pro'), hudOpen: bool,
 };
+const LAYERS: { [K in keyof typeof S.layers]: Check<boolean> } = { ghosts: bool, swept: bool, pivot: bool, forces: bool, closing: bool };
 const PRED = {
-  mode: int(0, 2) as Check<0 | 1 | 2>, count: int(1, 5), intervalIdx: int(0, 12), source: oneOf('ideal', 'onboard'), staticArc: bool,
+  mode: int(0, 2) as Check<0 | 1 | 2>, steps: oneOf('fixed', 'even'), count: int(1, 5), intervalIdx: int(0, 12), source: oneOf('ideal', 'onboard'), staticArc: bool,
 };
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -55,8 +57,12 @@ export function sanitizeSettings(raw: unknown): Partial<Settings> {
   });
   const ship = shipIdOf(raw.ship); if (ship) out.ship = ship;
   if (isObject(raw.disp)) out.disp = pickFields<Disp>(raw.disp, DISP);
+  if (isObject(raw.layers)) out.layers = pickFields<typeof S.layers>(raw.layers, LAYERS);
+  else if (out.disp?.detail === 'full') out.layers = { forces: true };             // from before the layers: Full had them
   if (isObject(raw.pred)) {
     out.pred = pickFields(raw.pred, PRED);
+    // from before there was a choice: whoever had set the steps themselves keeps them
+    if (raw.pred.steps === undefined && (out.pred.intervalIdx || (out.pred.count ?? 2) !== 2)) out.pred.steps = 'even';
     if (Array.isArray(raw.pred.alts)) { const a = raw.pred.alts; out.pred.alts = ALT_IDS.filter(x => a.includes(x)); }
   }
   return out;
