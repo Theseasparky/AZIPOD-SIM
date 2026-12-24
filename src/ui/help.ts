@@ -83,17 +83,21 @@ const term = (t: string) => TERMS.find(x => x[0] === t)?.[1]();
 /** The readouts say what they are: at the mouse, or under a finger held on one. */
 function initGloss() {
   const hud = $('hud'), box = $('gloss');
-  let timer = 0, held = false;
+  let timer = 0, held = false, over: Element | null = null;
   const hide = () => { clearTimeout(timer); box.hidden = true; };
-  const cellOf = (e: Event) => { const c = (e.target as Element).closest('.cell'), t = c?.querySelector('.lab')?.textContent ?? ''; return c && term(t) ? [c, t] as const : null; };
+  const cellOf = (e: Event) => { const c = (e.target as Element).closest('.cell'), t = c?.querySelector<HTMLElement>('.lab')?.dataset.term ?? ''; return c && term(t) ? [c, t] as const : null; };
   const show = (c: Element, t: string) => {
     box.innerHTML = `<b>${esc(t)}</b> ${esc(term(t)!)}`; box.hidden = false;
     const r = c.getBoundingClientRect(), w = box.offsetWidth;
     box.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left - 8))}px`; box.style.top = `${r.bottom + 4}px`;
   };
   const soon = (e: PointerEvent, ms: number, then = () => {}) => { const c = cellOf(e); clearTimeout(timer); if (c) timer = window.setTimeout(() => { show(...c); then(); }, ms); return c; };
-  hud.addEventListener('pointerover', e => { if (e.pointerType === 'mouse' && !soon(e, 350)) hide(); });
-  hud.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { clearTimeout(timer); timer = window.setTimeout(hide, 200); } });
+  hud.addEventListener('pointerover', e => {
+    if (e.pointerType !== 'mouse') return;
+    const c = cellOf(e)?.[0] ?? null; if (c && c === over) return;       // the same one still: its figure has changed under the mouse
+    over = c; if (!soon(e, 350)) hide();
+  });
+  hud.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { clearTimeout(timer); timer = window.setTimeout(hide, 200); over = null; } });
   box.addEventListener('pointerenter', () => clearTimeout(timer)); box.addEventListener('pointerleave', hide);
   hud.addEventListener('pointerdown', e => { held = false; hide(); if (e.pointerType !== 'mouse') soon(e, 450, () => { held = true; }); });
   for (const t of ['pointerup', 'pointercancel'] as const) hud.addEventListener(t, () => { if (!held) clearTimeout(timer); });

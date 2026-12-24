@@ -63,7 +63,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
   padding: 10px 14px 9px; background: var(--ticks), var(--color-paper-2);
   display: flex; flex-direction: column; gap: 6px; pointer-events: auto; cursor: pointer;
 }
-.hud-row { display: flex; gap: var(--space-2xs) 22px; flex-wrap: wrap; align-items: end; }
+.hud-row { display: flex; gap: var(--space-2xs) 22px; flex-wrap: wrap; align-items: start; }
 .cell { display: grid; grid-template-columns: max-content max-content; column-gap: var(--space-2xs); align-items: baseline; min-width: 0; }
 .lab { grid-column: 1 / -1; font-size: var(--text-2xs); line-height: 1.25; font-weight: 400; color: var(--color-muted); }
 .tag { font-size: var(--text-sm); font-weight: 400; color: var(--color-ink); }
@@ -77,7 +77,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .lat .val.port { color: var(--color-port); }
 .lat .val.stbd { color: var(--color-stbd); }
 .hud .val.ground { color: var(--color-warn); font-size: var(--text-md); }
-.val.ground + .unit, .val.none + .unit { display: none; }
+.val.ground + .unit { display: none; }
+.val.none + .unit { visibility: hidden; }
 .hud.no-lat .lat { display: none; }
 .env { font-size: var(--text-xs); font-weight: 400; color: var(--color-muted); gap: var(--space-3xs) 18px; align-items: baseline; }
 .hud .more { position: absolute; right: 0; bottom: 0; width: 34px; height: 26px; padding: 0; background: none; border: 0; }
@@ -85,24 +86,33 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .hud.open .more .i, .ais-fold[aria-expanded="false"] .i { transform: rotate(180deg); }
 .hud .more:focus-visible { outline-offset: -3px; }
 @media (pointer: coarse) { .hud .more { width: 46px; height: 46px; } }
-/* A window under 760 px high: the readouts in one row, the rest of them at a press. */
-@media (max-height: 759px) {
-  .hud:not(.open) { flex-direction: row; align-items: end; gap: var(--space-2xs) 36px; }
-  .hud:not(.open) .env { display: none; }
-}
-@media (max-height: 759px) and (max-width: 719px) and (min-height: 521px), (max-height: 759px) and (max-width: 719px) and (orientation: portrait), (max-height: 759px) and (max-width: 479px) {
+/* At rest the readouts are one row, and the rest of them come at a press. */
+.hud:not(.open) { flex-direction: row; align-items: start; gap: var(--space-2xs) 36px; }
+.hud:not(.open) .env { display: none; }
+@media (max-width: 719px) and (min-height: 521px), (max-width: 719px) and (orientation: portrait), (max-width: 479px) {
   .hud:not(.open) { justify-content: space-between; gap: 6px; padding-right: 26px; }
   .hud:not(.open) .hud-row:not(.env) { display: contents; }
   .hud:not(.open) .lat { display: none; }
   .hud:not(.open) .val:not(.ground) { font-size: 1.25rem; }
+  .hud[data-preset="pro"].open { display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: var(--space-3xs) 6px; }
+  .hud[data-preset="pro"].open .hud-row:not(.env) { display: contents; }
+  .hud[data-preset="pro"].open .env { grid-column: 1 / -1; }
+  .hud[data-preset="pro"].open .val:not(.ground) { font-size: 1.25rem; }
 }
+@media (max-width: 359px) and (min-height: 521px) { .hud:not(.open) .val:not(.ground) { font-size: 1.125rem; } }
+.hud[data-preset="trainee"]:not(.open) :is(.wide-only, .lat, .xtra) { display: none; }
+.hud[data-preset="pro"].open .wide-only { display: grid; }
 @media (min-width: 720px) {
   .wide-only { display: grid; }
   .primary { justify-content: flex-start; gap: 6px 36px; }
   .hud-row.secondary, .hud-row.env { gap: 6px 36px; }
   #r-wind { min-width: 18em; }                             /* room for the gusts: what stands beside it does not move when they come and go */
   .hud .lat .val { font-size: var(--text-figure); }
+  /* opened, the row stays where it is and the rest comes under it */
+  .hud { flex-flow: row wrap; align-items: start; gap: 6px 36px; }
+  .hud-row.env { flex-basis: 100%; }
 }
+@media (min-width: 720px) and (min-height: 521px) { .hud .secondary .val:not(.ground) { font-size: var(--text-figure); } }
 
 /* an icon in a line of text, or on a button with a name of its own */
 .i { width: 1em; height: 1em; flex: none; vertical-align: -0.14em; }
@@ -921,7 +931,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
 @media (max-width: 359px) { .st-az .podnudge, .stack .eng .nudge-col, .stack .units .nudge-col, .stack .units .turn { display: none; } .st-gen .stack .btns .cb { letter-spacing: -0.03em; padding: 0 2px; } .st-gen .stack .dpmode .row.wrap { gap: 6px 3px; } .st-gen .stack .dpmode .row.wrap .cb { padding: 0; letter-spacing: -0.04em; word-spacing: -0.1em; } .stack .weak { letter-spacing: -0.035em; } }
 /* a phone held sideways: the chart runs full height, the levers float over it */
 @media (orientation: landscape) and (max-height: 520px) and (min-width: 480px) {
-  .hud { flex-direction: row; flex-wrap: wrap; align-items: end; gap: var(--space-3xs) 20px; padding: 6px var(--space-sm); }
+  .hud { flex-direction: row; flex-wrap: wrap; align-items: start; gap: var(--space-3xs) 20px; padding: 6px var(--space-sm); }
   .hud .env, .hud .xtra { display: none; }
   .hud:not(.open) { gap: var(--space-3xs) 20px; }
   .hud.open .env { display: flex; }

@@ -606,6 +606,28 @@ probe('P3-04e', 'low window: HDG, SOG, ROT and UKC in one row, uncut; the rest a
   await p.click('#hud'); ok(/ROT.*LONG.*UKC.*Wind/.test(await seen()), `opened: ${await seen()}`);
   await p.waitForTimeout(2300); await p.reload(); await p.waitForFunction(() => globalThis.__azb?.S.rt); await p.waitForTimeout(300); ok(/Wind/.test(await seen()), `after a reload: ${await seen()}`);
 });
+// ---------------------------------------------------------------- P8-1: how much the readouts say
+const readouts = page => page.evaluate(() => {
+  const vis = q => [...document.querySelectorAll(q)].filter(e => e.getClientRects().length && e.textContent), h = document.getElementById('hud').getBoundingClientRect(), hit = [];
+  const cells = vis('.hud .cell').map(e => ({ of: e.firstChild.textContent, r: [...e.children].filter(q => q.getClientRects().length && getComputedStyle(q).visibility !== 'hidden').map(q => q.getBoundingClientRect()) })).map(({ of, r }) => ({ of, l: Math.min(...r.map(q => q.left)), t: Math.min(...r.map(q => q.top)), r: Math.max(...r.map(q => q.right)), b: Math.max(...r.map(q => q.bottom)) }));
+  for (const [i, a] of cells.entries()) { if (a.r > h.right || a.l < h.left || a.b > h.bottom + 1) hit.push(`${a.of} is cut`); for (const b of cells.slice(i + 1)) if (a.l < b.r && b.l < a.r && a.t < b.b - 3 && b.t < a.b - 3) hit.push(`${a.of} on ${b.of}`); }
+  return { names: cells.map(c => c.of).join(), env: vis('.hud .env span').length > 0, tops: Math.max(...cells.map(c => c.t)) - Math.min(...cells.map(c => c.t)), h: h.height, hit: hit.join(', ') };
+});
+const preset = async (page, k) => { await page.evaluate(k => document.querySelector(`#seg-hud [data-v="${k}"]`).click(), k); await page.waitForTimeout(200); return readouts(page); };
+for (const [width, height, all, std] of [[320, 568, 'HDG,SOG,ROT,COG,STW,LONG,UKC', 'HDG,SOG,ROT,UKC'], [390, 844, 'HDG,SOG,ROT,COG,STW,LONG,UKC', 'HDG,SOG,ROT,UKC'], [1280, 720, 'HDG,SOG,ROT,COG,STW,LONG,UKC'], [1920, 1080, 'HDG,SOG,ROT,COG,STW,LONG,UKC']]) probe('P8-1', `Trainee, Standard and Pro each show their readouts, whole and side by side (${width}×${height})`, async open => {
+  const p = await open('?scenario=canal&ship=spirit', { vp: { width, height } });
+  await p.evaluate(() => { const { S } = globalThis.__azb, s = S.rt.state; s.u = 11.8; s.r = -0.0095; s.psi = 4.79; }); await run(p, 1);
+  const a = await preset(p, 'trainee'); ok(a.names === 'Heading,Speed,Turn rate,Under keel' && !a.env && a.tops < 3 && !a.hit, `Trainee: ${JSON.stringify(a)}`);
+  const b = await preset(p, 'standard'); ok(b.names === (std ?? all) && !b.env && !b.hit && Math.abs(b.h - a.h) < 2, `Standard: ${JSON.stringify(b)}`);
+  if (width < 720 || height === 720) { const c = await chartShare(p); ok(c >= (width < 720 ? 0.5 : 0.6), `the chart has ${(c * 100).toFixed(1)} %`); }
+  const c = await preset(p, 'pro'); ok(c.names === all && c.env && !c.hit, `Pro: ${JSON.stringify(c)}`);
+});
+probe('P8-1', 'the readouts come in Standard; the preset is kept, a press opens and shuts the rest, and the names are explained in each', async open => {
+  const p = await open('?scenario=canal&ship=spirit', { vp: { width: 1920, height: 1080 } });
+  ok(await p.evaluate(() => globalThis.__azb.S.disp.hud) === 'standard' && !(await readouts(p)).env, 'at first'); await p.click('#hud'); ok((await readouts(p)).env, 'a press opens them'); await p.click('#hud'); ok(!(await readouts(p)).env, 'and shuts them');
+  await preset(p, 'trainee'); await p.hover('#r-rot'); await p.waitForSelector('#gloss:not([hidden])'); ok(/^ROT Rate of turn/.test(await p.textContent('#gloss')), await p.textContent('#gloss')); await p.keyboard.press('Escape'); await p.waitForTimeout(700); ok(!await p.isVisible('#gloss'), 'Escape puts it away, though the figure goes on changing'); await p.click('#hud'); const all = await readouts(p); ok(/Course/.test(all.names) && all.env, JSON.stringify(all)); await p.click('#hud');
+  await preset(p, 'pro'); await p.waitForTimeout(2300); await p.reload(); await p.waitForFunction(() => globalThis.__azb?.S.rt); await p.waitForTimeout(300); const r = await readouts(p); ok(r.env && /^HDG/.test(r.names) && await p.getAttribute('#seg-hud [data-v="pro"]', 'aria-pressed') === 'true', `after a reload: ${JSON.stringify(r)}`);
+});
 for (const ship of ['spirit', 'kcs', 'my50', 'hsc-cat', 'psv', 'asd-tug', 'vsp-tug']) probe('P3-04e', `${ship}: the console folds down to its orders, and comes back as it was`, async open => {
   const p = await open(`?scenario=trials&ship=${ship}`, { vp: { width: 375, height: 667 } }), f = await finger(p); await settled(p);
   const folds = on => p.waitForFunction(v => document.querySelector('.tray').classList.contains('folded') === v, on, { timeout: 4000 }).then(() => settled(p)).then(() => true, () => false);

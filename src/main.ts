@@ -18,6 +18,7 @@ import { askOpen, askPlace } from './ui/suit';
 import { consoleUp, helpOpen, initHelp, nameChip, nameChips, openHelp, tickHints } from './ui/help';
 import { cancelReplay, clearTape, initReplay, openReplay, record, rewind } from './ui/replay';
 import { drawGoal, hideGoal, initGoal, showGoal } from './ui/goal';
+import { initReadouts, setPreset, showReadouts } from './ui/readouts';
 import { initPanels, openPanel, refill, shutPanel, syncPanels } from './ui/panels';
 import { across, actual, ahead, along, asSlider, lever, refreshSliders, sayValue, turned } from './ui/slider';
 import { EASY, setWelcomeSkipped, showWelcome, welcomeOpen, welcomeSkipped } from './ui/welcome';
@@ -1243,13 +1244,9 @@ function zeroAll() {
   S.cmd.pods.forEach(p => (p.rpm = 0)); S.cmd.bt = 0; btIn.value = '0';
   S.rt.joy = { x: 0, y: 0, r: 0 };
 }
-const hudEl = $('hud');
-const showHud = () => { hudEl.classList.toggle('open', S.disp.hudOpen); $('b-hud').setAttribute('aria-expanded', String(S.disp.hudOpen)); };
-const toggleHud = () => { S.disp.hudOpen = !S.disp.hudOpen; showHud(); requestAnimationFrame(() => { D.refreshLayout(); placePanels(); }); };
 initChips();
 initFold(relayout);
-/** A box that acts as a button: Enter and Space press it, as they would a real one. */
-hudEl.onclick = toggleHud;                                 // anywhere on the readouts, and with a key on their button
+initReadouts(() => { D.refreshLayout(); placePanels(); });
 $('legend').onclick = () => { legendOpen = !legendOpen; updateLegend(); };
 const sheet = $<HTMLDialogElement>('sheet');
 $('b-menu').onclick = () => {
@@ -1564,6 +1561,7 @@ seg('seg-gfx', () => S.disp.gfx, v => { S.disp.gfx = v as typeof S.disp.gfx; v3?
 seg('seg-pal', () => S.disp.palette, v => {
   S.disp.palette = v as typeof S.disp.palette; dress();
 });
+seg('seg-hud', () => S.disp.hud, v => setPreset(v as typeof S.disp.hud));
 seg('seg-text', () => S.disp.text, v => (S.disp.text = v as typeof S.disp.text));
 seg('seg-con', () => S.disp.dayConsole, v => { S.disp.dayConsole = v as typeof S.disp.dayConsole; dress(); });
 const altBox = $('alts');
@@ -1749,7 +1747,7 @@ function applySettings(v: Partial<Settings>) {
   if (v.sens) S.sensMode = v.sens;
   if (v.pred) { const { alts, ...rest } = v.pred; Object.assign(S.pred, rest); if (alts) S.pred.alts = new Set(alts); }
   dress();
-  showHud();
+  showReadouts();
 }
 const factorySettings = settingsNow();                    // as the app comes, before anything saved is read
 let ownDisp = (d: Settings['disp']) => d;                  // see `lent` below
