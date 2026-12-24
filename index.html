@@ -212,17 +212,19 @@
 
   <section class="sheet" id="sheet" data-tab="ships" hidden>
     <div class="sheet-inner">
+      <div class="sheet-top">
       <div class="sheet-head">
         <h1>SHIPSHAPE</h1>
         <button id="b-close" class="cb">Close</button>
       </div>
-      <p class="ship" id="shipline"></p>
       <div class="tabs" role="tablist" aria-label="Menu sections">
         <button role="tab" data-tab="ships" aria-selected="true">Ships</button>
         <button role="tab" data-tab="places" aria-selected="false">Places</button>
         <button role="tab" data-tab="settings" aria-selected="false">Settings</button>
       </div>
       <input type="search" id="menu-q" class="pick" placeholder="Search ships" aria-label="Search ships and places" autocomplete="off" />
+      </div>
+      <p class="ship"><b id="ship-now"></b> <button class="lnk" id="ship-more" aria-expanded="false" aria-controls="shipline">Particulars</button><span id="shipline"></span></p>
 
       <details class="sec" data-tab="ships" open><summary><h2>Ship</h2></summary>
       <div id="ships" class="scen ships"></div>

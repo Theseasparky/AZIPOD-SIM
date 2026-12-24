@@ -1254,6 +1254,7 @@ function menuGroup(box: HTMLElement, key: string, title: string, count: number, 
   return d.lastElementChild as HTMLElement;
 }
 function setMenuTab(t: typeof menu.tab) {
+  if (t !== menu.tab) $('sheet').scrollTop = 0;
   menu.tab = t; $('sheet').dataset.tab = t;
   document.querySelectorAll<HTMLElement>('.tabs [role=tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
   const q = $<HTMLInputElement>('menu-q'); q.placeholder = t === 'places' ? 'Search places' : 'Search ships';
@@ -1277,6 +1278,7 @@ function filterMenu() {
 }
 document.querySelectorAll<HTMLElement>('details.sec:not([data-tab])').forEach(d => (d.dataset.tab = 'settings'));
 document.querySelectorAll<HTMLElement>('.tabs [role=tab]').forEach(b => (b.onclick = () => setMenuTab(b.dataset.tab as typeof menu.tab)));
+$('ship-more').onclick = () => { const b = $('ship-more'); b.setAttribute('aria-expanded', String(b.getAttribute('aria-expanded') !== 'true')); };
 $<HTMLInputElement>('menu-q').oninput = e => { menu.q = (e.target as HTMLInputElement).value; filterMenu(); };
 
 function renderShipList() {

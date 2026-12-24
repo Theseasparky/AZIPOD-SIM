@@ -609,6 +609,17 @@ for (const ship of ['spirit', 'kcs', 'my50', 'hsc-cat', 'psv', 'asd-tug', 'vsp-t
   ok(!p.errors.length, p.errors.join());
 });
 
+for (const [width, height] of [[375, 667], [852, 393], [1280, 720]]) probe('P3-04f', `menu: heading, tabs, search and Close stay while the list scrolls (${width}×${height})`, async open => {
+  const p = await open('', { vp: { width, height } }); await p.click('#b-menu');
+  await p.evaluate(() => { document.querySelectorAll('.grp').forEach(d => (d.open = true)); document.getElementById('sheet').scrollTop = 900; }); await p.waitForTimeout(200);
+  const r = await p.evaluate(() => { const top = id => { const e = typeof id === 'string' ? document.querySelector(id) : id, r = e.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === e; }; return { scrolled: document.getElementById('sheet').scrollTop, seen: ['.sheet-top h1', '#b-close', '#menu-q', '.tabs [data-tab=places]'].filter(q => !top(q)), h: document.querySelector('.sheet-top').getBoundingClientRect().height / innerHeight }; });
+  ok(r.scrolled > 500 && !r.seen.length, JSON.stringify(r)); ok(r.h < 0.27, `the heading takes ${(r.h * 100).toFixed(0)} % of the window`);
+  // a list button that takes the focus from below or above is not hidden under them
+  const under = await p.evaluate(() => { const bs = [...document.querySelectorAll('#ships button')].filter(b => b.getClientRects().length), out = []; for (const b of [...bs].reverse()) { b.focus(); const r = b.getBoundingClientRect(); if (r.top < document.querySelector('.sheet-top').getBoundingClientRect().bottom - 1) out.push(b.textContent.slice(0, 20)); } return out; }); ok(!under.length, `under the heading: ${under.join()}`);
+  await p.click('.tabs [data-tab=places]'); ok(await p.evaluate(() => document.getElementById('sheet').scrollTop) === 0, 'another tab starts at its top');
+  const line = () => p.isVisible('#shipline'); if (width < 480) { ok(!await line(), 'the particulars are folded'); await p.click('#ship-more'); } ok(await line() && /Lpp 260/.test(await p.textContent('#shipline')), 'the particulars');
+});
+
 // ---------------------------------------------------------------- run them, a few pages at a time
 const only = process.env.ONLY?.split(','), list = probes.filter(p => !only || only.some(o => p.id.startsWith(o)));
 let failed = 0, next = 0; const lines = [];

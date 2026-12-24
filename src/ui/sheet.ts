@@ -111,7 +111,8 @@ export function renderTrials(deep: TrialResult[], shallow: TrialResult[], depth:
 
 export function renderModel(h: { m: number; Xud: number; Yvd: number; Nrd: number; Yrd: number; prime: Record<string, number> }) {
   const p = h.prime, e = (x: number) => x.toExponential(3).replace('e', ' e');
-  $('shipline').textContent = `${SHIP.name} · Lpp ${SHIP.L} m · B ${SHIP.B} m · T ${SHIP.T} m · Cb ${SHIP.Cb.toFixed(2)} · Δ ${f(h.m / 1e3)} t · ${propulsionSummary(SHIP)}`;
+  $('ship-now').textContent = SHIP.name;
+  $('shipline').textContent = `Lpp ${SHIP.L} m · B ${SHIP.B} m · T ${SHIP.T} m · Cb ${SHIP.Cb.toFixed(2)} · Δ ${f(h.m / 1e3)} t · ${propulsionSummary(SHIP)}`;
   const shaft = SHIP.pods.find(q => q.kind === 'shaft')?.shaft;
   $('model').innerHTML = `
     <p>Three degrees of freedom in body axes: (M<sub>RB</sub> + M<sub>A</sub>) ν̇ = τ − C<sub>RB</sub>(ν)ν − C<sub>A</sub>(ν<sub>r</sub>)ν<sub>r</sub> − D(ν<sub>r</sub>) + M<sub>A</sub>ν̇<sub>c</sub>, ν<sub>r</sub> through the water. Added mass and linear derivatives from Clarke, Gedling and Hine (1983); C<sub>A</sub> carries the Munk moment, so only the viscous remainder of Clarke's derivatives goes into D. Cross-flow drag along 26 strips uses the local current. ITTC-57 resistance. RK4 at 20 Hz.</p>
