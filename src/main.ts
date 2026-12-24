@@ -35,7 +35,7 @@ import { nudgeButton, nudgeSlider } from './ui/nudge';
 import { countUse } from './stats';
 import { ANCHOR, SHACKLE } from './physics/anchor';
 onFeel(uiTick);
-import { S, SPEEDS, ghostInterval } from './ui/state';
+import { pause, S, SPEEDS, ghostInterval } from './ui/state';
 import { sanitizeSettings, type Settings } from './ui/settings-schema';
 import * as D from './ui/draw';
 import { renderModel, renderPoster, renderTrials, renderValidation, drawPosterPlots } from './ui/sheet';
@@ -115,7 +115,8 @@ function loadScenario(sc: Scenario, at?: { n: number; e: number; psi: number; kn
   if (sc.traffic) S.rt.traffic = sc.traffic.map(t => new Traffic(SHIPS[t.ship], t));
   S.traffic.seed = (Math.random() * 2 ** 31) >>> 0;
   setRandomTraffic(false);
-  S.rt.damageOn = S.disp.damage === 'on'; lostShown = false;
+  S.rt.damageOn = S.disp.damage === 'on';
+  if (lostShown) { lostShown = false; pause.drop('user'); }                // stopped when the last ship was lost: this one runs
   if (sc.ice) S.rt.ice = new IceState(sc.ice);
   applyEnv();
   S.rt.sensors.reset();
@@ -160,6 +161,13 @@ function lineHeights(sc: Scenario, w: Water, sp: ShipSpec) {
 let sheetStarted = false;
 const postedData = new Set<string>();
 let openSeq = 0;
+let loading = '';                                         // the place being fetched, or ''
+/** Give up on a place still being fetched, if there is one on screen to stay in. */
+function cancelLoad() {
+  if (!loading || !S.rt) return;
+  openSeq++; toast(`Loading ${loading} was cancelled`);
+  loading = ''; pause.drop('load'); syncButtons();
+}
 const tooShallow = (sp: ShipSpec, at: Scenario) => (at.tugsOnly && !sp.towPoints ? `${at.name} needs a tug` : at.dpOnly && sp.station !== 'dp' ? `${at.name} needs a ship with a DP system` : `The ${sp.name} needs ${sp.T} m; ${at.name} is too shallow`);
 /**
  * Load a scenario, fetching its chart and depth data first if it has any. `ship`: the ship to take (null: the
@@ -169,12 +177,14 @@ const tooShallow = (sp: ShipSpec, at: Scenario) => (at.tugsOnly && !sp.towPoints
  */
 async function openScenario(sc: Scenario, { at, ship: shipId = S.shipId, keep = 'ship' }: { at?: { n: number; e: number; psi: number; kn: number }; ship?: string | null; keep?: 'ship' | 'place' } = {}) {
   const seq = ++openSeq;                                  // a later pick wins over a download still in flight
+  const done = () => { if (seq === openSeq) { loading = ''; pause.drop('load'); syncButtons(); } };
   let said = '';
   for (;;) {
     const sp = SHIPS[shipId ?? sc.ship ?? 'becancour'];
     // a hand-built place too shallow for her is known before anything is loaded: its own ship instead
     if (shipId && !sc.needsData && !canStart(sc, sp)) { said = `${tooShallow(sp, sc)}. Loaded with the ${SHIPS[sc.ship ?? 'becancour'].name}.`; shipId = null; continue; }
     if (sc.needsData || sc.chart) {
+      loading = sc.name; pause.add('load');
       try {
         const [data] = await Promise.all([ensureScenario(sc), sc.chart ? loadChart(sc.chart) : null]);
         // the worker installs the same pack with the berths the main thread settled on (no checking twice)
@@ -184,7 +194,7 @@ async function openScenario(sc: Scenario, { at, ship: shipId = S.shipId, keep = 
         console.error(err);
         said = `Could not load the chart for ${sc.name} (${navigator.onLine ? (err as Error)?.message ?? err : 'no connection'}). Check the connection and pick it again.`;
         toast(said);
-        if (S.rt) return false;
+        if (S.rt) { done(); return false; }
         sc = SCENARIOS.find(s => !s.needsData && canStart(s, sp)) ?? homeOf(sp);     // nothing on screen yet: somewhere that needs no download
         break;
       }
@@ -197,6 +207,7 @@ async function openScenario(sc: Scenario, { at, ship: shipId = S.shipId, keep = 
     said = `${tooShallow(sp, sc)}, so she opens at ${to.name}.`;
     sc = to;
   }
+  done();
   S.shipId = shipId;
   loadScenario(sc, at);
   if (said) setTimeout(() => toast(said, undefined, 9000), 320);          // after what loading has to say
@@ -206,11 +217,11 @@ async function openScenario(sc: Scenario, { at, ship: shipId = S.shipId, keep = 
 /** The training guide starts an exercise: her scenario, her ship, her speed and the weather the exercise asks for. */
 async function startExercise(ex: Exercise) {
   const sc = SCENARIOS.find(s => s.id === ex.scenario)!;
-  if (!$('sheet').hidden) $('b-close').click();
+  closeSheet();
   if (!await openScenario(sc, { ship: ex.ship, at: ex.kn !== undefined ? { n: sc.start.n, e: sc.start.e, psi: sc.start.psi, kn: ex.kn } : undefined })) return;
   const w = ex.env;
   if (w) { if (w.windKn !== undefined) S.env.windKn = w.windKn; if (w.windFrom !== undefined) S.env.windFrom = w.windFrom; if (w.curKn !== undefined) S.env.curKn = w.curKn; if (w.curSet !== undefined) S.env.curSet = w.curSet; applyEnv(); }
-  S.paused = false; syncButtons();
+  pause.drop('user'); syncButtons();
 }
 let onScenarioLoaded = () => { v3?.build(); set3dTag(); };
 let creditFn: ((id: string) => string) | null = null;
@@ -899,8 +910,7 @@ function startHint() {
   $('st-hint').textContent = !isFinite(w.least) && w.least < 0 ? 'She would lie in a quay there: tap open water.'
     : `Heading ${pad3(p.psi)}°, ${p.kn} kn. Least water under her ${isFinite(w.least) ? `${w.least.toFixed(1)} m` : 'deep'} for a ${SHIP.T} m draught${w.ok ? '.' : ': she would take the ground here.'} Tap anywhere on the chart to move her; drag to pan.`;
 }
-/** Paused while she is being placed (and as it was before, after). */
-let pausedBeforePick: boolean | null = null;
+/** She is held while she is being placed. */
 function openStartPick() {
   setEdit(null);
   const st = S.rt.state;
@@ -908,13 +918,13 @@ function openStartPick() {
   startPick.pose = { n: st.n, e: st.e, psi: Math.round(((st.psi / DEG) % 360 + 360) % 360), kn: 0 };
   $('start-bar').hidden = false;
   if (S.disp.view === '3d') set3d('split');               // the chart, to tap on
-  pausedBeforePick ??= S.paused; S.paused = true; S.view.follow = false; syncButtons();
+  pause.add('place'); S.view.follow = false; syncButtons();
   $('p-lines').hidden = $('p-bridge').hidden = $('p-tugs').hidden = $('p-dmg').hidden = $('p-lock').hidden = $('p-coach').hidden = $('p-anchor').hidden = true;
   startHint();
 }
 function closeStartPick() {
   startPick.on = false; startPick.pose = null; $('start-bar').hidden = true;
-  if (pausedBeforePick !== null) { S.paused = pausedBeforePick; pausedBeforePick = null; syncButtons(); }
+  pause.drop('place'); syncButtons();
 }
 const turnStart = (d: number) => { const p = startPick.pose; if (!p) return; p.psi = ((p.psi + d) % 360 + 360) % 360; startHint(); };
 $('st-left').onclick = () => turnStart(-10);
@@ -946,10 +956,10 @@ $('st-now').onclick = () => {
 $('b-place').onclick = () => (startPick.on ? closeStartPick() : openStartPick());
 $('st-clear').onclick = () => { saveStart(S.sc, null); closeStartPick(); loadScenario(S.sc); toast(`Back to the scenario's own start.`); };
 $('st-cancel').onclick = closeStartPick;
-$('b-startpick').onclick = () => { $('b-close').click(); openStartPick(); };
+$('b-startpick').onclick = () => { closeSheet(); openStartPick(); };
 $('edit-done').onclick = () => setEdit(null);
 $('edit-reset').onclick = () => { resetBerth(); $('edit-hint').textContent = "The scenario's own fenders and bollards are back."; };
-$('b-editberth').onclick = () => { $('b-close').click(); setEdit('bollard'); };
+$('b-editberth').onclick = () => { closeSheet(); setEdit('bollard'); };
 
 // ---------------------------------------------------------------- berth picker
 /** Make for another berth (or the scenario's own): new mark, lines and tugs rigged for the side she lies to. */
@@ -970,7 +980,7 @@ initBerthPicker({
     // parallel to the berth, a beam and a half off it, stopped
     const p = tg.psi * DEG, d = 1.5 * SHIP.B, k = -(tg.side ?? -1);      // away from the quay: to starboard when port side to
     loadScenario(S.sc, { n: tg.n - Math.sin(p) * d * k, e: tg.e + Math.cos(p) * d * k, psi: tg.psi, kn: 0 });
-    $('b-close').click();
+    closeSheet();
     toast(`Lying off ${tg.name}, stopped. Put her alongside.`);
   },
 });
@@ -984,8 +994,8 @@ function updateDamage() {
   $('b-dmg').classList.toggle('alarm', d.inflow > d.pumping + 1e-3 || !!d.lost);
   if (!$('p-dmg').hidden) { drawDamagePlan($('dmg-plan') as HTMLCanvasElement); renderDamage($('dmg-stat'), $('dmg-log')); }
   if (d.lost && !lostShown) {
-    lostShown = true; S.paused = true; syncButtons();
-    toast(`Ship lost: ${d.lost === 'capsized' ? 'she capsized' : 'she foundered'}. Damage control has the story.`, { label: 'RESTART', run: () => { openScenario(S.sc).then(() => { S.paused = false; syncButtons(); }); } }, 30000);
+    lostShown = true; pause.add('user'); syncButtons();
+    toast(`Ship lost: ${d.lost === 'capsized' ? 'she capsized' : 'she foundered'}. Damage control has the story.`, { label: 'RESTART', run: () => { openScenario(S.sc); } }, 30000);
     $('p-dmg').hidden = false; placePanels();
   }
 }
@@ -1036,7 +1046,9 @@ function syncButtons() {
   $('b-3d').classList.toggle('on', S.disp.view !== '2d');
   $('b-cam').hidden = S.disp.view === '2d';
   $('b-cam').textContent = CAMS.find(c => c[0] === S.disp.cam)?.[1] ?? 'BRIDGE';
-  $('b-pause').textContent = S.paused ? 'RUN' : 'PAUSE';
+  // the button is the player's own hold; while she is being placed there is nothing for it to do
+  $('b-pause').textContent = pause.has('user') || pause.has('place') ? 'RUN' : 'PAUSE';
+  ($('b-pause') as HTMLButtonElement).disabled = pause.has('place');
   $('b-speed').textContent = SPEEDS[S.speedIdx] + '×';
   $('b-hdg').setAttribute('aria-pressed', String(S.rt?.dp.hdgHold ?? false));
   $('b-pos').setAttribute('aria-pressed', String(S.rt?.dp.posHold ?? false));
@@ -1047,7 +1059,8 @@ $('b-view').onclick = () => { S.view.headUp = !S.view.headUp; syncButtons(); };
 $('b-3d').onclick = () => set3d(({ '2d': 'split', split: '3d', '3d': '2d' } as const)[S.disp.view]);
 $('b-zin').onclick = () => zoomTo(S.view.scale * 1.4);
 $('b-zout').onclick = () => zoomTo(S.view.scale / 1.4);
-$('b-pause').onclick = () => { S.paused = !S.paused; syncButtons(); };
+const togglePause = () => { if (pause.has('place')) return; if (pause.has('user')) pause.drop('user'); else pause.add('user'); syncButtons(); };
+$('b-pause').onclick = togglePause;
 $('b-speed').onclick = () => { S.speedIdx = (S.speedIdx + 1) % SPEEDS.length; syncButtons(); };
 $('b-mode').onclick = () => setLever(({ twin: 'indep', indep: 'joy', joy: 'twin' } as const)[S.rt.lever]);
 $('b-hdg').onclick = () => { S.rt.setHdgHold(!S.rt.dp.hdgHold); syncButtons(); };
@@ -1062,16 +1075,22 @@ const hudEl = $('hud');
 const toggleHud = () => { hudEl.setAttribute('aria-expanded', String(hudEl.getAttribute('aria-expanded') !== 'true')); requestAnimationFrame(() => { D.refreshLayout(); placePanels(); }); };
 hudEl.onclick = toggleHud;
 hudEl.onkeydown = e => { if (e.key === 'Enter') toggleHud(); };
-let pausedBeforeSheet = false;
-$('b-menu').onclick = () => { pausedBeforeSheet = S.paused; $('sheet').hidden = false; S.paused = true; syncButtons(); startSheetWork(); setTimeout(drawPosterPlots, 30); };
-$('b-close').onclick = () => { $('sheet').hidden = true; S.paused = pausedBeforeSheet; syncButtons(); };
+$('b-menu').onclick = () => { $('sheet').hidden = false; pause.add('menu'); syncButtons(); startSheetWork(); setTimeout(drawPosterPlots, 30); };
+function closeSheet() {
+  if ($('sheet').hidden) return;
+  $('sheet').hidden = true; pause.drop('menu'); syncButtons();
+}
+// closed by hand while a place is still being fetched: she stays where she is
+const dismissSheet = () => { cancelLoad(); closeSheet(); };
+$('b-close').onclick = dismissSheet;
 
 const keys = new Set<string>();
 addEventListener('keydown', e => {
   const tgt = e.target as HTMLElement;
   if (tgt.tagName === 'INPUT' && (tgt as HTMLInputElement).type !== 'range') return;
   const k = e.key.toLowerCase();
-  if (k === ' ') { S.paused = !S.paused; syncButtons(); e.preventDefault(); return; }
+  if (k === ' ') { togglePause(); e.preventDefault(); return; }
+  if (k === 'escape') { if (!$('sheet').hidden) dismissSheet(); else if (startPick.on) closeStartPick(); }
   if (k.startsWith('arrow')) e.preventDefault();
   if (station && !e.repeat && station.keydown(k)) { keys.add(k); return; }
   if (k === 'x') zeroAll();
@@ -1083,7 +1102,6 @@ addEventListener('keydown', e => {
   if (k === 'f') $('b-follow').click();
   if (k === '[') { S.speedIdx = Math.max(0, S.speedIdx - 1); syncButtons(); }
   if (k === ']') { S.speedIdx = Math.min(SPEEDS.length - 1, S.speedIdx + 1); syncButtons(); }
-  if (k === 'escape' && !$('sheet').hidden) $('b-close').click();
   keys.add(k);
 });
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
@@ -1171,7 +1189,7 @@ function renderShipList() {
     b.onclick = () => {
       // stay in this scenario if she fits, otherwise go to one of her own
       const target = ok ? S.sc : homeOf(sp), why = ok ? '' : `${tooShallow(sp, S.sc)}, so she opens at ${target.name}.`;
-      openScenario(target, { ship: id }).then(done => { if (done && why) setTimeout(() => toast(why, undefined, 9000), 330); renderShipList(); $('b-close').click(); });
+      openScenario(target, { ship: id }).then(done => { if (done && why) setTimeout(() => toast(why, undefined, 9000), 330); if (done) closeSheet(); });
     };
     to.appendChild(b);
   };
@@ -1202,7 +1220,7 @@ function renderScenarioList() {
       const shallow = sp && !canStart(s, sp);
       const own = SHIPS[s.ship ?? 'becancour'];
       b.innerHTML = `<b>${s.name}</b><span>${s.brief}</span><span class="who">${shallow ? `${s.tugsOnly && !sp!.towPoints ? 'Needs a tug' : `Too shallow for the ${sp!.name}`} · opens with the ${own.name}` : sp ? `With the ${sp.name}` : own.name}</span>`;
-      b.onclick = () => { openScenario(s, { keep: 'place' }).then(() => $('b-close').click()); };
+      b.onclick = () => { openScenario(s, { keep: 'place' }).then(done => { if (done) closeSheet(); }); };
       body.appendChild(b);
     }
   }

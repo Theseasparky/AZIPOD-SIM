@@ -10,6 +10,16 @@ import type { Ghost, Level } from '../guide/types';
 export type Unit = 'cm' | 'ms' | 'kn';
 export type Palette = 'auto' | 'day' | 'dusk' | 'night';
 
+/** What holds the simulator: the PAUSE button, the menu, placing the ship, the first-run card, a chart being fetched.
+ *  Each takes its own hold and lets go of its own only, in any order; she runs when nobody holds her. */
+export type PauseReason = 'user' | 'menu' | 'place' | 'gate' | 'load';
+const held = new Set<PauseReason>();
+export const pause = {
+  add: (r: PauseReason) => { held.add(r); },
+  drop: (r: PauseReason) => { held.delete(r); },
+  has: (r: PauseReason) => held.has(r),
+};
+
 export const S = {
   sc: null as unknown as Scenario,
   shipId: null as string | null,          // chosen ship; null = the scenario's own
@@ -32,7 +42,9 @@ export const S = {
   },
   disp: { vecMin: 1, unit: 'ms' as Unit, palette: 'auto' as Palette, truth: false, detail: 'clean' as 'clean' | 'full', view: '2d' as '2d' | 'split' | '3d', sound: true, vol: 0.6, haptics: true, gfx: 'auto' as 'auto' | 'low' | 'high', cam: 'bridge' as 'bridge' | 'port' | 'stbd' | 'chase' | 'pods', damage: 'on' as 'on' | 'off', latSpd: false },
   sensMode: 'real' as SensorMode,
-  speedIdx: 0, paused: false,
+  speedIdx: 0,
+  get paused() { return held.size > 0; },
+  set paused(on: boolean) { if (on) held.add('user'); else held.delete('user'); },     // the test handle's pause is the player's
   quay: [{ d: Infinity, rate: 0, n: 0, e: 0, pn: 0, pe: 0 }, { d: Infinity, rate: 0, n: 0, e: 0, pn: 0, pe: 0 }],
   /** The optional training guide: off until the player turns it on. `seen` holds the tips they have marked as seen. */
   guide: {
