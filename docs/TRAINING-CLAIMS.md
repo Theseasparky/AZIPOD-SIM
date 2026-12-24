@@ -33,11 +33,11 @@ Applies to: pod
 
 Applies to: pod · tip when `rev-blocked` (hold 1 s, cool 45 s, priority 3)
 
-- **Brief:** A reverse order is ignored above {rev} % rpm. Bring the rpm down first, then order astern.
-- **Why:** Above that speed the controller treats an opposite-direction order as a mistake and leaves the pod as it is.
+- **Brief:** Above {rev} % rpm a reverse order is held off at first. Bring the rpm down yourself, then order astern.
+- **Why:** Above that speed the controller treats an opposite-direction order as a mistake: it leaves the pod as it is for a moment, then takes the rpm off.
 - **Real world:**
   - `published` When the pod speed is over 50 rpm (of a 180 rpm maximum), an order in the opposite sense is taken by the computer as a mistake and the unit does not change the pod speed or direction of pull. If the order is not changed within a short, adjustable delay, the rpm is set to zero without any alarm. The handler must bring the rpm under 50 before ordering astern. — *striga-impa*
-- **In SHIPSHAPE:** Here the pod holds its rpm and the dial reads REV BLOCKED until the rpm is below {rev} %. The model does not go on to set the rpm to zero.
+- **In SHIPSHAPE:** Here the pod holds its rpm for {revDelay} s (REV BLOCKED), then the rpm is taken off (TAKING RPM OFF), and below {rev} % she goes astern. The source gives no figure for the delay; {revDelay} s is this simulator's choice.
 
 ### `pod-zero-lever` · Lever at zero does not slow her · draft
 
@@ -146,16 +146,16 @@ Applies to: pod (becancour, lady, spirit, paspaley-pearl) · proof `pod-stop-tur
 
 Applies to: pod (becancour, lady, spirit, paspaley-pearl) · proof `pod-stop-reverse` · needs 4 kn
 
-- **Brief:** Stop by reversing both propellers once the rpm is below {rev} %: above it a reverse order is ignored.
+- **Brief:** Stop by reversing both propellers once the rpm is below {rev} %: above it a reverse order is held off at first.
   1. Note your heading and check the water ahead. Model tests of a twin-pod ship needed {pub.swing180} to {pub.reverse} ship lengths. (check `ack`)
-  2. Bring both rpm down below {rev} %: the controller ignores a reverse order above it. (check `rpm-below-limit`)
+  2. Bring both rpm down below {rev} %: the controller holds off a reverse order above it. (check `rpm-below-limit`)
   3. Then order full astern, up to {astern} % of the ahead maximum. (check `astern-ordered`)
   4. Watch your heading and trim the pods to keep her straight until she stops. (check `stopped`)
   5. Stopped: rpm to zero. (check `pods-idle`)
 - **Real world:**
   - `published` When the pod speed is over 50 rpm (of a 180 rpm maximum), an order in the opposite sense is treated as a mistake and the pod keeps its speed and direction of pull. The handler must bring the rpm under 50 before ordering astern. — *striga-impa*
   - `measured` Reversing the propellers (astern rpm as ahead) took {pub.reverse} L from about 12 kn in the model tests, against {pub.swing180} L for turning the pods round. Reversing the electric drive takes about 60 s. — *nowicki-2014*
-- **In SHIPSHAPE:** Ordered at once from speed, an astern order is ignored here and she runs on. Staged as above she stops, in more ship lengths than by the 180° turn.
+- **In SHIPSHAPE:** Ordered at once from speed, an astern order is held off for {revDelay} s here before the rpm comes off, and she runs a little further. Staged as above she stops, in more ship lengths than by the 180° turn.
 
 ### `ex-pod-stop` · Crash stop from speed · exercise · draft
 

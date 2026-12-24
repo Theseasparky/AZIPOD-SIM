@@ -1,5 +1,5 @@
 // Scripted headless runs: what each drill does in this model. The cards and the tests make claims about
-// them ("the 180° turn is the shortest of the powered stops", "an astern order at once is ignored"), and
+// them ("the 180° turn is the shortest of the powered stops", "an astern order at once is held off"), and
 // these runs are what those claims are checked against. Used by the tests; the app never imports them.
 import { DEG, KN } from '../physics/consts';
 import { buildHull, setHull } from '../physics/contact';
@@ -23,7 +23,7 @@ export interface StopRun {
   /** Heading change [°]. */
   heading: number;
   stopped: boolean;
-  /** An order was ignored by the reverse interlock at some point. */
+  /** An order was held off by the reverse interlock at some point. */
   blocked: boolean;
 }
 

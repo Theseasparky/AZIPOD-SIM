@@ -551,7 +551,7 @@ class Dial {
     }
     const ae = a0 + span * frac;
     g.fillStyle = D.K.own; g.beginPath(); g.arc(Math.cos(ae) * (R + 12), Math.sin(ae) * (R + 12), 3, 0, Math.PI * 2); g.fill();
-    const w = st.revBlocked[i] ? 'REV BLOCKED' : st.split[i] ? 'SPLIT 70%' : st.rpmLimit[i] < 0.999 ? 'PWR LIMIT' : '';
+    const w = st.revBlocked[i] ? 'REV BLOCKED' : st.revTaking[i] ? 'TAKING RPM OFF' : st.split[i] ? 'SPLIT 70%' : st.rpmLimit[i] < 0.999 ? 'PWR LIMIT' : '';
     if (w) {
       g.font = `600 ${Math.max(9, R * 0.17).toFixed(0)}px ${D.K.fontLabel}`; g.textAlign = 'center'; g.textBaseline = 'middle';
       const tw = g.measureText(w).width + 8;

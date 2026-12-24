@@ -331,11 +331,15 @@ console.log('azipod cards: what the notes on the model say');
     return u;
   };
 
-  test('pod-reverse-order: above the limit the order is ignored and the pod holds its rpm', () => {
-    const rt = spin('spirit', 10), r0 = rt.state.pods[0].rpm;
-    run(rt, [[5, -0.3]], [60]);
-    assert.ok(rt.status.revBlocked[0] && rt.status.revBlocked[1], 'not blocked');
-    assert.ok(Math.abs(rt.state.pods[0].rpm - r0) < 0.01, `rpm ${rt.state.pods[0].rpm} vs ${r0}`);       // "does not go on to set the rpm to zero"
+  test('pod-reverse-order: above the limit the pod holds its rpm at first, then the rpm is taken off, then she goes astern', () => {
+    const a = spin('spirit', 10), r0 = a.state.pods[0].rpm;
+    run(a, [[5, -0.3]], [7.5]);
+    assert.ok(a.status.revBlocked[0] && a.status.revBlocked[1], 'not held off');
+    assert.ok(Math.abs(a.state.pods[0].rpm - r0) < 0.01, `rpm ${a.state.pods[0].rpm} vs ${r0}`);
+    const b = spin('spirit', 10); run(b, [[5, -0.3]], [10]);
+    assert.ok(!b.status.revBlocked[0] && b.status.revTaking[0] && b.state.pods[0].rpm < r0 - 0.02, `taking it off: ${b.state.pods[0].rpm}`);
+    const c = spin('spirit', 10); run(c, [[5, -0.3]], [60]);
+    assert.ok(Math.abs(c.state.pods[0].rpm + 0.3) < 0.01, `astern as ordered: ${c.state.pods[0].rpm}`);
   });
   test('pod-zero-lever: zero rpm barely slows her, and a small astern order brakes her much more', () => {
     const a = run(spin('spirit', 10), [[5, 0]], [60, 160]);
@@ -511,7 +515,7 @@ const PROOF_TESTS: Record<string, () => void> = {
       const rev = scriptedStop(SHIPS[id], 'reverse'), swing = scriptedStop(SHIPS[id], 'swing180'), direct = scriptedStop(SHIPS[id], 'reverse-direct', 0.65, 600);
       assert.ok(rev.stopped && !rev.blocked && rev.reach > 2 && rev.reach < 5, `${id} staged reversal ${JSON.stringify(rev)}`);
       assert.ok(rev.reach > swing.reach, `${id}: reversing should take more ship lengths than the 180° turn`);
-      assert.ok(direct.blocked && !direct.stopped, `${id}: an astern order at once from speed should be ignored and she should run on (${JSON.stringify(direct)})`);
+      assert.ok(direct.blocked && direct.stopped && direct.reach > rev.reach && direct.reach < 1.15 * rev.reach, `${id}: an astern order at once is held off for a moment and costs her a little more way (${JSON.stringify(direct)} against ${rev.reach.toFixed(2)} L)`);
     }
   },
   'ts-crash-astern': () => {

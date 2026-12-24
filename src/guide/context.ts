@@ -38,7 +38,7 @@ export interface Ctx {
   ukc: number;
   /** The units as the dials show them: actual and ordered azimuth [rad] and rpm (−1..1). */
   units: { alpha: number; rpm: number; cmdAlpha: number; cmdRpm: number; bucket?: number; cmdBucket?: number }[];
-  /** A reverse order the control system is ignoring because the rpm is still too high, per unit. */
+  /** A reverse order the control system holds off, or is taking the rpm off for, per unit. */
   revBlocked: boolean[];
   /** The switchboard is too short for what the pods and thrusters were asked for (not the berthing split). */
   powerLimited: boolean;
@@ -81,7 +81,7 @@ export function guideCtx(rt: Runtime, berth: BerthTarget | null = null, quay: Qu
     wind: out.windTrueSpeed,
     ukc: rt.ukc,
     units: st.pods.map((p, i) => ({ alpha: p.alpha, rpm: p.rpm, cmdAlpha: rt.cmd.pods[i]?.alpha ?? 0, cmdRpm: rt.cmd.pods[i]?.rpm ?? 0, bucket: p.bucket, cmdBucket: rt.cmd.pods[i]?.bucket })),
-    revBlocked: rt.status.revBlocked.slice(),
+    revBlocked: rt.status.revBlocked.map((b, i) => b || rt.status.revTaking[i]),
     powerLimited: rt.status.rpmLimit.some((l, i) => l < 0.999 && !rt.status.split[i]),
     berth: b,
     engine: rt.status.msg.slice(),

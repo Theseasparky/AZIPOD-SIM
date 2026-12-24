@@ -11,7 +11,7 @@ export type Rule = (c: Ctx) => boolean;
 export const TUGS_SLOW = 0.65 * TUG_FADE;
 
 export const RULES: Record<string, Rule> = {
-  /** A reverse order is being ignored because the rpm is still high. */
+  /** A reverse order is held off because the rpm is still high, or the rpm is being taken off for it. */
   'rev-blocked': c => c.revBlocked.some(Boolean),
   /** A pod is across the flow with the rpm up at speed: the blades are at their worst load. */
   'pods-across-flow': c => c.sog > 3 * KN && c.units.some(u => { const a = Math.abs(u.alpha); return a > 50 * DEG && a < 130 * DEG && Math.abs(u.rpm) > 0.5; }),

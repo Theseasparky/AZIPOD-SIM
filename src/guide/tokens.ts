@@ -1,7 +1,7 @@
 // Numbers in guide text are {tokens}, so every figure shown is the ship's own particular or a published
 // figure and cannot drift from the model. fill() resolves them for one ship.
 import { DEG, KN } from '../physics/consts';
-import { thrusterEff } from '../physics/sim';
+import { REV_DELAY, thrusterEff } from '../physics/sim';
 import { AIR_BRAKE_N, LOAD_DOWN_N, CAMSHAFT_T } from '../physics/units/shaft';
 import { PUBLISHED } from '../physics/validation';
 import type { ShipSpec } from '../physics/ship';
@@ -15,8 +15,9 @@ const SPEC: Record<string, (s: ShipSpec) => string> = {
   L: s => num(s.L),
   B: s => num(s.B, 1),
   T: s => num(s.T, 1),
-  /** Reverse order is ignored above this share of full rpm [%]. */
+  /** Reverse order is held off above this share of full rpm [%]. */
   rev: s => num(s.revInterlock * 100),
+  revDelay: s => num(s.revDelay ?? REV_DELAY),
   /** Astern rpm limit [% of ahead maximum]. */
   astern: s => num(s.asternMax * 100),
   /** Pod slew rate [°/s]. */

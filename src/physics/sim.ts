@@ -17,7 +17,11 @@ import type { PodSpec } from './ship';
 import { isPod, unitAxis } from './units/kinds';
 
 /** State of one propulsion unit; see PodSpec.kind for what alpha and rpm mean. */
-export interface PodState { alpha: number; rpm: number; pitch?: number; bucket?: number; eng?: EngineState }
+export interface PodState {
+  alpha: number; rpm: number; pitch?: number; bucket?: number; eng?: EngineState;
+  /** How long a reverse order has been held against the rpm still on [s] (left out while there is none). */
+  blockedFor?: number;
+}
 export interface ShipState {
   t: number; n: number; e: number; psi: number;
   u: number; v: number; r: number;
@@ -32,14 +36,15 @@ export { isPod, unitAxis };
 
 /** What the propulsion control system is doing to your orders. */
 export interface ActStatus {
-  revBlocked: boolean[];      // reverse order ignored: rpm too high
+  revBlocked: boolean[];      // reverse order held off: rpm too high, for the first few seconds
+  revTaking: boolean[];       // …and after them the control system takes the rpm off, to reverse then
   rpmLimit: number[];         // current rpm ceiling per pod (power / berthing split)
   split: boolean[];           // athwartships pod power-reduced in berthing split
   podPower: number[]; btPower: number; avail: number; limited: boolean;
   msg: string[];              // engine / control-system state per unit, for the station
 }
 export function emptyStatus(n: number): ActStatus {
-  return { revBlocked: Array(n).fill(false), rpmLimit: Array(n).fill(1), split: Array(n).fill(false), podPower: Array(n).fill(0), btPower: 0, avail: 0, limited: false, msg: Array(n).fill('') };
+  return { revBlocked: Array(n).fill(false), revTaking: Array(n).fill(false), rpmLimit: Array(n).fill(1), split: Array(n).fill(false), podPower: Array(n).fill(0), btPower: 0, avail: 0, limited: false, msg: Array(n).fill('') };
 }
 
 export interface World {
@@ -84,6 +89,10 @@ export function emptyBreakdown(nPods: number): Breakdown {
 }
 
 export const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/** How long a pod's control system holds off a reverse order given with the rpm still on [s]. The source says
+ *  "short" and "adjustable" (Striga, IMPA) and gives no figure: 3 s is this simulator's choice. */
+export const REV_DELAY = 3;
 
 /** Tunnel-thruster side force under way, fraction of the bollard value: half by 3–4 kn, then level. */
 export const thrusterEff = (u: number) => 0.5 + 0.5 * Math.exp(-((u / 1.2) ** 2));
@@ -397,13 +406,20 @@ export function updateActuators(spec: ShipSpec, st: ShipState, cmd: Command, dt:
     const lim = Math.min(powerLim, split ? 0.7 : 1);
     let target = Math.max(-spec.asternMax, Math.min(1, c.rpm));
     target = Math.max(-lim * spec.asternMax, Math.min(lim, target));
-    // a reverse order is ignored while the propeller turns fast the other way
-    const blocked = target * p.rpm < 0 && Math.abs(p.rpm) > spec.revInterlock && c.rpm !== 0;
-    if (blocked) target = Math.sign(p.rpm) * Math.min(Math.abs(p.rpm), lim);
+    // A reverse order while the propeller turns fast the other way is taken for a mistake at first: the pod holds
+    // its rpm. If the order still stands after a short delay the rpm is taken off (Striga, IMPA), and once it is
+    // below the interlock the pod goes astern.
+    const against = target * p.rpm < 0 && Math.abs(p.rpm) > spec.revInterlock && c.rpm !== 0;
+    let blocked = false;
+    if (against) {
+      p.blockedFor = (p.blockedFor ?? 0) + dt;
+      blocked = p.blockedFor < (spec.revDelay ?? REV_DELAY);
+      target = blocked ? Math.sign(p.rpm) * Math.min(Math.abs(p.rpm), lim) : 0;
+    } else if (p.blockedFor !== undefined) delete p.blockedFor;
     const maxR = dt / spec.podRpmTime, dr = target - p.rpm;
     p.rpm += Math.max(-maxR, Math.min(maxR, dr));
     if (out) {
-      out.revBlocked[i] = blocked; out.rpmLimit[i] = lim; out.split[i] = split;
+      out.revBlocked[i] = blocked; out.revTaking[i] = against && !blocked; out.rpmLimit[i] = lim; out.split[i] = split;
       out.podPower[i] = ps.P * Math.abs(p.rpm) ** 3;
       if (split) limited = true;
     }

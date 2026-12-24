@@ -129,7 +129,8 @@ export interface ShipSpec {
   podSlew: number;            // azimuth slew rate [rad/s]
   podRpmTime: number;         // 0 → 100 % rpm [s]; full ahead → full astern takes 2×
   asternMax: number;          // astern rpm limit, fraction of ahead max
-  revInterlock: number;       // reverse order ignored above this |rpm| fraction
+  revInterlock: number;       // reverse order held off above this |rpm| fraction…
+  revDelay?: number;          // …for this long, and then the rpm is taken off [s] (default REV_DELAY)
   btRpmTime: number;          // bow thruster 0 → 100 % [s]
   powerAvail: number;         // electrical power available for propulsion + thrusters [W]
   bridgeX: number;            // GNSS antenna / conning position, x rel. CG [m]

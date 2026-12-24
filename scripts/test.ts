@@ -114,6 +114,7 @@ test('fender rated energy is in the SCN-1000 range (300–700 kJ)', () => {
 });
 
 console.log('control system');
+import { SHIPS as FLEET0 } from '../src/physics/ship';
 import { updateActuators, emptyStatus, Command as Cmd } from '../src/physics/sim';
 const act = (rpm0: number[], alpha0: number[], cmdP: { alpha: number; rpm: number }[], bt = 0, mode: 'twin' | 'indep' = 'twin', T = 10) => {
   const st = makeState(SHIP, 0, 0, 0, 0); st.pods.forEach((p, i) => { p.rpm = rpm0[i]; p.alpha = alpha0[i]; }); st.bt = bt;
@@ -121,9 +122,32 @@ const act = (rpm0: number[], alpha0: number[], cmdP: { alpha: number; rpm: numbe
   for (let t = 0; t < T; t += 0.05) updateActuators(SHIP, st, c, 0.05, out);
   return { st, out };
 };
-test('reverse order ignored while rpm is above the interlock', () => {
-  const { st, out } = act([1, 1], [0, 0], [{ alpha: 0, rpm: -1 }, { alpha: 0, rpm: -1 }]);
-  assert.ok(st.pods[0].rpm > 0.9 && out.revBlocked[0]);
+test('reverse order with the rpm on: held off for 3 s, then the rpm is taken off, then she goes astern', () => {
+  const back = [{ alpha: 0, rpm: -1 }, { alpha: 0, rpm: -1 }];
+  const a = act([1, 1], [0, 0], back, 0, 'twin', 2.8), b = act([1, 1], [0, 0], back, 0, 'twin', 10), c = act([1, 1], [0, 0], back, 0, 'twin', 60);
+  assert.ok(a.st.pods[0].rpm === 1 && a.out.revBlocked[0] && !a.out.revTaking[0], `at 2.8 s: ${a.st.pods[0].rpm}`);
+  assert.ok(Math.abs(b.st.pods[0].rpm - (1 - 7 / SHIP.podRpmTime)) < 0.01 && !b.out.revBlocked[0] && b.out.revTaking[0], `at 10 s: ${b.st.pods[0].rpm}`);
+  assert.ok(Math.abs(c.st.pods[0].rpm + SHIP.asternMax) < 0.01 && !c.out.revTaking[0], `at 60 s: ${c.st.pods[0].rpm}`);
+});
+test('a slip of the lever: back ahead within the delay, and the rpm never moves', () => {
+  const st = makeState(SHIP, 0, 0, 0, 0); st.pods.forEach(p => (p.rpm = 0.8));
+  for (let k = 0; k < 5; k++) for (const [rpm, T] of [[-0.5, 2], [0.8, 1]]) for (let t = 0; t < T; t += 0.05) updateActuators(SHIP, st, { pods: [{ alpha: 0, rpm }, { alpha: 0, rpm }], bt: 0 }, 0.05);
+  assert.equal(st.pods[0].rpm, 0.8);
+});
+test('Spirit, levers straight from ahead to full astern: under 4 kn two minutes on from 8 kn; from full ahead within a tenth of the staged stop', () => {
+  const sp = FLEET0.spirit, m = new Model(sp, Infinity), Vs = sp.vmaxKn;
+  const go = (kn: number, staged: boolean, T: number) => {
+    const st = makeState(sp, 0, 0, 0, kn); st.pods.forEach(p => (p.rpm = kn / Vs));
+    const c: Cmd = { pods: [{ alpha: 0, rpm: staged ? 0 : -1 }, { alpha: 0, rpm: staged ? 0 : -1 }], bt: 0 }; let path = 0;
+    for (let t = 0; t < T && st.u > 0; t += 0.1) {
+      if (st.pods[0].rpm <= sp.revInterlock) c.pods.forEach(p => (p.rpm = -1));
+      updateActuators(sp, st, c, 0.1); rk4(m, st, calm, { V: 0, from: 0 }, null, 0.1); path += Math.hypot(st.u, st.v) * 0.1;
+    }
+    return { kn: st.u / KN, reach: path / sp.L };
+  };
+  const slow = go(8, false, 120); assert.ok(slow.kn < 4, `${slow.kn.toFixed(1)} kn`);
+  const straight = go(Vs, false, 900), staged = go(Vs, true, 900);
+  assert.ok(straight.reach > staged.reach && straight.reach < 1.1 * staged.reach, `${straight.reach.toFixed(2)} L against ${staged.reach.toFixed(2)} L staged`);
 });
 test('stop first, then astern: reaches the 83 % astern cap', () => {
   const st = act([0.2, 0.2], [0, 0], [{ alpha: 0, rpm: -1 }, { alpha: 0, rpm: -1 }], 0, 'twin', 60).st;
