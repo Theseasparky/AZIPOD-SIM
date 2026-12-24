@@ -14,7 +14,7 @@
 html, body { height: 100%; overscroll-behavior: none; }
 body { background: var(--water); color: var(--ink); -webkit-tap-highlight-color: transparent; }
 #app { position: fixed; inset: 0; overflow: clip; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-#map { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; outline: none; }
+#map { position: absolute; z-index: var(--z-chart); inset: 0; width: 100%; height: 100%; touch-action: none; display: block; outline: none; }
 button, summary, input[type=checkbox] { touch-action: manipulation; }
 /* two fingers zoom the chart, never the page round it; the menu can be enlarged, and then the readouts let go of it again */
 .hud, .tray { touch-action: none; }
@@ -59,7 +59,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 
 /* ---------- readouts: a ledger of figures with their units, over the chart ---------- */
 .hud {
-  position: absolute; z-index: var(--z-raised); top: calc(env(safe-area-inset-top, 0px) + 8px); left: var(--gutL); right: var(--gutR);
+  position: absolute; z-index: var(--z-hud); top: calc(env(safe-area-inset-top, 0px) + 8px); left: var(--gutL); right: var(--gutR);
   padding: 10px 14px 9px; background: var(--ticks), var(--color-paper-2);
   display: flex; flex-direction: column; gap: 6px; pointer-events: auto; cursor: pointer;
 }
@@ -110,7 +110,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .nb .i.tri { width: 13px; height: 13px; }
 
 /* ---------- chart and sim buttons: one scrollable chip row under the readouts ---------- */
-.mapbtns { position: absolute; z-index: var(--z-raised); left: 0; right: 0; top: var(--hudH, 120px); display: flex; align-items: center; pointer-events: none; }
+.mapbtns { position: absolute; z-index: var(--z-chrome); left: 0; right: 0; top: var(--hudH, 120px); display: flex; align-items: center; pointer-events: none; }
 .chiprow {
   flex: 1; min-width: 0; display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 6px;
   overflow-x: auto; scrollbar-width: none; padding: 6px var(--gutR) 6px var(--gutL); --fl: 0px; --fr: 0px;
@@ -128,7 +128,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 }
 .mapbtns .mb { pointer-events: auto; scroll-margin-inline: 34px; }
 .chips-more[hidden], #b-more { display: none; }
-.mapbtns:has(#b-more[aria-expanded="true"]) { z-index: var(--z-bar); }
+.mapbtns:has(#b-more[aria-expanded="true"]) { z-index: calc(var(--z-bar) + 1); }
 .mapbtns:has(.chips-more > .on) #b-more { color: var(--color-accent); border-color: var(--color-accent); }
 .mb { flex: none; height: 34px; min-width: 0; padding: 0 11px; }
 .mb.sq { width: 34px; padding: 0; font-size: var(--text-lg); font-weight: 300; }
@@ -138,7 +138,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .zoom > .mb + .mb { margin-left: -1px; }
 
 /* ---------- alerts: under the chips, two at most and the rest behind "+N" ---------- */
-.alerts { position: absolute; z-index: var(--z-raised); left: var(--gutL); right: var(--gutR); top: calc(var(--chipsB, 100px) + 6px); display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; pointer-events: none; }
+.alerts { position: absolute; z-index: var(--z-hud); left: var(--gutL); right: var(--gutR); top: calc(var(--chipsB, 100px) + 6px); display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; pointer-events: none; }
 .flag {
   max-width: 100%; margin: 0; border: var(--rule-hair) solid var(--color-rule-2); text-align: left; color: var(--color-ink); pointer-events: auto; cursor: pointer; touch-action: manipulation;
   font-size: var(--text-sm); font-weight: 400; line-height: 1.3; padding: 5px 9px; border-radius: var(--radius-ctl);
@@ -153,7 +153,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 
 /* ---------- the tray: the control console along the bottom ---------- */
 .tray {
-  position: absolute; left: 0; right: 0; bottom: 0; z-index: var(--z-raised);
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: var(--z-bar);
   padding: var(--space-xs) var(--gutR) calc(env(safe-area-inset-bottom, 0px) + 10px) var(--gutL);
   background: var(--color-paper-2); border-top: var(--rule-hair) solid var(--color-rule);
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-xs); align-items: center;
@@ -230,7 +230,7 @@ input[type=range] { width: 100%; accent-color: var(--color-accent); touch-action
 
 /* ---------- cards over the chart: the legend and the panels ---------- */
 .legend {
-  position: absolute; z-index: var(--z-raised); left: var(--gutL); max-width: min(330px, calc(100% - 120px));
+  position: absolute; z-index: var(--z-chrome); left: var(--gutL); max-width: min(330px, calc(100% - 120px));
   background: var(--ticks), var(--color-paper-2); padding: var(--space-xs) 10px;
   font: inherit; font-size: var(--text-xs); line-height: 1.5; display: flex; flex-direction: column; gap: 1px;
   pointer-events: auto; cursor: pointer; border: 0; text-align: left; color: inherit;
@@ -284,7 +284,7 @@ input[type=range] { width: 100%; accent-color: var(--color-accent); touch-action
 
 /* ---------- the menu sheet ---------- */
 .sheet {
-  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; padding-top: 0; background: var(--color-paper); overflow-y: auto;
+  position: fixed; z-index: var(--z-sheet); inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; padding-top: 0; background: var(--color-paper); overflow-y: auto;
   padding-left: var(--gutL); padding-right: var(--gutR);
   padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 32px); scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 166px);
   -webkit-user-select: text; user-select: text; touch-action: pan-y pinch-zoom; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
@@ -434,8 +434,8 @@ kbd { font-size: var(--text-xs); font-weight: 400; box-shadow: inset 0 0 0 var(-
 
 /* ---------- toast and the first-run gate ---------- */
 .toast {
-  position: absolute; z-index: var(--z-toast); left: var(--gutL); right: var(--gutR); width: fit-content; margin: 0 auto;
-  bottom: calc(var(--trayH, 200px) + 56px); /* above the chart's note and scale */
+  position: absolute; z-index: var(--z-toast); left: var(--toastL, var(--gutL)); right: var(--gutR); width: fit-content; max-width: min(560px, calc(100% - var(--gutL) - var(--gutR))); margin: 0 auto;
+  top: calc(var(--toastT, var(--chipsB, 100px)) + 6px);          /* under the buttons, and under any card or alert there: placeToast in app.ts */
   display: flex; align-items: center; gap: 10px; padding: 10px var(--space-xs) 10px 14px;
   background: var(--color-paper-2); border-radius: var(--radius-card);
   box-shadow: inset 0 0 0 var(--rule-hair) var(--color-rule-2), inset 2px 0 0 var(--color-accent);
@@ -453,19 +453,21 @@ kbd { font-size: var(--text-xs); font-weight: 400; box-shadow: inset 0 0 0 var(-
 /* she is held: beside the clock, and on the chart left of the north arrow */
 .held { font-size: var(--text-2xs); font-weight: 600; line-height: 1; letter-spacing: 0.06em; padding: 4px 6px; border-radius: 3px; background: var(--color-accent); color: var(--color-paper); }
 #r-held { margin-left: 8px; }
-#held { position: absolute; z-index: var(--z-base); pointer-events: none; }
+#held { position: absolute; z-index: var(--z-3d); pointer-events: none; }
 #held:empty { display: none; }
 .loading { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); z-index: var(--z-toast); width: max-content; max-width: calc(100vw - 24px); padding: 10px 14px; background: var(--color-paper-2); box-shadow: inset 0 0 0 var(--rule-hair) var(--color-rule-2); color: var(--color-ink); font-size: var(--text-sm); line-height: 1.4; text-align: center; }
 .loading span + span { margin-left: 10px; color: var(--color-ink-2); font-variant-numeric: tabular-nums; }
 .scen button[aria-busy] { cursor: progress; }
 .scen button[aria-busy] .who { color: var(--color-accent); font-variant-numeric: tabular-nums; }
-@media (max-width: 600px) { .toast { bottom: calc(var(--trayH, 200px) + 70px); } }
+/* clear of the card on the left and the traffic on the right, where the window has the width */
+@media (min-width: 1240px) { .toast { max-width: min(560px, calc(100% - 860px)); } }
 /* a phone on its side: beside the own ship, which lies in the middle, not over her */
 @media (orientation: landscape) and (max-height: 520px) and (min-width: 480px) {
-  .toast { top: calc(var(--chipsB, 100px) + 4px); bottom: auto; left: calc(50% + 56px); margin: 0 0 0 auto; padding-block: 6px; }
+  .toast { left: calc(50% + 56px); margin: 0 0 0 auto; padding-block: 6px; }
+  .toast.other { left: var(--gutL); right: calc(50% + 56px); margin: 0 auto 0 0; }      /* the card has that side */
 }
 .gate {
-  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0;
+  position: fixed; z-index: var(--z-gate); inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0;
   background: var(--color-paper); overflow-y: auto;
   padding: max(16px, env(safe-area-inset-top, 0px)) var(--gutR) max(16px, env(safe-area-inset-bottom, 0px)) var(--gutL);
 }
@@ -490,7 +492,7 @@ kbd { font-size: var(--text-xs); font-weight: 400; box-shadow: inset 0 0 0 var(-
 
 /* ---------- the card that opens with a place ---------- */
 .goal {
-  position: absolute; z-index: var(--z-base); left: var(--gutL); top: calc(var(--alertsB, var(--chipsB, 100px)) + 6px); width: min(400px, calc(100% - var(--gutL) - var(--gutR)));
+  position: absolute; z-index: var(--z-chrome); left: var(--gutL); top: calc(var(--alertsB, var(--chipsB, 100px)) + 6px); width: min(400px, calc(100% - var(--gutL) - var(--gutR)));
   display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; background: var(--ticks), var(--color-paper-2);
 }
 .goal[hidden] { display: none; }
@@ -524,7 +526,7 @@ kbd { font-size: var(--text-xs); font-weight: 400; box-shadow: inset 0 0 0 var(-
 .goal.tight.under .goal-go .cb { padding: 0 9px; }
 .goal.under { top: calc(var(--chipsB, 100px) + 6px); }
 /* the ? sheet, and the words on the readouts */
-.help { width: min(620px, calc(100vw - 24px)); max-height: min(760px, calc(100dvh - 24px)); padding: 0; border: 0; background: var(--ticks), var(--color-paper-2); color: var(--color-ink); }
+.help { z-index: var(--z-sheet); width: min(620px, calc(100vw - 24px)); max-height: min(760px, calc(100dvh - 24px)); padding: 0; border: 0; background: var(--ticks), var(--color-paper-2); color: var(--color-ink); }
 .help[open] { display: flex; flex-direction: column; }
 .help::backdrop { background: rgb(0 0 0 / .55); }
 .help-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 16px 8px 20px; }
@@ -557,7 +559,6 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
 /* how it went: the same card, in the flag's place */
 .end[data-kind="aground"] h2, .end[data-kind="struck"] h2 { color: var(--color-warn); }
 .end[data-kind="done"] h2 { color: var(--color-stbd); }
-.goal.end { z-index: var(--z-raised); }
 @media (max-width: 600px), (max-height: 520px) {
   .goal-go .cb { height: 34px; padding: 0 12px; }
   .end { gap: 5px; padding: 8px 10px 9px 12px; }
@@ -570,11 +571,11 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
 /* a phone on its side: the right half, from the readouts down, as the panels do; the alerts keep to the left half */
 @media (orientation: landscape) and (max-height: 520px) and (min-width: 480px) {
   .alerts { right: 50%; }
-  .goal { z-index: var(--z-raised); left: auto; right: var(--gutR); top: calc(var(--hudH, 56px) + 2px); width: min(400px, calc(50vw - var(--gutR) - 10px)); }
+  .goal { left: auto; right: var(--gutR); top: calc(var(--hudH, 56px) + 2px); width: min(400px, calc(50vw - var(--gutR) - 10px)); }
 }
 
 /* ---------- 3D view ---------- */
-#v3d { position: absolute; z-index: var(--z-base); overflow: clip; background: var(--color-paper); }
+#v3d { position: absolute; z-index: var(--z-3d); overflow: clip; background: var(--color-paper); }
 #v3d.split-top { border-bottom: var(--rule-hair) solid var(--color-rule-2); }
 #v3d.split-left { border-right: var(--rule-hair) solid var(--color-rule-2); }
 #c3d { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
@@ -723,7 +724,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
 
 /* ---------- AIS mini map: a card under the chart buttons, right-hand side ---------- */
 .ais {
-  position: absolute; z-index: var(--z-raised); right: var(--gutR); top: calc(var(--hudH, 120px) + 52px);
+  position: absolute; z-index: var(--z-chrome); right: var(--gutR); top: calc(var(--hudH, 120px) + 52px);
   width: clamp(170px, 26vw, 236px); display: flex; flex-direction: column;
   background: var(--ticks), var(--color-paper-2); overflow: clip;
 }
@@ -757,7 +758,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
 
 /* ---------- berth editor ---------- */
 .edit-bar {
-  position: absolute; z-index: var(--z-bar); left: var(--gutL); right: var(--gutR); top: calc(var(--hudH, 120px) + 52px);
+  position: absolute; z-index: calc(var(--z-bar) + 1); left: var(--gutL); right: var(--gutR); top: calc(var(--hudH, 120px) + 52px);
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px var(--space-sm); max-width: 560px;
   background: var(--ticks), var(--color-paper-2);
 }
@@ -984,7 +985,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
   .tray:not(.folded) > .fold { position: fixed; left: 0; top: auto; bottom: calc(var(--trayH, 100px) - 16px); width: 100%; height: 16px; margin: 0; background: var(--color-paper-2); }
   .tray:not(.folded) > .fold::before { left: calc(50% - 20px); right: auto; width: 40px; top: 6px; }
   .st-more { max-height: none; }
-  .toast { top: calc(var(--chipsB, 70px) + 4px); bottom: auto; padding-block: 6px; }
+  .toast { padding-block: 6px; }
   .goal { max-height: calc(100dvh - var(--chipsB, 70px) - 8px); overflow-y: auto; }
 }
 @media (max-height: 300px) and (max-width: 479px) { .hud:not(.open) .hud-row.secondary { display: none; } }

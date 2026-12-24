@@ -1390,6 +1390,28 @@ for (const [vp, touch] of [[{ width: 1440, height: 900 }, false], [PHONE, true],
   }
 });
 
+probe('P5-08', 'what lies over what: one ladder; a message is over the console and under the menu; a dimmer on its rung darkens the console and lets a press through', async open => {
+  const p = await open('?scenario=quai27&ship=spirit'), z = await p.evaluate(() => Object.fromEntries(['map', 'v3d', 'legend', 'goal', 'hud', 'alerts-shown', 'p-lines', 'toast', 'sheet', 'gate', 'help'].map(id => [id, +getComputedStyle(document.getElementById(id)).zIndex]).concat([['chips', +getComputedStyle(document.querySelector('.mapbtns')).zIndex], ['tray', +getComputedStyle(document.querySelector('.tray')).zIndex]])));
+  ok(JSON.stringify(z) === JSON.stringify({ map: 0, v3d: 1, legend: 20, goal: 20, hud: 25, 'alerts-shown': 25, 'p-lines': 30, toast: 40, sheet: 50, gate: 60, help: 50, chips: 20, tray: 35 }), JSON.stringify(z));
+  await p.click('#b-lines'); await p.evaluate(() => dispatchEvent(new CustomEvent('azb-model-failed', { detail: 'a tug' }))); await says(p, /3D model of a tug/);
+  await p.evaluate(() => { const d = document.createElement('div'); d.id = 'dim'; d.style.cssText = 'position:fixed;inset:0;z-index:var(--z-dim);background:rgb(0 0 0 / .7)'; document.getElementById('app').append(d); });
+  const over = () => p.evaluate(() => Object.fromEntries(['b-zero', 'hud', 'b-menu', 'toast', 'p-lines', 'dial-0'].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return [id, document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.id]; })));
+  ok(Object.values(await over()).every(x => x === 'dim'), `over them: ${JSON.stringify(await over())}`);
+  await p.evaluate(() => { document.getElementById('dim').style.pointerEvents = 'none'; }); await p.click('#b-mode'); ok(await p.getAttribute('#b-mode', 'aria-pressed') !== 'true' || /INDEP/.test(await p.textContent('#b-mode')), 'the press did not go through');
+  await p.click('#b-menu'); await p.waitForTimeout(300); const o = await p.evaluate(() => { const r = document.getElementById('toast').getBoundingClientRect(); return [r.height > 0, !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('#sheet')]; }); ok(o[0] && o[1], `the message and the menu: ${o}`);
+});
+for (const [width, height, touch] of [[1440, 900, false], [1024, 768, false], [390, 844, true], [360, 640, true], [844, 390, true], [667, 375, true]]) probe('P5-08', `a message stands under the buttons, clear of her, the card, the alerts and the console (${width}×${height})`, async open => {
+  const say = async w => { await w.evaluate(() => dispatchEvent(new CustomEvent('azb-model-failed', { detail: 'the harbour tug on the port bow' }))); await w.waitForTimeout(350); };
+  const look = w => w.evaluate(() => { const b = e => { const r = e.getBoundingClientRect(); return e.hidden || !r.height ? null : [r.left, r.top, r.right, r.bottom].map(Math.round); }, id = q => b(document.getElementById(q)); return { t: id('toast'), chips: b(document.querySelector('.mapbtns')), goal: id('goal'), end: id('end'), pills: [...document.querySelectorAll('#alerts-shown > *')].map(b).filter(Boolean), tray: globalThis.__azb.D.LAY.trayTop }; });
+  const hits = (a, b) => a && b && a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+  const p = await open('?scenario=quai27&ship=spirit', { vp: { width, height }, touch, card: true }); await p.waitForTimeout(400); await say(p); const a = await look(p), s = await shipAt(p), her = [s.x - 12, s.y - 12, s.x + 12, s.y + 12];
+  ok(a.t && a.t[1] >= a.chips[3] - 1 && a.t[3] <= a.tray && a.goal && (width <= 600 || !hits(a.t, a.goal)) && !a.pills.some(f => hits(a.t, f)) && !hits(a.t, her), `with the card: ${JSON.stringify({ ...a, her })}`);
+  await p.click('#goal-x'); await say(p); const c = await look(p), under = Math.max(c.chips[3], ...c.pills.filter(f => c.t && f[0] < c.t[2] && f[2] > c.t[0]).map(f => f[3])); ok(c.t && (height < 500 || Math.abs((c.t[0] + c.t[2]) / 2 - width / 2) < 3) && c.t[1] - under >= 0 && c.t[1] - under < 14, `without it: ${JSON.stringify(c)}`);
+  const q = await open('?scenario=canal', { vp: { width, height }, touch }); await q.evaluate(() => Object.assign(globalThis.__azb.S.rt.state, { n: 600, e: 112, u: 2 })); await q.waitForFunction(() => globalThis.__azb.S.rt.aground && !document.getElementById('end').hidden, null, { timeout: 15000 });
+  await q.evaluate(() => { const { S } = globalThis.__azb; Object.assign(S.rt.state, { u: 0, v: 0, r: 0 }); S.cmd.pods.forEach(x => { x.rpm = 0; }); }); await say(q); const d = await look(q); ok(d.t && d.end && !d.pills.some(f => hits(d.t, f)) && (width <= 600 || !hits(d.t, d.end)), `aground: ${JSON.stringify(d)}`);
+  await q.evaluate(() => { document.getElementById('end-x').click(); globalThis.__azb.S.rt.state.u = 0.5; }); await q.waitForFunction(() => /AGROUND/.test(document.getElementById('r-flag')?.textContent) && !document.getElementById('r-flag').hidden, null, { timeout: 8000 }); await say(q); const g = await look(q); ok(g.t && (g.pills.length || g.end) && !g.pills.some(f => hits(g.t, f)), `the alert: ${JSON.stringify(g)}`);
+});
+
 // ---------------------------------------------------------------- run them, a few pages at a time
 const only = process.env.ONLY?.split(','), list = probes.filter(p => !only || only.some(o => p.id.startsWith(o)));
 let failed = 0, next = 0; const lines = [];

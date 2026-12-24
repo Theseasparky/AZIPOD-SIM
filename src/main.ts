@@ -1,5 +1,5 @@
 import './style.css';
-import { afterWelcome, answer, answered, forget, forgetAll, initApp, persist, toast } from './app';
+import { afterWelcome, answer, answered, forget, forgetAll, initApp, persist, placeToast, toast } from './app';
 import { tabRow } from './ui/tabs';
 addEventListener('azb-model-failed', e => toast(`Couldn't download the 3D model of ${(e as CustomEvent<string>).detail}, so it is drawn in plain shapes. Check the connection${location.hostname === 'volartech.github.io' ? ', and open SHIPSHAPE from its new address' : ''}.`,
   location.hostname === 'volartech.github.io' ? { label: 'Open', run: () => location.assign('https://shipshape.skipjack.app/') } : undefined, 9000));
@@ -1679,7 +1679,7 @@ function frame(now: number) {
   else { for (const d of dials) d.draw(); for (const l of levers) l.draw(); }
   slowT -= dtReal; sayT -= dtReal;
   if (sayT <= 0) { sayT = 0.5; refreshSliders(); }
-  if (slowT <= 0) { slowT = 0.1; updateEnd(); updateHud(); syncPanels(); drawGoal(); tickHints(CAPTURE || modalOpen() || !!editMode || exerciseOn() || ff.left > 0); updateLinesPanel(); updateTugsPanel(); updateAnchorPanel(); updateLockPanel(); updateBridgePanel(); updateGuide(); updateDamage(); if (S.rt.traffic.length) computeAis(); }
+  if (slowT <= 0) { slowT = 0.1; updateEnd(); updateHud(); syncPanels(); drawGoal(); placeToast(); tickHints(CAPTURE || modalOpen() || !!editMode || exerciseOn() || ff.left > 0); updateLinesPanel(); updateTugsPanel(); updateAnchorPanel(); updateLockPanel(); updateBridgePanel(); updateGuide(); updateDamage(); if (S.rt.traffic.length) computeAis(); }
   if (S.rt.traffic.length && !$('ais').hidden && $('ais-head').getAttribute('aria-expanded') === 'true') aisMap.draw();
   // adaptive resolution: if frames run long for 2 s, render at a lower pixel density
   frameEma += (performance.now() - t0 - frameEma) * 0.05;

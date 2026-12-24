@@ -12,6 +12,25 @@ const store = {
 };
 
 let toastTimer = 0;
+/** The message goes under the row of buttons, and under whatever card or alert stands there; beside the card where that would put
+    it over the middle of the chart, where she is; and over the card where there is no room beside it. An alert it never covers.
+    Ten times a second while it is up. */
+export function placeToast() {
+  const t = $('toast'); if (t.hidden) return;
+  const box = (e: Element) => e.getBoundingClientRect(), seen = (l: Element[]) => l.map(box).filter(r => r.height).sort((a, b) => a.top - b.top);
+  const cards = seen(['goal', 'end', 'edit-bar', 'start-bar'].map($)), alerts = seen([...document.querySelectorAll('#alerts-shown > *')]);
+  t.classList.toggle('other', !$('goal').hidden || !$('end').hidden); t.style.removeProperty('--toastL');
+  let r = box(t); const chips = box(document.querySelector('.mapbtns')!).bottom, middle = (chips + box(document.querySelector('.tray')!).top) / 2;
+  // from the top down: only what follows on from there; a bar along the bottom of a phone is not in the way
+  const under = (l: DOMRect[]) => l.sort((a, b) => a.top - b.top).reduce((top, c) => (c.left < r.right && c.right > r.left && c.top < top + r.height + 12 ? Math.max(top, c.bottom) : top), chips);
+  let top = under([...cards, ...alerts]);
+  if (cards.length && top > under(alerts) && top + r.height > middle - 30) {
+    const right = Math.max(...cards.map(c => c.right)) + 10;
+    if (innerWidth - right > 360) { t.style.setProperty('--toastL', `${right}px`); r = box(t); }
+    top = under(alerts);
+  }
+  t.style.setProperty('--toastT', `${top}px`);
+}
 /** `closed` runs when the user takes the message away with its × (not when it goes by itself). */
 export function toast(text: string, action?: { label: string; run: () => void }, ms = 6000, closed?: () => void, second?: { label: string; run: () => void }) {
   $('toast-text').textContent = text;
@@ -20,7 +39,7 @@ export function toast(text: string, action?: { label: string; run: () => void },
     if (a) { b.textContent = a.label; b.onclick = () => { $('toast').hidden = true; a.run(); }; }
   }
   $('toast-x').onclick = () => { $('toast').hidden = true; closed?.(); };
-  $('toast').hidden = false; delete $('toast').dataset.on;
+  $('toast').hidden = false; delete $('toast').dataset.on; placeToast();
   clearTimeout(toastTimer);
   // behind the menu or another dialog nobody can read it: its time begins when that has closed
   const gone = () => { if (document.querySelector('dialog[open]')) toastTimer = window.setTimeout(gone, ms); else $('toast').hidden = true; };
