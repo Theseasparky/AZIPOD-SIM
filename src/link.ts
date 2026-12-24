@@ -1,6 +1,6 @@
 // The address says where she is: which place, which ship and, in a link made for somebody else, the weather. And the
 // last place is kept on the device, to go on there next time. Neither is trusted: what the app does not know is left out.
-import { SHIPS, hasShip } from './physics/ship';
+import { SHIPS, shipIdOf } from './physics/ship';
 import { SCENARIOS, type Scenario } from './scenarios';
 import { TIDE_STAGES, type TideStage } from './physics/levels';
 import { CAM_IDS } from './ui/settings-schema';
@@ -22,7 +22,7 @@ export const MOST_WIND = 45, MOST_CURRENT = 3;
 export function readLink(search: string): Link {
   const q = new URLSearchParams(search), ship = q.get('ship'), wind = flow(q.get('wind'), MOST_WIND), cur = flow(q.get('current'), MOST_CURRENT), gusts = one(q.get('gusts'), 'on', 'off'), tide = one(q.get('tide'), ...TIDE_STAGES.map(s => s.id));
   return {
-    scenario: SCENARIOS.find(s => s.id === q.get('scenario')), ship: hasShip(ship) ? ship : undefined,
+    scenario: SCENARIOS.find(s => s.id === q.get('scenario')), ship: shipIdOf(ship),
     weather: { ...(wind && { windKn: wind[0], windFrom: wind[1] }), ...(cur && { curKn: cur[0], curSet: cur[1] }), ...(gusts && { gusts: gusts === 'on' }), ...(tide && { tide }) },
     view: one(q.get('view'), '2d', 'split', '3d'), cam: one(q.get('cam'), ...CAM_IDS), tod: one(q.get('tod'), 'day', 'dusk', 'night'),
     t: num(q.get('t'), 0, 1800) || undefined, zoom: num(q.get('zoom'), 0.05, 50),
@@ -46,7 +46,7 @@ const LAST = 'azb-last';
 export function readLast(raw: string | null): Last | null {
   try {
     const v = JSON.parse(raw ?? 'null') as { scenario?: unknown; ship?: unknown } | null, sc = SCENARIOS.find(s => s.id === v?.scenario);
-    return sc ? { sc, ship: hasShip(v!.ship) ? v!.ship : null } : null;
+    return sc ? { sc, ship: shipIdOf(v!.ship) ?? null } : null;
   } catch { return null; }
 }
 export const savedLast = () => { try { return readLast(localStorage.getItem(LAST)); } catch { return null; } };

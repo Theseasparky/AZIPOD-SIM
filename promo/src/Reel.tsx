@@ -71,7 +71,7 @@ export const Phone: React.FC<{ lines?: CapLine[]; bg?: string }> = ({ lines = [{
 
 // ---------------------------------------------------------------- 16-19 s: every ship in the fleet
 const SHIPS = ['spirit', 'ulcv', 'kvlcc2', 'icebreaker', 'hsc-cat', 'superyacht', 'asd-tug', 'lng', 'frigate', 'psv', 'panamax-rotor', 'ropax', 'lady',
-  'push-convoy', 'vsp-tug', 'kcs', 'ahts', 'cruise-shaft', 'paspaley-pearl', 'cb-baltic', 'rotor-tug', 'panamax', 'becancour', 'kvlcc2-ballast', 'cb-baltic-ballast'];
+  'push-convoy', 'vsp-tug', 'kcs', 'ahts', 'cruise-shaft', 'expedition-yacht', 'tanker-38k', 'rotor-tug', 'panamax', 'becancour', 'kvlcc2-ballast', 'tanker-38k-ballast'];
 const Grid: React.FC = () => {
   const f = useCurrentFrame(), { fps } = useVideoConfig();
   const n = Math.min(25, Math.floor(interpolate(f, [0, 30], [1, 25.99], { extrapolateRight: 'clamp' })));

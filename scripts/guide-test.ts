@@ -80,10 +80,10 @@ console.log('sources');
 console.log('families');
 {
   const EXPECT: Record<string, string> = {
-    becancour: 'pod', lady: 'pod', spirit: 'pod', 'paspaley-pearl': 'pod', icebreaker: 'pod',
+    becancour: 'pod', lady: 'pod', spirit: 'pod', 'expedition-yacht': 'pod', icebreaker: 'pod',
     'asd-tug': 'asd', 'rotor-tug': 'rotor', 'vsp-tug': 'vsp',
     kvlcc2: 'twostroke', 'kvlcc2-ballast': 'twostroke', kcs: 'twostroke', panamax: 'twostroke', 'panamax-rotor': 'twostroke', ulcv: 'twostroke', lng: 'twostroke',
-    ropax: 'cpp', 'cruise-shaft': 'cpp', frigate: 'cpp', superyacht: 'cpp', 'push-convoy': 'cpp', 'cb-baltic': 'cpp', 'cb-baltic-ballast': 'cpp',
+    ropax: 'cpp', 'cruise-shaft': 'cpp', frigate: 'cpp', superyacht: 'cpp', 'push-convoy': 'cpp', 'tanker-38k': 'cpp', 'tanker-38k-ballast': 'cpp',
     my40: 'cpp', my50: 'cpp', my90: 'cpp', gb42: 'cpp',
     'hsc-cat': 'jet', psv: 'dp', ahts: 'dp',
   };
@@ -317,7 +317,7 @@ console.log('coach');
 
 console.log('azipod cards: what the notes on the model say');
 {
-  const TWIN = ['becancour', 'lady', 'spirit', 'paspaley-pearl'];
+  const TWIN = ['becancour', 'lady', 'spirit', 'expedition-yacht'];
   /** A pod ship under way at `kn` with her pods turning for it. */
   const spin = (id: string, kn: number) => {
     const rt = mkRt(id, 0, kn), r0 = Math.min(1, kn / SHIPS[id].vmaxKn);
@@ -388,7 +388,7 @@ console.log('azipod tips and the closing-speed guideline');
     assert.ok(Math.abs(guideSpeed(sp, 20) - 0.10) < 1e-9);
     assert.ok(guideSpeed(sp, 400) < 0.2 && guideSpeed(sp, 400) > 0.1);     // capped at the limit for her displacement (about 13 cm/s)
     assert.equal(guideSpeed(sp, 0.5), 0.02);                               // never below the floor
-    assert.ok(guideSpeed(SHIPS.lady, 60) <= guideSpeed(SHIPS['paspaley-pearl'], 60));  // a heavier ship is held to a lower limit
+    assert.ok(guideSpeed(SHIPS.lady, 60) <= guideSpeed(SHIPS['expedition-yacht'], 60));  // a heavier ship is held to a lower limit
   });
   test('closing too fast: only within range, only clearly over the guideline', () => {
     const q = (d: number, closing: number) => ({ d, closing, side: 1 as const, x: 0 });
@@ -466,7 +466,7 @@ console.log('docking suggestion and pivot point');
     assert.equal(ghostFromStick(SHIPS.icebreaker, rt0.state, stick, 1), null);
   });
 
-  /** A Spirit drifting onto a quay to starboard at 0.2 m/s from 20 m: does following the suggestion take the way off? */
+  /** The 293 m cruise ship drifting onto a quay to starboard at 0.2 m/s from 20 m: does following the suggestion take the way off? */
   const drift = (follow: boolean) => {
     const spec = SHIPS.spirit, wallN = -(spec.B / 2 + 20), rt = mkRt('spirit', 90, 0);
     rt.state.v = 0.2; rt.setLever('indep');
@@ -519,7 +519,7 @@ function everyShip(id: string, play: (d: Drill, sp: ShipSpec) => void) {
 }
 const PROOF_TESTS: Record<string, () => void> = {
   'pod-stop-turn-round': () => {
-    for (const id of ['becancour', 'lady', 'spirit', 'paspaley-pearl']) {
+    for (const id of ['becancour', 'lady', 'spirit', 'expedition-yacht']) {
       const swing = scriptedStop(SHIPS[id], 'swing180'), rev = scriptedStop(SHIPS[id], 'reverse'), ind = scriptedStop(SHIPS[id], 'indirect');
       for (const r of [swing, rev, ind]) assert.ok(r.stopped && !r.blocked, `${id}: ${JSON.stringify(r)}`);
       assert.ok(swing.reach > 1.2 && swing.reach < 3.5, `${id} swing ${swing.reach.toFixed(2)} L`);
@@ -528,7 +528,7 @@ const PROOF_TESTS: Record<string, () => void> = {
     }
   },
   'pod-stop-reverse': () => {
-    for (const id of ['becancour', 'lady', 'spirit', 'paspaley-pearl']) {
+    for (const id of ['becancour', 'lady', 'spirit', 'expedition-yacht']) {
       const rev = scriptedStop(SHIPS[id], 'reverse'), swing = scriptedStop(SHIPS[id], 'swing180'), direct = scriptedStop(SHIPS[id], 'reverse-direct', 0.65, 600);
       assert.ok(rev.stopped && !rev.blocked && rev.reach > 2 && rev.reach < 5, `${id} staged reversal ${JSON.stringify(rev)}`);
       assert.ok(rev.reach > swing.reach, `${id}: reversing should take more ship lengths than the 180° turn`);
@@ -581,7 +581,7 @@ const PROOF_TESTS: Record<string, () => void> = {
       hold(at(-3 * sp.LOA, 3 * sp.B, 20, 2), 0, 'still far off'); hold(at(-sp.LOA, 2 * sp.B, 20, 5), 0, 'too fast'); hold(at(-sp.LOA, 2 * sp.B, 20, 2.5), 1, 'down to a walk');
       hold(at(0, 2 * sp.B, 25, 0), 1, 'not parallel'); hold(at(0, 2 * sp.B, 2, 0.2), 2, 'abreast'); hold(at(0, 0.6, 1, 0.1), 3, 'on the berth'); hold(at(0, 0.3, 0, 0, 1), -1, 'a line fast');
     });
-    // and a real one: the Spirit goes in on the joystick from two beams off, and sends a line
+    // and a real one: the 293 m cruise ship goes in on the joystick from two beams off, and sends a line
     withShip(SHIPS.spirit, () => {
       const sp = SHIPS.spirit, bollards = [-80, -30, 30, 80].map((n): [number, number] => [n, sp.B / 2 + 3]);
       const rt = new Runtime(sp, makeState(sp, 0, -2 * sp.B, 0, 0), { pods: sp.pods.map(() => ({ alpha: 0, rpm: 0 })), bt: 0 }, calm, { ...OPEN, bollards, mooringSide: 1 });
@@ -1238,7 +1238,7 @@ console.log('specialised cards: what the notes on the model say');
     const big = rows('kvlcc2');
     assert.deepEqual(['tact', 'adv', 'init', 'zz20', 'crash'].map(k => big[k].limit), ['< 5.0 L', '< 4.5 L', '< 2.5 L', '< 25.0°', '< 15 L']);
     assert.ok(big.zz.limit && /^< \d+\.\d°$/.test(big.zz.limit), 'the 10/10 limit depends on length over speed');
-    const small = rows('paspaley-pearl');
+    const small = rows('expedition-yacht');
     for (const k of ['tact', 'adv', 'crash']) assert.ok(small[k].limit === undefined && small[k].pass === undefined && /applies from 100 m/.test(small[k].note ?? ''), k);
     const quoted = CONTENT.cards.find(c => c.id === 'imo-trials')!.real.map(c => c.text).join(' ');
     for (const part of [/tactical diameter under 5 ship lengths/, /advance under 4\.5/, /under 25°/, /under 2\.5 ship lengths/, /under 15 ship lengths/]) assert.ok(part.test(quoted), String(part));

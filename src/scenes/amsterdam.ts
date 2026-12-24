@@ -84,7 +84,7 @@ const berthSpecs: BerthSpec[] = [
 
 export const AMSTERDAM = {
   id: 'amsterdam-pta', name: 'Amsterdam · PTA, starboard side to',
-  brief: 'Bring a 293 m Spirit-class Azipod cruise ship up the IJ and land her starboard side to at the Passenger Terminal Amsterdam: 600 m quay, 10 m alongside, no tide. A fresh south-westerly blows off the quay. Two 60 t tugs on the port side. Geometry is a schematic of the IJ, not a survey.',
+  brief: 'Bring a 293 m Azipod cruise ship up the IJ and land her starboard side to at the Passenger Terminal Amsterdam: 600 m quay, 10 m alongside, no tide. A fresh south-westerly blows off the quay. Two 60 t tugs on the port side. Geometry is a schematic of the IJ, not a survey.',
   ship: 'spirit',
   start: { n: qf(-1500, 190)[0], e: qf(-1500, 190)[1], psi: 78, kn: 5 },
   windKn: 18, windFrom: 225, gusts: true, currentKn: 0.2, currentSet: 258, depth: 10.5,

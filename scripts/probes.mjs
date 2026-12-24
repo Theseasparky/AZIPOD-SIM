@@ -144,7 +144,7 @@ probe('P0-03', 'INDEP, JOY, LINKED straight through: levers that were set apart 
 });
 
 // ---------------------------------------------------------------- P0-04: nobody starts aground
-const SHIP_IDS = ['becancour', 'lady', 'spirit', 'kvlcc2', 'kvlcc2-ballast', 'kcs', 'panamax', 'ulcv', 'lng', 'ropax', 'cruise-shaft', 'asd-tug', 'vsp-tug', 'rotor-tug', 'hsc-cat', 'psv', 'ahts', 'icebreaker', 'push-convoy', 'frigate', 'superyacht', 'panamax-rotor', 'paspaley-pearl', 'cb-baltic', 'cb-baltic-ballast', 'my40', 'my50', 'my90', 'gb42'];
+const SHIP_IDS = ['becancour', 'lady', 'spirit', 'kvlcc2', 'kvlcc2-ballast', 'kcs', 'panamax', 'ulcv', 'lng', 'ropax', 'cruise-shaft', 'asd-tug', 'vsp-tug', 'rotor-tug', 'hsc-cat', 'psv', 'ahts', 'icebreaker', 'push-convoy', 'frigate', 'superyacht', 'panamax-rotor', 'expedition-yacht', 'tanker-38k', 'tanker-38k-ballast', 'my40', 'my50', 'my90', 'gb42'];
 for (const id of SHIP_IDS) probe('P0-04', `opened in the default place, she floats: ${id}`, async open => {
   const p = await open(`?ship=${id}`); await run(p, 1);
   const s = await state(p); ok(s.aground === 0 && s.ship === id, `${s.ship} at ${s.sc}, ${s.aground.toFixed(1)} m into the bottom`);
@@ -858,7 +858,7 @@ probe('P4-06', 'every chip says what it does and its key, to the eye and to the 
     const bad = await p.evaluate(() => [...document.querySelectorAll('.mapbtns .mb, #b-mode, #b-zero')].filter(b => b.getClientRects().length).filter(b => !b.title || b.title !== b.getAttribute('aria-label') || b.textContent.trim().length > 1 && !b.title.startsWith(b.textContent.trim())).map(b => `${b.id}: ${b.title} | ${b.getAttribute('aria-label')}`)); ok(!bad.length, `${q} ${bad.join('; ')}`); }
   const p = await open(), t = id => p.getAttribute(id, 'title'); ok(await t('#b-pred') === 'PRED: shows where she will be. Cycles off, track, what-if (P)', await t('#b-pred')); await p.click('#b-pred'); ok((await t('#b-pred')).startsWith('PRED+IF: '), 'its word changed'); ok(await p.getAttribute('#b-pred', 'aria-keyshortcuts') === 'P', 'aria-keyshortcuts');
 });
-probe('P4-06', 'the ? sheet has the keys of the console in use: the yacht’s are not the Spirit’s', async open => {
+probe('P4-06', 'the ? sheet has the keys of the console in use: the yacht’s are not the cruise ship’s', async open => {
   const y = await open('?scenario=trials&ship=my50'), s = await open('?scenario=trials&ship=spirit'); await y.keyboard.press('?'); await s.click('#b-help'); const a = await sheetKeys(y), b = await sheetKeys(s); ok(a !== b && /Throttles/.test(a) && /Port pod/.test(b), `${a} | ${b}`);
   const t = (await pose(y)).t; await y.waitForTimeout(600); ok((await pose(y)).t === t, 'she runs on behind it'); await y.keyboard.press('x'); ok(await y.evaluate(() => document.getElementById('help').open), 'a key went through'); await y.keyboard.press('Escape'); ok(!await y.evaluate(() => document.getElementById('help').open), 'Esc'); await y.waitForFunction(() => !globalThis.__azb.S.paused, null, { timeout: 3000 });
   await s.click('#help-x'); ok(await s.evaluate(() => document.activeElement.id === 'b-help'), 'the focus went back'); await s.click('#b-help'); await s.mouse.click(5, 5); ok(!await s.evaluate(() => document.getElementById('help').open), 'a click beside it');
@@ -902,7 +902,7 @@ probe('P4-07', 'a ship of the right size is not asked about; a place picked with
 const where = p => p.evaluate(() => { const { S } = globalThis.__azb; return `${S.sc.id} ${S.rt.spec.id} ${S.speedIdx}`; });
 const goTo = async (p, name) => { await p.click('#b-menu'); await p.click('.tabs [data-tab=places]'); await p.fill('#menu-q', name); await p.locator('#scenarios .row:not([hidden]) > button', { hasText: name }).last().click(); await p.waitForFunction(() => document.getElementById('sheet').hidden); };
 probe('P4-08', 'a place and a ship picked, then a reload: the same place and ship, at 1×, heading up as it was', async open => {
-  const p = await open(); await goTo(p, 'Dredged channel'); await pickShip(p, 'Lady-class'); await p.waitForFunction(() => globalThis.__azb.S.rt.spec.id === 'lady' && document.getElementById('sheet').hidden); await p.click('#b-speed'); await p.click('#b-speed'); await p.keyboard.press('h');
+  const p = await open(); await goTo(p, 'Dredged channel'); await pickShip(p, 'Cruise ship 278 m'); await p.waitForFunction(() => globalThis.__azb.S.rt.spec.id === 'lady' && document.getElementById('sheet').hidden); await p.click('#b-speed'); await p.click('#b-speed'); await p.keyboard.press('h');
   ok(await where(p) === 'canal lady 2', await where(p)); ok(new URL(p.url()).search === '?scenario=canal&ship=lady', p.url()); await p.waitForFunction(() => JSON.parse(localStorage.getItem('azb-settings') ?? '{}').headUp === true, null, { timeout: 6000 });
   await p.reload(); await p.waitForFunction(() => globalThis.__azb?.S.rt); ok(await where(p) === 'canal lady 0' && await p.textContent('#b-view') === 'HEAD-UP', `${await where(p)} ${await p.textContent('#b-view')}`);
   await p.goto(new URL('./', p.url()).href); await p.waitForFunction(() => document.getElementById('toast-act').textContent === 'Start fresh' && !document.getElementById('toast').hidden, null, { timeout: 15000 }); ok(await where(p) === 'canal lady 0', `opened again: ${await where(p)}`); ok(/^Back at Dredged channel/.test(await toastText(p)), await toastText(p));
@@ -914,7 +914,7 @@ probe('P4-08', 'Dredged channel and then Panamax, which is too deep for it: a re
 });
 probe('P4-08', 'the welcome offers to resume, or to start fresh; somebody new sees neither', async open => {
   const n = await open('', { gate: true }); ok(!await n.isVisible('#gate-fresh') && /^Free play/.test(await n.textContent('#gate-free')), 'new'); const last = { 'azb-last': { scenario: 'canal', ship: 'lady' }, 'azb-met': '1' };
-  const p = await open('', { gate: true, store: last }); ok(/^ResumeDredged channel.*, Lady-class 278 m$/.test(await p.textContent('#gate-free')) && await p.evaluate(() => document.activeElement.id) === 'gate-free', await p.textContent('#gate-free')); await p.click('#gate-free'); ok(await where(p) === 'canal lady 0', await where(p));
+  const p = await open('', { gate: true, store: last }); ok(/^ResumeDredged channel.*, Cruise ship 278 m · twin Azipod$/.test(await p.textContent('#gate-free')) && await p.evaluate(() => document.activeElement.id) === 'gate-free', await p.textContent('#gate-free')); await p.click('#gate-free'); ok(await where(p) === 'canal lady 0', await where(p));
   const q = await open('', { gate: true, store: last }); await q.click('#gate-fresh'); await q.waitForFunction(() => globalThis.__azb.S.sc.id === 'miami-terminal-v' && globalThis.__azb.S.rt.spec.id === 'spirit' && !document.getElementById('gate').open, null, { timeout: 20000 });
   const b = await open('', { store: { 'azb-last': '{"scenario":"atlantis","ship":7}' } }); ok(await where(b) === 'miami-terminal-v spirit 0', `nonsense: ${await where(b)}`);
 });
@@ -1168,6 +1168,19 @@ probe('P5-03', 'waterjets linked: the other lever moves with the one that is wor
   await p.evaluate(() => document.activeElement.blur()); await p.keyboard.down('s'); await p.waitForTimeout(600); await p.keyboard.up('s'); const c = await now(b); ok(c[0] < b[0] - 5 && c[1] === c[0], `${b} -> ${c}`);
 });
 
+// ---------------------------------------------------------------- real ships' names are out of the app
+const REAL = /paspaley|cb baltic|carnival spirit|valiant lady|spirit-class|lady-class/i;
+probe('NAMES', 'an old link, an old choice and fenders hung before still find a ship that was renamed', async open => {
+  const p = await open('?scenario=trials&ship=paspaley-pearl'); ok(await p.evaluate(() => globalThis.__azb.S.rt.spec.id) === 'expedition-yacht', 'old link');
+  const f = JSON.stringify([{ x: 0, y: 16, nx: 0, ny: 1, width: 2, height: 2, Rr: 1e5, Er: 1e5, dRated: 0.6, mu: 0.2 }]);
+  const q = await open('', { store: { 'azb-settings': JSON.stringify({ ship: 'cb-baltic' }), 'azb-shipfenders-cb-baltic': f } });
+  const [id, n] = await q.evaluate(() => [globalThis.__azb.S.rt.spec.id, globalThis.__azb.S.rt.world.shipFenders?.length]); ok(id === 'tanker-38k' && n === 1, `${id}, ${n} fenders`);
+});
+probe('NAMES', 'no ship, place or sheet in the menu carries a real ship\u2019s name', async open => {
+  const p = await open('?scenario=trials&ship=spirit'); await p.click('#b-menu'); const t = await p.evaluate(() => document.getElementById('sheet').textContent); ok(t.length > 4000 && !REAL.test(t), REAL.exec(t)?.[0] ?? `${t.length} characters`);
+  for (const ship of ['spirit', 'lady', 'expedition-yacht', 'tanker-38k']) { const q = await open(`?scenario=trials&ship=${ship}`), a = await q.evaluate(() => document.body.textContent + globalThis.__azb.S.rt.spec.name + globalThis.__azb.S.rt.spec.note); ok(!REAL.test(a), `${ship}: ${REAL.exec(a)?.[0]}`); }
+});
+
 // ---------------------------------------------------------------- P5-04: names, groups and states
 probe('P5-04a', 'every chip and console button is called by the word on it first, and the word follows its state', async open => {
   const wrong = p => p.evaluate(() => [...document.querySelectorAll('.mapbtns .mb:not(.zoom .mb), .tray .cb, .tray .head')].filter(b => b.getClientRects().length && b.textContent.trim() && b.getAttribute('aria-label') && !b.getAttribute('aria-label').startsWith(b.textContent.trim())).map(b => `${b.textContent.trim()} is called ${b.getAttribute('aria-label')}`));
@@ -1244,7 +1257,7 @@ const smallest = async p => {
   await p.waitForTimeout(300);
   return p.evaluate(() => { let html = [99, '']; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while (w.nextNode()) { const e = w.currentNode.parentElement; if (!w.currentNode.data.trim() || !e.getClientRects().length || e.closest('.sr, .sr-only, script, style, svg')) continue; const px = parseFloat(getComputedStyle(e).fontSize); if (px < html[0]) html = [px, `${e.className || e.tagName} "${w.currentNode.data.trim().slice(0, 20)}"`]; } return { html, drawn: globalThis.__txt }; });
 };
-const BENCHES = [['miami-tstage', 'spirit'], ['trials', 'panamax'], ['trials', 'cb-baltic'], ['trials', 'ropax'], ['trials', 'rotor-tug'], ['trials', 'vsp-tug'], ['trials', 'hsc-cat'], ['dp', 'psv'], ['trials', 'my50']];
+const BENCHES = [['miami-tstage', 'spirit'], ['trials', 'panamax'], ['trials', 'tanker-38k'], ['trials', 'ropax'], ['trials', 'rotor-tug'], ['trials', 'vsp-tug'], ['trials', 'hsc-cat'], ['dp', 'psv'], ['trials', 'my50']];
 for (const [size, vp, touch, min] of [['desk', { width: 1280, height: 800 }, false, 12], ['phone', PHONE, true, 12.5], ['small phone', { width: 320, height: 568 }, true, 12.5]])
   probe('P5-06a', `no text under ${min} px on any console, ${size}`, async open => {
     for (const [sc, ship] of BENCHES) { const p = await open(`?scenario=${sc}&ship=${ship}`, { vp, touch }), t = await smallest(p); ok(t.html[0] >= min && t.drawn[0] >= min && t.drawn[0] < 99, `${ship}: ${JSON.stringify(t)}`); const over = await p.evaluate(() => [...document.querySelectorAll('.tray button')].filter(b => { if (!b.getClientRects().length) return false; const r = document.createRange(); r.selectNodeContents(b); return r.getBoundingClientRect().width > b.clientWidth + 1; }).map(b => b.innerText)); ok(!over.length, `${ship}: too long for the button: ${over}`); await p.close(); }

@@ -116,7 +116,7 @@ export const thrusterEff = (u: number, s?: { btFloor?: number; btU0?: number }) 
 export const thrusterWeak = (s: { btIneffKn?: number }, u: number) => Math.abs(u) > (s.btIneffKn ?? BT_INEFF_KN) * KN;
 
 /** How steeply a pod's torque falls with advance speed, as a share of how its thrust does: Kq = Kq0·(1 − 0.3·Va/(n·Vz)).
- *  No open-water curve found for these pods, so this is a choice. 0.3 leaves the Spirit's and the Lady's propellers a
+ *  No open-water curve found for these pods, so this is a choice. 0.3 leaves the two big cruise ships' propellers a
  *  static efficiency (ideal over actual power at the bollard) of 0.55 to 0.57; the KVLCC2's published curves give 0.63.
  *  The 0.8 of the shaft-driven propellers' own curves would leave these pods 0.38. */
 const POD_KQ = 0.3;

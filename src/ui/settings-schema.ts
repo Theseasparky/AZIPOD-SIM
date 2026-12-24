@@ -1,7 +1,7 @@
 // What a saved `azb-settings` value may hold. Saved values outlive the version that wrote them (a camera is
 // renamed, a ship leaves the fleet) and can be edited by hand, so nothing read back is trusted: a value the app
 // does not know is dropped, a number out of range is brought into it, and the default stays for the rest.
-import { hasShip } from '../physics/ship';
+import { shipIdOf } from '../physics/ship';
 import type { Alt } from '../physics/predict';
 import type { SensorMode } from '../physics/sensors';
 import { S } from './state';
@@ -53,7 +53,7 @@ export function sanitizeSettings(raw: unknown): Partial<Settings> {
   const out: Partial<Settings> = pickFields<Pick<Settings, 'traffic' | 'aisOpen' | 'sens' | 'headUp'>>(raw, {
     traffic: oneOf('off', 'light', 'busy'), aisOpen: bool, headUp: bool, sens: oneOf('ideal', 'real', 'ais'),
   });
-  if (hasShip(raw.ship)) out.ship = raw.ship;
+  const ship = shipIdOf(raw.ship); if (ship) out.ship = ship;
   if (isObject(raw.disp)) out.disp = pickFields<Disp>(raw.disp, DISP);
   if (isObject(raw.pred)) {
     out.pred = pickFields(raw.pred, PRED);

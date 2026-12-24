@@ -133,7 +133,7 @@ Applies to: pod · tip when `pods-across-flow` (hold 1.5 s, cool 60 s, priority 
 
 ### `pod-berth-pods` · Alongside: one pod along, one across · draft
 
-Applies to: pod (becancour, lady, spirit, paspaley-pearl)
+Applies to: pod (becancour, lady, spirit, expedition-yacht)
 
 - **Brief:** Near the berth, put the berth-side pod fore-and-aft and the other across the ship, like a stern thruster.
 - **Why:** The shipyards advise it. The control system favours the fore-and-aft pod and cuts the power to the other.
@@ -143,7 +143,7 @@ Applies to: pod (becancour, lady, spirit, paspaley-pearl)
 
 ### `pod-shared-power` · Pods and thrusters share one switchboard · draft
 
-Applies to: pod (becancour, lady, spirit, paspaley-pearl) · tip when `power-limited` (hold 3 s, cool 90 s, priority 2)
+Applies to: pod (becancour, lady, spirit, expedition-yacht) · tip when `power-limited` (hold 3 s, cool 90 s, priority 2)
 
 - **Brief:** Full bow thruster and full pods together exceed the switchboard: expect a power limit on the dials.
 - **Why:** The ship's electrical power is not enough to run the pods and the bow thrusters all at full power together.
@@ -153,7 +153,7 @@ Applies to: pod (becancour, lady, spirit, paspaley-pearl) · tip when `power-lim
 
 ### `pod-bow-first` · Set the bow first, then the stern · draft
 
-Applies to: pod (becancour, lady, spirit, paspaley-pearl)
+Applies to: pod (becancour, lady, spirit, expedition-yacht)
 
 - **Brief:** The pods are far stronger than the bow thruster: adjust the bow's position before the stern's.
 - **Why:** The pilots' memento asks the handler to keep the difference in power in mind and to position the bow before the stern.
@@ -163,7 +163,7 @@ Applies to: pod (becancour, lady, spirit, paspaley-pearl)
 
 ### `pod-outlines` · The dashed outlines: what the joystick would do · draft
 
-Applies to: pod (becancour, lady, spirit, paspaley-pearl)
+Applies to: pod (becancour, lady, spirit, expedition-yacht)
 
 - **Brief:** With VECTORS on and INDEP selected, dashed outlines show the pod and thruster settings the joystick would use.
 - **Why:** They aim to close the quay at the guideline speed and hold her parallel. Neutral is both pods pulling inward against each other.
@@ -181,7 +181,7 @@ Applies to: pod · tip when `closing-fast` (hold 2 s, cool 60 s, priority 2)
 
 ### `pod-stop-turn-round` · Crash stop: turn the pods round · procedure · draft
 
-Applies to: pod (becancour, lady, spirit, paspaley-pearl) · proof `pod-stop-turn-round` · needs 4 kn
+Applies to: pod (becancour, lady, spirit, expedition-yacht) · proof `pod-stop-turn-round` · needs 4 kn
 
 - **Brief:** Stop a twin-pod ship by turning both pods round through 180° and giving full rpm.
   1. Note your heading and check the water ahead. Model tests of a twin-pod ship needed {pub.swing180} to {pub.reverse} ship lengths. (check `ack`)
@@ -198,7 +198,7 @@ Applies to: pod (becancour, lady, spirit, paspaley-pearl) · proof `pod-stop-tur
 
 ### `pod-stop-reverse` · Crash stop: reverse the propellers · procedure · draft
 
-Applies to: pod (becancour, lady, spirit, paspaley-pearl) · proof `pod-stop-reverse` · needs 4 kn
+Applies to: pod (becancour, lady, spirit, expedition-yacht) · proof `pod-stop-reverse` · needs 4 kn
 
 - **Brief:** Stop by reversing both propellers once the rpm is below {rev} %: above it a reverse order is held off at first.
   1. Note your heading and check the water ahead. Model tests of a twin-pod ship needed {pub.swing180} to {pub.reverse} ship lengths. (check `ack`)
@@ -215,7 +215,7 @@ Applies to: pod (becancour, lady, spirit, paspaley-pearl) · proof `pod-stop-rev
 
 spirit in `trials` at 12 kn · measured from the first order until she has stopped, at most 600 s
 
-- **Brief:** Take the way off a Spirit-class ship in open water by any method, and compare it with the model tests.
+- **Brief:** Take the way off a big Azipod cruise ship in open water by any method, and compare it with the model tests.
   - Stop her from speed in open water, by any method.
   - Keep her as straight as you can.
 - **Debrief:** reach, time, heading, offtrack
@@ -226,7 +226,7 @@ spirit in `trials` at 12 kn · measured from the first order until she has stopp
 
 spirit in `quai27` · measured from the start until she has landed, at most 1500 s
 
-- **Brief:** Bring a Spirit-class ship alongside the main quay in the wind, and land her gently.
+- **Brief:** Bring a big Azipod cruise ship alongside the main quay in the wind, and land her gently.
   - Lie her alongside on the berth mark.
   - Keep both ends under the closing-speed guideline.
   - Land gently on the fenders.
@@ -374,7 +374,7 @@ asd-tug in `escort` · measured from the start for 420 s
 
 spirit in `quai27` · measured from the start until she has landed, at most 1500 s
 
-- **Brief:** Bring a Spirit-class ship alongside at Quai 27 and work the two tugs: slow her first, then use them.
+- **Brief:** Bring a big Azipod cruise ship alongside at Quai 27 and work the two tugs: slow her first, then use them.
   - Slow her before you call the tugs.
   - Order each tug by place, action and power.
   - Land gently on the fenders.
@@ -386,7 +386,7 @@ spirit in `quai27` · measured from the start until she has landed, at most 1500
 
 ### `thruster-speed` · Thrusters fade as she moves · draft
 
-Applies to: pod, twostroke, cpp, jet, dp (becancour, lady, spirit, kcs, ulcv, lng, ropax, cruise-shaft, hsc-cat, psv, ahts, push-convoy, superyacht, paspaley-pearl, cb-baltic, cb-baltic-ballast, my40, my50, my90, gb42)
+Applies to: pod, twostroke, cpp, jet, dp (becancour, lady, spirit, kcs, ulcv, lng, ropax, cruise-shaft, hsc-cat, psv, ahts, push-convoy, superyacht, expedition-yacht, tanker-38k, tanker-38k-ballast, my40, my50, my90, gb42)
 
 - **Brief:** A bow thruster is for low speed: by {thrKn} kn it has lost more than half its push.
 - **Why:** The oncoming flow bends the thruster's jet, which changes the side force and the yawing moment on the hull.

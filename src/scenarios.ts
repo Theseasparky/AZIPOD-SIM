@@ -48,7 +48,7 @@ export interface Scenario {
   tugSide?: -1 | 1;                               // tugs available, working on this side
   shelter?: (n: number, e: number) => number;     // current reduction factor 0..1
   zoom: number;
-  ship?: string;                                  // ship id (default: MV Bécancour; the harbour scenarios use the Spirit)
+  ship?: string;                                  // ship id (default: MV Bécancour; the harbour scenarios use the 293 m cruise ship)
   /** Fender face of the berth: a point on it, its direction (deg) and the ship side that lies to it.
    *  The berth pose (CG mark) is derived from it for whichever ship is loaded. */
   berthFace?: { n: number; e: number; psi: number; side: -1 | 1; standoff: number };
@@ -153,7 +153,7 @@ export const SCENARIOS: Scenario[] = [
   AMSTERDAM,
   {
     id: 'quai27', name: 'Quai 27 · port side to',
-    brief: 'Land the 293 m Spirit port side to on the fenders with the CG on the berth mark, then put out head, stern and springs. Offshore wind, ebb setting west, weaker water inside the pier. 12 m alongside; silt off the pier head carries 8.6 m. Two 60 t tugs on call on the starboard side.',
+    brief: 'Land the 293 m cruise ship port side to on the fenders with the CG on the berth mark, then put out head, stern and springs. Offshore wind, ebb setting west, weaker water inside the pier. 12 m alongside; silt off the pier head carries 8.6 m. Two 60 t tugs on call on the starboard side.',
     ship: 'spirit', tugBP: 588e3,
     start: { n: -300, e: -520, psi: 70, kn: 5 },
     windKn: 14, windFrom: 15, gusts: true, currentKn: 1.2, currentSet: 270, depth: 12,
@@ -216,7 +216,7 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     id: 'swing', name: 'Swing basin · 180°',
-    brief: 'Turn the 293 m Spirit 180° inside a 660 m basin and leave the way you came. Fresh beam wind, no current. Watch your pod wash off the walls. Two 60 t tugs available on the port side if you want them.',
+    brief: 'Turn the 293 m cruise ship 180° inside a 660 m basin and leave the way you came. Fresh beam wind, no current. Watch your pod wash off the walls. Two 60 t tugs available on the port side if you want them.',
     ship: 'spirit', tugBP: 588e3,
     start: { n: -1144, e: 0, psi: 0, kn: 4 },
     windKn: 16, windFrom: 270, gusts: true, currentKn: 0, currentSet: 0, depth: 10.5,
@@ -293,7 +293,7 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     id: 'meet', name: 'Channel · meeting and overtaking',
-    brief: 'A 300 m dredged channel, 12 m deep (h/T 1.5 for the Spirit), northbound at 7 kn on the starboard side of the fairway. A 3600 TEU container ship comes down the other side at 10 kn: as the bows meet they push each other away, then each stern is drawn toward the other. About five minutes later a Ro-Pax overtakes you at 15 kn, close on your port side: she draws you in and sheers your bow toward her as she comes abeam. Keep your side of the channel and do not touch the banks.',
+    brief: 'A 300 m dredged channel, 12 m deep (h/T 1.5 for the 293 m cruise ship), northbound at 7 kn on the starboard side of the fairway. A 3600 TEU container ship comes down the other side at 10 kn: as the bows meet they push each other away, then each stern is drawn toward the other. About five minutes later a Ro-Pax overtakes you at 15 kn, close on your port side: she draws you in and sheers your bow toward her as she comes abeam. Keep your side of the channel and do not touch the banks.',
     ship: 'spirit',
     start: { n: -2200, e: 45, psi: 0, kn: 7 },
     windKn: 6, windFrom: 200, gusts: false, currentKn: 0, currentSet: 0, depth: 12,

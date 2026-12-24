@@ -8,13 +8,13 @@ import { RHO, NU_W, G, DEG } from './consts';
 import { DEEP, crossFlowRegression, kijimaLinear, shallowFactors, type CrossFlow } from './hull/unified';
 import { KVLCC2 } from '../ships/kvlcc2';
 import { KCS, PANAMAX, KVLCC2_BALLAST } from '../ships/cargo';
-import { CB_BALTIC, CB_BALTIC_BALLAST } from '../ships/cbbaltic';
+import { TANKER_38K, TANKER_38K_BALLAST } from '../ships/tanker38k';
 import { ROPAX, CRUISE_CONV, LNG, ULCV } from '../ships/twin';
 import { ASD_TUG, VSP_TUG, ROTOR_TUG } from '../ships/tugs';
 import { HSC_CAT } from '../ships/fast';
 import { AHTS, PSV } from '../ships/offshore';
 import { MY40, MY50, MY90, GB42 } from '../ships/motoryacht';
-import { FRIGATE, ICEBREAKER, PANAMAX_ROTOR, PASPALEY_PEARL, PUSH_CONVOY, SUPERYACHT } from '../ships/special';
+import { FRIGATE, ICEBREAKER, PANAMAX_ROTOR, EXPEDITION_YACHT, PUSH_CONVOY, SUPERYACHT } from '../ships/special';
 export { RHO, RHO_AIR, NU_W, G, KN, DEG } from './consts';
 
 export interface PodSpec {
@@ -280,7 +280,7 @@ export const BECANCOUR: ShipSpec = {
  *  The paper non-dimensionalises with ½ρL²U² (and ½ρL³U²), the table values times L/T (4.673/0.160 = 29.2) give the MMG
  *  form used here. Its hull model has |v|v and |r|r damping instead of cubics. The cross-flow coefficients
  *  (C_D0 0.695, C_rY 1.134, C_rN 1.316) are the paper's own, from crabbing and still-turn tests. Applied to the
- *  Lady-class hull (L/B 6.6 and B/T 4.7 against 6.75 and 4.3) as a scaled model, not as measured on this ship.
+ *  278 m cruise ship's hull (L/B 6.6 and B/T 4.7 against 6.75 and 4.3) as a scaled model, not as measured on this ship.
  *  No resistance is tabulated: the simulator's stays. Added mass: Y′v̇ and N′ṙ; mass and X added mass stay Clarke's. */
 const LADY_MMG: MmgHull = {
   xG: -4, my: 0.14428, Jz: 0.00371, kzz: 0.25,
@@ -293,15 +293,15 @@ const LADY_MMG: MmgHull = {
 };
 
 /**
- * Lady-class 278 m cruise ship, modelled on the published particulars of Valiant Lady
- * (Fincantieri 2021): 278 m LOA, 38 m beam, 8.05 m draught, 110,000 GT, 2 × 16 MW ABB Azipod XO,
+ * Cruise ship of 278 m, modelled on the published particulars of a real one
+ * (which: docs/PHYSICS_AUDIT.md, "Where the figures come from"): 278 m LOA, 38 m beam, 8.05 m draught, 110,000 GT, 2 × 16 MW ABB Azipod XO,
  * 4 Wärtsilä 46F gensets totalling 48 MW, 20 kn service / 22 kn max.
  * Not published, so assumed: Lpp, Cb, bow thrusters (3 × 3 MW), windage, slew rate, pod geometry.
  */
 export const LADY: ShipSpec = {
   id: 'lady', LOA: 278, vmaxKn: 22.4,
-  name: 'Lady-class 278 m',
-  note: 'Modelled on Valiant Lady\'s published particulars (278 m, 38 m beam, 8.05 m draught, 2 × 16 MW Azipods). Bow thrusters, hull form and windage are estimates; this is not the real ship\'s manoeuvring data.',
+  name: 'Cruise ship 278 m · twin Azipod',
+  note: 'Modelled on the published particulars of a 278 m Azipod cruise ship (278 m, 38 m beam, 8.05 m draught, 2 × 16 MW Azipods). Bow thrusters, hull form and windage are estimates; this is not the real ship\'s manoeuvring data.',
   L: 250, B: 38, T: 8.05, Cb: 0.68, xg: 0,       // body origin at midship, the CG 4 m aft of it
   mmg: LADY_MMG,
   hull: { model: 'unified', class: 'scaled', cross: { CD: 0.69537, CrY: 1.13405, CrN: 1.3155, source: 'Kim et al. (2013) crabbing and still-turn tests' }, source: 'Kim et al. (2013) twin-pod cruise ship captive tests, scaled to this hull' },
@@ -334,15 +334,16 @@ export const LADY: ShipSpec = {
 };
 
 /**
- * Spirit-class (Carnival Spirit, Kvaerner Masa 2001), published particulars: 292.5 m LOA, 260.6 m Lpp,
+ * Cruise ship of 293 m, modelled on the published particulars of a real one
+ * (which: docs/PHYSICS_AUDIT.md, "Where the figures come from"): 292.5 m LOA, 260.6 m Lpp,
  * 32.2 m beam (38.8 m over the bridge wings), 7.8 m draught, 85,700 GT, 2 × 17.6 MW ABB Azipods,
  * 3 × 1.91 MW Brunvoll bow thrusters, 6 × Wärtsilä 9L46 (62.4 MW), 22 kn service.
  * Assumed: Cb, windage, slew rate; pod positions taken from the 3D model. 3D model: 1:300 hobby model (3D Warehouse, via iconic3dmodels).
  */
 export const SPIRIT: ShipSpec = {
   id: 'spirit', LOA: 292.5, vmaxKn: 23.6,
-  name: 'Spirit-class 293 m',
-  note: 'Modelled on Carnival Spirit\'s published particulars (292.5 m, 32.2 m beam, 7.8 m draught, 2 × 17.6 MW Azipods, 3 × 1.91 MW bow thrusters). Hull form, windage and pod geometry are estimates; this is not the real ship\'s manoeuvring data.',
+  name: 'Cruise ship 293 m · twin Azipod',
+  note: 'Modelled on the published particulars of a 293 m Azipod cruise ship (292.5 m, 32.2 m beam, 7.8 m draught, 2 × 17.6 MW Azipods, 3 × 1.91 MW bow thrusters). Hull form, windage and pod geometry are estimates; this is not the real ship\'s manoeuvring data.',
   L: 260.6, B: 32.2, T: 7.8, Cb: 0.66, xg: -4,
   pods: [
     { label: 'PORT', x: -125, y: -7.6, Tb: 2.03e6, asternFrac: 0.75, strutArea: 58, D: 6.2, P: 17.6e6, slewMul: 1, thrustMul: 1, alphaOffset: 0 },
@@ -369,9 +370,13 @@ export const SPIRIT: ShipSpec = {
   },
 };
 
-export const SHIPS: Record<string, ShipSpec> = { becancour: BECANCOUR, lady: LADY, spirit: SPIRIT, kvlcc2: KVLCC2, 'kvlcc2-ballast': KVLCC2_BALLAST, kcs: KCS, panamax: PANAMAX, ulcv: ULCV, lng: LNG, ropax: ROPAX, 'cruise-shaft': CRUISE_CONV, 'asd-tug': ASD_TUG, 'vsp-tug': VSP_TUG, 'rotor-tug': ROTOR_TUG, 'hsc-cat': HSC_CAT, psv: PSV, ahts: AHTS, icebreaker: ICEBREAKER, 'push-convoy': PUSH_CONVOY, frigate: FRIGATE, superyacht: SUPERYACHT, 'panamax-rotor': PANAMAX_ROTOR, 'paspaley-pearl': PASPALEY_PEARL, 'cb-baltic': CB_BALTIC, 'cb-baltic-ballast': CB_BALTIC_BALLAST, my40: MY40, my50: MY50, my90: MY90, gb42: GB42 };
+export const SHIPS: Record<string, ShipSpec> = { becancour: BECANCOUR, lady: LADY, spirit: SPIRIT, kvlcc2: KVLCC2, 'kvlcc2-ballast': KVLCC2_BALLAST, kcs: KCS, panamax: PANAMAX, ulcv: ULCV, lng: LNG, ropax: ROPAX, 'cruise-shaft': CRUISE_CONV, 'asd-tug': ASD_TUG, 'vsp-tug': VSP_TUG, 'rotor-tug': ROTOR_TUG, 'hsc-cat': HSC_CAT, psv: PSV, ahts: AHTS, icebreaker: ICEBREAKER, 'push-convoy': PUSH_CONVOY, frigate: FRIGATE, superyacht: SUPERYACHT, 'panamax-rotor': PANAMAX_ROTOR, 'expedition-yacht': EXPEDITION_YACHT, 'tanker-38k': TANKER_38K, 'tanker-38k-ballast': TANKER_38K_BALLAST, my40: MY40, my50: MY50, my90: MY90, gb42: GB42 };
 /** Is this one of the fleet? For ids that come from outside: the page's address, saved settings (SHIPS['__proto__'] is not a ship). */
 export const hasShip = (id: unknown): id is string => typeof id === 'string' && Object.hasOwn(SHIPS, id);
+/** What three of them were called before; links already given out and choices already saved still say so. */
+export const FORMER_IDS: Record<string, string> = { 'paspaley-pearl': 'expedition-yacht', 'cb-baltic': 'tanker-38k', 'cb-baltic-ballast': 'tanker-38k-ballast' };
+/** The fleet's id for one that comes from outside, an old one included; undefined where there is no such ship. */
+export const shipIdOf = (id: unknown): string | undefined => hasShip(id) ? id : typeof id === 'string' && Object.hasOwn(FORMER_IDS, id) ? FORMER_IDS[id] : undefined;
 /** Small craft (the motor yachts under 40 m) lie in marinas: they are no design ship for a quay, a pier or a jetty. */
 export const isSmallCraft = (s: ShipSpec) => s.type === 'yacht' && s.LOA < 40;
 /** The fleet that commercial berths are fitted out for. */

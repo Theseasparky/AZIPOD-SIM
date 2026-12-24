@@ -23,7 +23,7 @@ const area = { shoals: [], obstacles: [], fenders: [], bollards: [], landHeight:
 export const MIAMI_APPROACH = {
   ...area,
   id: 'miami-approach', name: 'PortMiami · from the sea buoy to Berth 4',
-  brief: 'Real chart: NOAA ENC. Pick up the Government Cut range a mile outside the jetties at 8 kn and bring the 293 m Spirit in along it: the channel narrows between the jetties, the trade wind sets you north across it and the flood runs in with you. Inside, ease down past Fisher Island and the turning basin and lie starboard side to at Berth 4 on the north side of Dodge Island. 18 kn easterly, flood 0.8 kn, tide +0.3 m. Two 70 t tugs on the port side once inside.',
+  brief: 'Real chart: NOAA ENC. Pick up the Government Cut range a mile outside the jetties at 8 kn and bring the 293 m cruise ship in along it: the channel narrows between the jetties, the trade wind sets you north across it and the flood runs in with you. Inside, ease down past Fisher Island and the turning basin and lie starboard side to at Berth 4 on the north side of Dodge Island. 18 kn easterly, flood 0.8 kn, tide +0.3 m. Two 70 t tugs on the port side once inside.',
   ship: 'spirit',
   start: { n: -1950, e: 8100, psi: 268, kn: 8 },
   windKn: 18, windFrom: 90, gusts: true, currentKn: 0.8, currentSet: 275,

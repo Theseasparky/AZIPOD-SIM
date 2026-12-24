@@ -37,9 +37,9 @@ It started as a trainer for cruise ships with *Azipods* (propellers in pods unde
 
 | Kind | Ships | How you drive them |
 | --- | --- | --- |
-| Cruise, expedition and training ships | Two large Azipod cruise ships (293 m and 278 m), the 53.5 m expedition yacht *Paspaley Pearl*, a 135 m Azipod training ship, a classic twin-propeller cruise ship | Pod levers and a joystick, or propeller levers |
+| Cruise, expedition and training ships | Two large Azipod cruise ships (293 m and 278 m), a 53.5 m expedition yacht with two pods, a 135 m Azipod training ship, a classic twin-propeller cruise ship | Pod levers and a joystick, or propeller levers |
 | Ferries | A car and passenger ferry, a 70 m fast catamaran ferry (36 knots) | Propeller levers; water-jet controls on the fast ferry |
-| Cargo ships | The 183 m oil and chemical tanker *CB Baltic* (loaded or in ballast, set up from her own papers), an oil supertanker (loaded or empty), a gas carrier, a medium and a huge 24,000-container ship, a bulk carrier (also a version with tall spinning *rotor sails*) | Engine telegraph and steering wheel, like a real cargo ship |
+| Cargo ships | A 183 m oil and chemical tanker (loaded or in ballast, set up from a real ship's papers), an oil supertanker (loaded or empty), a gas carrier, a medium and a huge 24,000-container ship, a bulk carrier (also a version with tall spinning *rotor sails*) | Engine telegraph and steering wheel, like a real cargo ship |
 | Tugs | Three harbour tugs of different designs | Tug controls, with a towline you can pay out and release |
 | Offshore | A platform supply ship, an anchor-handling tug | *Dynamic positioning*: the computer holds position while you set where to go |
 | Special | An icebreaker, a river push boat with four barges, a navy frigate, a 90 m superyacht | Each with its own controls |
@@ -109,12 +109,12 @@ On a phone or tablet, drag the levers and wheels on screen by their handles (a d
 - **26 more ships.** It began with three Azipod ships; now there are 29, covering almost every way a ship can be driven: engines with a telegraph, adjustable propellers, tug drives, water jets, computer-held positioning and more.
 - **Realistic 3D ships.** Detailed 3D models replace the simple box shapes, fitted to each ship's real size.
 - **New places and challenges.** River, ice, offshore platform, oil terminal, tanker escort, fast ferry and ocean scenarios, plus other ships to meet and overtake.
-- **Paspaley Pearl.** The 53.5 m expedition yacht joins the fleet: small, quick to turn, with two pods and a bow thruster.
-- **CB Baltic.** The 38,000-tonne tanker joins the fleet, loaded or in ballast (7.5 m aft, 5.5 m forward). She is set up from her pilot card, wheelhouse poster and loading computer, corrected where her crew says the papers are wrong: about 14 knots flat out, and astern only about 30 % of ahead. Her lever works like the one on her bridge: each order sets both engine speed and propeller pitch.
+- **Expedition yacht.** A 53.5 m expedition yacht joins the fleet: small, quick to turn, with two pods and a bow thruster.
+- **38,000-tonne tanker.** A product tanker joins the fleet, loaded or in ballast (7.5 m aft, 5.5 m forward). She is set up from a real ship's pilot card, wheelhouse poster and loading computer, corrected where the crew says the papers are wrong: about 14 knots flat out, and astern only about 30 % of ahead. Her lever works like the one on that ship's bridge: each order sets both engine speed and propeller pitch.
 - **Tugs come when you call them.** Harbour tugs wait out of sight until you ask for help, then leave again when you let them go.
 - **Smoother and more reliable.** Switching ships is quicker, the chart draws faster, and the app copes better with slow or missing internet.
 - **Checked against real ships.** A full audit of the physics, every propulsion system and every ship's layout against published tests and IMO standards: tugs handle like real tugs, the escort towline pulls the tanker properly, and rudders sit right behind their propellers. The details, with what is still uncertain, are in [docs/PHYSICS_AUDIT.md](docs/PHYSICS_AUDIT.md).
-- **Joystick that goes where you point it.** The joystick now starts with heading hold on, so pushing the stick sideways while moving no longer swings the bow the other way (it was worst on the Paspaley Pearl). Switch HDG HOLD off for the plain joystick, where she swings as a real ship would. Every lever, slider and dial now has a felt zero stop, click detents as you turn, and snaps to dead ahead and dead astern (with vibration on Android), so it is easy to set the ship exactly straight or stopped.
+- **Joystick that goes where you point it.** The joystick now starts with heading hold on, so pushing the stick sideways while moving no longer swings the bow the other way (it was worst on the expedition yacht). Switch HDG HOLD off for the plain joystick, where she swings as a real ship would. Every lever, slider and dial now has a felt zero stop, click detents as you turn, and snaps to dead ahead and dead astern (with vibration on Android), so it is easy to set the ship exactly straight or stopped.
 - **A new look for the controls.** The readouts, buttons and levers sit in a dark console. By night its text turns to a dim amber, as the chart's does, so your eyes stay used to the dark; by day you can have a light one instead (Settings, Sensors & display).
 - **See the wind and current.** Wind streaks drift across the chart with every gust and shift, and a small dial in the corner shows where the wind comes from, where the current sets and how strong both are.
 - **Other ships around you.** Switch on traffic in any scenario (Light or Busy) and ships from the fleet go about their business: sailing to places of their own, steering and slowing like real ships, keeping to the right in channels, lying at anchor and swinging to the wind and current, and keeping out of your way as the rules of the road ask. A small AIS mini map in the corner shows them all round you, with the coastline, and turns a ship red when she is getting too close; tap one to see her distance, closest approach and how soon.
@@ -129,12 +129,12 @@ On a phone or tablet, drag the levers and wheels on screen by their handles (a d
 - **Sea charts of Miami and Los Angeles–Long Beach:** NOAA electronic navigational charts (public domain).
 - **IJmuiden, the Noordzeekanaal and Amsterdam:** Rijkswaterstaat inland electronic navigational charts, 1 m bathymetry and the PDOK buoy and beacon register (CC0). Open-sea depths off IJmuiden: [EMODnet Bathymetry](https://emodnet.ec.europa.eu/en/bathymetry) DTM (CC BY 4.0). All simplified and gridded for the simulator: not for navigation.
 - **Buildings and roads:** © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License.
-- **Spirit-class cruise ship:** 1:300 Carnival Spirit hobby model (3D Warehouse, converted by iconic3dmodels).
-- **Paspaley Pearl:** 3D model supplied by VOLARtech.
+- **293 m cruise ship:** 1:300 cruise ship hobby model (3D Warehouse, converted by iconic3dmodels).
+- **Expedition yacht:** 3D model supplied by VOLARtech.
 - **Port of Split:** coastline, piers, berths, bollards, lights and marks © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) and [OpenSeaMap](https://openseamap.org) (ODbL); depths from EMODnet (CC BY 4.0) and the port's published berth depths. Croatia has no free official electronic chart, so depths there are approximate: not for navigation.
 - **Typeface:** [Geologica](https://github.com/googlefonts/geologica) by the Geologica Project Authors, under the SIL Open Font License 1.1.
 - **Other 3D ship models:** from [Sketchfab](https://sketchfab.com), used under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Each model shows the type of ship, not that exact vessel.
-  - Large Azipod cruise ship (Lady class): “[Viking Cruise Ship](https://sketchfab.com/3d-models/none-c82a7e2bbf4c44e3ac1d1e7bac42e2b7)” by jfactory
+  - 278 m Azipod cruise ship: “[Viking Cruise Ship](https://sketchfab.com/3d-models/none-c82a7e2bbf4c44e3ac1d1e7bac42e2b7)” by jfactory
   - Twin-propeller cruise ship: “[Carnival Fantasy](https://sketchfab.com/3d-models/none-eced5ea7f7b8460aaf91e8d9bb34427f)” by gmanisdabossatbeastmode
   - Training ship: “[MS Vesteraalen](https://sketchfab.com/3d-models/none-58cc913aad14466c8b83ca44f3a8043c)” by gmanisdabossatbeastmode
   - Fast ferry: “[A fast passenger catamaran ferry](https://sketchfab.com/3d-models/none-1325955eece245fb91bc20ed6d666194)” by kekgaminglive986

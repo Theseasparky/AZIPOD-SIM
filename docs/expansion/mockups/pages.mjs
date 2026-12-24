@@ -74,7 +74,7 @@ export function vlcc() {
 
 // ─────────────────────────────────────────────────────────── 01 Fleet picker
 const FLEET = [
-  { t: 'cruise', g: 'azipod', n: 'Spirit-class cruise', s: '293 m · 2 × 17.6 MW Azipod · 3 BT', tags: ['AZIPOD', 'IN SIM'], lvl: 3, sel: 0 },
+  { t: 'cruise', g: 'azipod', n: 'Cruise ship 293 m', s: '293 m · 2 × 17.6 MW Azipod · 3 BT', tags: ['AZIPOD', 'IN SIM'], lvl: 3, sel: 0 },
   { t: 'vlcc', g: 'fpp', n: 'VLCC · KVLCC2 hull', s: '320 m · 1 × FPP · 2-stroke · rudder', tags: ['SHAFT + RUDDER', 'SIMMAN DATA'], lvl: 4, sel: 1 },
   { t: 'container', g: 'fpp-bt', n: 'Container 14 000 TEU · DTC', s: '355 m · 1 × FPP · rudder · 2 BT', tags: ['SHAFT + RUDDER', 'SHALLOW-WATER DATA'], lvl: 4 },
   { t: 'ropax', g: 'cpp2', n: 'Ro-Pax ferry', s: '200 m · 2 × CPP · flap rudders · 2 BT + 1 ST', tags: ['TWIN CPP'], lvl: 2 },

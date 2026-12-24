@@ -1,7 +1,9 @@
 // The address of a set-up, and the place kept for next time (src/link.ts): whatever stands there, only what the app knows comes out.
 import assert from 'node:assert/strict';
 import { keepOwn, linkTo, readLast, readLink } from '../src/link';
+import { FORMER_IDS, SHIPS } from '../src/physics/ship';
 import { SCENARIOS } from '../src/scenarios';
+import { sanitizeSettings } from '../src/ui/settings-schema';
 
 let pass = 0;
 const test = (name: string, f: () => void) => { f(); pass++; console.log(`  ok   ${name}`); };
@@ -19,6 +21,12 @@ test('nonsense in the address is left out, and what is out of range is brought i
   assert.deepEqual(readLink('?scenario=nowhere&ship=__proto__&view=4d&cam=x&tod=noon&t=-5&zoom=abc&wind=95&current=1@2@3&gusts=1&tide=never'), { scenario: undefined, ship: undefined, weather: {}, view: undefined, cam: undefined, tod: undefined, t: undefined, zoom: undefined });
   const l = readLink('?wind=400@999&current=9@360&t=1e9&zoom=1e9'); assert.deepEqual(l.weather, { windKn: 45, windFrom: 279, curKn: 3, curSet: 0 }); assert.equal(l.t, 1800); assert.equal(l.zoom, 50);
   for (const w of ['NaN@0', '-3@10', 'Infinity@1', '', '@', '5@']) assert.deepEqual(readLink(`?wind=${encodeURIComponent(w)}`).weather, {}, w);
+});
+test('three ships were renamed: links given out before, and what was saved before, still find them', () => {
+  for (const [was, is] of Object.entries(FORMER_IDS)) {
+    assert.ok(SHIPS[is] && !SHIPS[was], was); assert.equal(readLink(`?ship=${was}`).ship, is);
+    assert.equal(readLast(JSON.stringify({ scenario: 'trials', ship: was }))!.ship, is); assert.equal(sanitizeSettings({ ship: was }).ship, is);
+  }
 });
 test('the last place: read back, or nothing', () => {
   assert.deepEqual(readLast('{"scenario":"canal","ship":"panamax"}'), { sc: at('canal'), ship: 'panamax' });

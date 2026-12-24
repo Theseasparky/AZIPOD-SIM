@@ -1477,8 +1477,8 @@ function renderShipList() {
   };
   const top = document.createElement('div'); top.className = 'grp-body'; box.appendChild(top);
   add(top, null, `Scenario's ship · ${def.name}`, 'The ship this place was written for.');
-  // within a group the real ships lead (Paspaley Pearl, CB Baltic laden and in ballast); the rest follow in fleet order
-  const lead = ['paspaley-pearl', 'cb-baltic', 'cb-baltic-ballast'];
+  // within a group those set up from one real ship lead (the expedition yacht, the 38 000 dwt tanker laden and in ballast); the rest follow in fleet order
+  const lead = ['expedition-yacht', 'tanker-38k', 'tanker-38k-ballast'];
   const all = [...lead.map(id => SHIPS[id]), ...Object.values(SHIPS).filter(sp => !lead.includes(sp.id))];
   SHIP_GROUPS.forEach((title, g) => {
     const list = all.filter(sp => shipGroup(sp) === g); if (!list.length) return;

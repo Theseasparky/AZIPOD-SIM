@@ -3,7 +3,7 @@
 import type { Card, Content, Exercise, Procedure } from '../types';
 
 /** The twin-pod ships with a bow thruster (the icebreaker has three pods and none). */
-const TWIN = ['becancour', 'lady', 'spirit', 'paspaley-pearl'];
+const TWIN = ['becancour', 'lady', 'spirit', 'expedition-yacht'];
 
 const CARDS: Card[] = [
   {
@@ -175,7 +175,7 @@ const EXERCISES: Exercise[] = [
   {
     id: 'ex-pod-stop', track: 'azipod', fam: ['pod'], review: 'draft',
     title: 'Crash stop from speed',
-    brief: 'Take the way off a Spirit-class ship in open water by any method, and compare it with the model tests.',
+    brief: 'Take the way off a big Azipod cruise ship in open water by any method, and compare it with the model tests.',
     scenario: 'trials', ship: 'spirit', kn: 12, begin: 'order', end: 'stopped', limit: 600,
     objectives: ['Stop her from speed in open water, by any method.', 'Keep her as straight as you can.'],
     metrics: ['reach', 'time', 'heading', 'offtrack'],
@@ -184,7 +184,7 @@ const EXERCISES: Exercise[] = [
   {
     id: 'ex-pod-alongside', track: 'azipod', fam: ['pod'], review: 'draft',
     title: 'Alongside at Quai 27',
-    brief: 'Bring a Spirit-class ship alongside the main quay in the wind, and land her gently.',
+    brief: 'Bring a big Azipod cruise ship alongside the main quay in the wind, and land her gently.',
     scenario: 'quai27', ship: 'spirit', begin: 'start', end: 'landed', limit: 1500,
     objectives: ['Lie her alongside on the berth mark.', 'Keep both ends under the closing-speed guideline.', 'Land gently on the fenders.'],
     metrics: ['landing', 'fender', 'closing', 'time'],

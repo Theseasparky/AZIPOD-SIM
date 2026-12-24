@@ -19,7 +19,7 @@ export const SPLIT_FERRY = {
 export const SPLIT_CRUISE = {
   ...area,
   id: 'split-cruise', name: 'Split · cruise ship to the breakwater',
-  brief: 'Open data chart (OpenStreetMap, EMODnet). The 293 m Spirit to the outer cruise berth along the breakwater, 10.5 m alongside, ships to 320 m. Come up the channel from the south and lay her port side to; the jugo (south-easterly) sets her onto the wall.',
+  brief: 'Open data chart (OpenStreetMap, EMODnet). The 293 m cruise ship to the outer cruise berth along the breakwater, 10.5 m alongside, ships to 320 m. Come up the channel from the south and lay her port side to; the jugo (south-easterly) sets her onto the wall.',
   ship: 'spirit',
   start: { n: -1050, e: -900, psi: 50, kn: 5 },
   windKn: 15, windFrom: 135, gusts: true, currentKn: 0.3, currentSet: 300,

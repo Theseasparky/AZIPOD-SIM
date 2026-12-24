@@ -71,7 +71,7 @@ test('near the critical speed: resistance rises to three times by a depth Froude
   const ratio = (F: number) => squat(sp, at(F), h) / (sp.Cb * (at(F) / KN) ** 2 / 100);
   close(ratio(0.45), 1); close(ratio(0.62), 2); close(ratio(1.4), 1);
 });
-test('Spirit, full ahead with 20 % of her draught under her: she cannot pass 11.5 kn, and is told she nears the critical speed', () => {
+test('293 m cruise ship, full ahead with 20 % of her draught under her: she cannot pass 11.5 kn, and is told she nears the critical speed', () => {
   const sp = FLEET0.spirit, d = 1.2 * sp.T;
   const run = (depth: number) => {
     const st = makeState(sp, 0, 0, 0, 10); st.pods.forEach(p => (p.rpm = 0.8));
@@ -94,7 +94,7 @@ test('still water: the log and the GPS agree to within 0.05 kn on average and 0.
   };
   for (const [kn, stop] of [[0, false], [6, false], [12, true]] as const) { const g = gap(kn, stop); assert.ok(g.mean < 0.05 && g.worst < 0.15, `${kn} kn: mean ${g.mean.toFixed(3)}, worst ${g.worst.toFixed(3)}`); }
 });
-test('Spirit at 12 kn, bow thruster hard over for a minute: she does not answer it', () => {
+test('293 m cruise ship at 12 kn, bow thruster hard over for a minute: she does not answer it', () => {
   const sp = FLEET0.spirit, m = new Model(sp, Infinity), n = 12 / sp.vmaxKn;
   const run = (bt: number) => {
     const st = makeState(sp, 0, 0, 0, 12); st.pods.forEach(p => (p.rpm = n));
@@ -194,7 +194,7 @@ test('a slip of the lever: back ahead within the delay, and the rpm never moves'
   for (let k = 0; k < 5; k++) for (const [rpm, T] of [[-0.5, 2], [0.8, 1]]) for (let t = 0; t < T; t += 0.05) updateActuators(SHIP, st, { pods: [{ alpha: 0, rpm }, { alpha: 0, rpm }], bt: 0 }, 0.05);
   assert.equal(st.pods[0].rpm, 0.8);
 });
-test('Spirit, levers straight from ahead to full astern: under 4 kn two minutes on from 8 kn; from full ahead within a tenth of the staged stop', () => {
+test('293 m cruise ship, levers straight from ahead to full astern: under 4 kn two minutes on from 8 kn; from full ahead within a tenth of the staged stop', () => {
   const sp = FLEET0.spirit, m = new Model(sp, Infinity), Vs = sp.vmaxKn;
   const go = (kn: number, staged: boolean, T: number) => {
     const st = makeState(sp, 0, 0, 0, kn); st.pods.forEach(p => (p.rpm = kn / Vs));
@@ -313,7 +313,7 @@ test('joystick sideways under way in auto heading: she moves the way the stick p
   setHull(buildHull(SHIP.L, SHIP.B, SHIP.xg, SHIP.LOA));
 });
 test('joystick starts in auto heading; with HDG HOLD off it is the plain joystick and the hull swings her', () => {
-  const sp = SHIPS['paspaley-pearl'], st = makeState(sp, 0, 0, 0, 4); st.pods.forEach(p => (p.rpm = 0.3));
+  const sp = SHIPS['expedition-yacht'], st = makeState(sp, 0, 0, 0, 4); st.pods.forEach(p => (p.rpm = 0.3));
   const rt = new Runtime(sp, st, { pods: sp.pods.map(() => ({ alpha: 0, rpm: 0.3 })), bt: 0 }, calm, OPEN);
   rt.setLever('joy'); assert.ok(rt.dp.hdgHold, 'auto heading on by default');
   rt.setHdgHold(false); rt.joy = { x: 1, y: 0, r: 0 };
@@ -322,13 +322,13 @@ test('joystick starts in auto heading; with HDG HOLD off it is the plain joystic
   assert.ok(worst / DEG * 60 < -15, `plain joystick: bow swings against the push, worst ${(worst / DEG * 60).toFixed(1)}°/min`);
 });
 test('joystick twist turns her the way it is pushed in auto heading', () => {
-  const sp = SHIPS['paspaley-pearl'], rt = new Runtime(sp, makeState(sp, 0, 0, 0, 4), { pods: sp.pods.map(() => ({ alpha: 0, rpm: 0.3 })), bt: 0 }, calm, OPEN);
+  const sp = SHIPS['expedition-yacht'], rt = new Runtime(sp, makeState(sp, 0, 0, 0, 4), { pods: sp.pods.map(() => ({ alpha: 0, rpm: 0.3 })), bt: 0 }, calm, OPEN);
   rt.setLever('joy'); rt.joy = { x: 0, y: 0, r: 1 };
   for (let i = 0; i < 200; i++) rt.step();
   assert.ok(rt.state.r > 1 * DEG, `r ${(rt.state.r / DEG).toFixed(2)}°/s`);
 });
-test('Paspaley Pearl tracks straight with her pods centred: < 0.5°/min swing', () => {
-  const sp = SHIPS['paspaley-pearl'], st = makeState(sp, 0, 0, 0, 9); st.pods.forEach(p => (p.rpm = 0.7));
+test('The expedition yacht tracks straight with her pods centred: < 0.5°/min swing', () => {
+  const sp = SHIPS['expedition-yacht'], st = makeState(sp, 0, 0, 0, 9); st.pods.forEach(p => (p.rpm = 0.7));
   const rt = new Runtime(sp, st, { pods: sp.pods.map(() => ({ alpha: 0, rpm: 0.7 })), bt: 0 }, calm, OPEN);
   for (let i = 0; i < 3600; i++) rt.step();
   assert.ok(Math.abs(rt.state.r / DEG * 60) < 0.5, `ROT ${(rt.state.r / DEG * 60).toFixed(2)}°/min`);
@@ -548,7 +548,7 @@ import { LADY, SPIRIT, setShip, SHIP as ACTIVE } from '../src/physics/ship';
 import { runTrials, runTrials as trialsOf } from '../src/physics/trials';
 import { vspForce } from '../src/physics/units/vsp';
 import { contactForces } from '../src/physics/contact';
-test('Lady-class: 100 % rpm gives 20–23 kn (published 20 kn service, 22 kn max)', () => {
+test('278 m cruise ship: 100 % rpm gives 20–23 kn (published 20 kn service, 22 kn max)', () => {
   const { Vs } = trialsOf(LADY, Infinity);
   assert.ok(Vs / KN > 20 && Vs / KN < 23, `${(Vs / KN).toFixed(1)} kn`);
 });
@@ -578,7 +578,7 @@ test('Amsterdam PTA: 0.10 m/s parallel landing stays on the fenders, below rated
   assert.ok(ev && !ev.hard && ev.maxDefl < 1, ev ? `hard ${ev.hard} defl ${(ev.maxDefl * 100).toFixed(0)} %` : 'no contact');
 });
 
-test('Spirit-class: 100 % rpm gives 21.5–24.5 kn (22 kn service, ~24 kn trials)', () => {
+test('293 m cruise ship: 100 % rpm gives 21.5–24.5 kn (22 kn service, ~24 kn trials)', () => {
   const { Vs } = trialsOf(SPIRIT, Infinity);
   assert.ok(Vs / KN > 21.5 && Vs / KN < 24.5, `${(Vs / KN).toFixed(1)} kn`);
 });
@@ -824,8 +824,8 @@ import { gz, stepRoll, rollInit } from '../src/physics/roll';
   });
 }
 
-console.log('every scenario sails the Spirit');
-test('all built-in harbour scenarios use the Spirit-class ship (3D model, pods)', () => {
+console.log('every scenario sails the 293 m cruise ship');
+test('all built-in harbour scenarios use the 293 m cruise ship (3D model, pods)', () => {
   // the tanker terminal, tug escort, fast-ferry harbour, DP run, river, ice and rotor-sail passages, and the real
   // ports' cargo ships (container ships, the laden VLCC) are written for their own ship types
   const other = SCENARIOS.filter(s => s.ship !== 'spirit' && !['terminal', 'escort', 'hsc', 'dp', 'river', 'ice', 'rotor'].includes(s.id) && !s.area).map(s => s.id);
@@ -842,7 +842,7 @@ test('Quai 27, channel, swing basin, trials: start clear of structures with ≥ 
   }
   setShip('becancour'); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
 });
-test('Quai 27: Spirit at the berth mark touches nothing and has ≥ 3 m under the keel', () => {
+test('Quai 27: 293 m cruise ship at the berth mark touches nothing and has ≥ 3 m under the keel', () => {
   setShip('spirit'); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
   const ci = { active: false, points: [], fenders: [] } as Parameters<typeof contactForces>[3] & object;
   const b = quai.berth!;
@@ -851,7 +851,7 @@ test('Quai 27: Spirit at the berth mark touches nothing and has ≥ 3 m under th
   setShip('becancour'); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
   assert.ok(!ci.active && ukc >= 3, `contact ${ci.active}, UKC ${ukc.toFixed(1)} m`);
 });
-test('Quai 27: Spirit parallel landing at 0.10 m/s stays on the fenders, below rated deflection', () => {
+test('Quai 27: 293 m cruise ship parallel landing at 0.10 m/s stays on the fenders, below rated deflection', () => {
   setShip('spirit'); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
   const b = quai.berth!, st = makeState(ACTIVE, b.n - 1.5, b.e, b.psi, 0); st.v = -0.10;
   const rt = new Runtime(ACTIVE, st, { pods: [{ alpha: 0, rpm: 0 }, { alpha: 0, rpm: 0 }], bt: 0 },
@@ -861,7 +861,7 @@ test('Quai 27: Spirit parallel landing at 0.10 m/s stays on the fenders, below r
   setShip('becancour'); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
   assert.ok(ev && !ev.hard && ev.maxDefl < 1, ev ? `hard ${ev.hard} defl ${(ev.maxDefl * 100).toFixed(0)} %` : 'no contact');
 });
-test('Swing basin: the Spirit can pivot through 180° in the middle of the basin without touching', () => {
+test('Swing basin: the 293 m cruise ship can pivot through 180° in the middle of the basin without touching', () => {
   setShip('spirit'); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
   const ci = { active: false, points: [], fenders: [] } as Parameters<typeof contactForces>[3] & object;
   let hit = -1;
@@ -869,7 +869,7 @@ test('Swing basin: the Spirit can pivot through 180° in the middle of the basin
   setShip('becancour'); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
   assert.ok(hit < 0, `contact at heading ${hit}°`);
 });
-test('Channel: width ≈ 8 beams and h/T ≈ 1.36 for the Spirit', () => {
+test('Channel: width ≈ 8 beams and h/T ≈ 1.36 for the 293 m cruise ship', () => {
   const ch = SCENARIOS.find(s => s.id === 'canal')!;
   assert.ok(Math.abs(260 / SPIRIT.B - 8) < 0.2 && Math.abs(ch.depth / SPIRIT.T - 1.36) < 0.02);
 });
@@ -1112,7 +1112,7 @@ import { helm as helmTo, engines as eng, primeRunning as prime } from '../src/ph
     const st = makeState(IB, 0, 0, 0, 2); st.r = 0.02; const f = ice.force(IB, st);
     assert.ok(f.X < 0 && f.N < 0);
   });
-  for (const id of ['icebreaker', 'push-convoy', 'frigate', 'superyacht', 'panamax-rotor', 'psv', 'ahts', 'paspaley-pearl']) {
+  for (const id of ['icebreaker', 'push-convoy', 'frigate', 'superyacht', 'panamax-rotor', 'psv', 'ahts', 'expedition-yacht']) {
     test(`${SHIPS[id].name}: trials speed within 1.5 kn of the rated ${SHIPS[id].vmaxKn} kn, no NaN`, () => {
       const { rows, Vs } = trialsOf(SHIPS[id]);
       assert.ok(Math.abs(Vs / KN - SHIPS[id].vmaxKn) < 1.5, `${(Vs / KN).toFixed(1)} kn`);
@@ -1142,12 +1142,12 @@ test('harbour tugs stand by out of sight until called, and leave once stood down
   assert.ok(!tugEngaged(tugs[0]), 'stood down');
 });
 
-console.log('CB Baltic');
+console.log('The 38 000 dwt tanker');
 import { cppProgram, propThrust } from '../src/physics/units/shaft';
-import { CB_BALTIC, CB_BALTIC_BALLAST } from '../src/ships/cbbaltic';
+import { TANKER_38K, TANKER_38K_BALLAST } from '../src/ships/tanker38k';
 import { runShaftTrials } from '../src/physics/trials';
-test('CB Baltic: the lever runs her pilot-card programme (rpm and pitch per order)', () => {
-  const pg = CB_BALTIC.pods[0].shaft!.prop.cpp!.program!, rpm = (f: number) => cppProgram(pg, f).rpm * 89.3, pit = (f: number) => cppProgram(pg, f).pitch;
+test('38 000 dwt tanker: the lever runs her pilot-card programme (rpm and pitch per order)', () => {
+  const pg = TANKER_38K.pods[0].shaft!.prop.cpp!.program!, rpm = (f: number) => cppProgram(pg, f).rpm * 89.3, pit = (f: number) => cppProgram(pg, f).pitch;
   assert.ok(Math.abs(rpm(0.2) - 56.3) < 0.05 && Math.abs(pit(0.2) - 0.4) < 1e-9, 'dead slow 56.3 rpm / 40 %');
   assert.ok(Math.abs(rpm(0.6) - 69.2) < 0.05 && pit(0.6) === 1, 'half 69.2 rpm / 100 %');
   assert.ok(Math.abs(rpm(1) - 89.3) < 0.05 && pit(1) === 1, 'navigation full');
@@ -1155,12 +1155,12 @@ test('CB Baltic: the lever runs her pilot-card programme (rpm and pitch per orde
   assert.ok(pit(0) === 0 && Math.abs(rpm(0) - 56.3) < 0.05, 'zero: blades at zero, shaft at dead-slow speed');
   assert.ok(pit(0.1) > 0 && pit(0.1) < 0.4, 'in between orders pitch is interpolated');
 });
-test('CB Baltic: astern thrust about 30 % of ahead (her officers\' figure, not the poster\'s 75 %)', () => {
-  const pr = CB_BALTIC.pods[0].shaft!.prop, n = 89.3 / 60, a = propThrust(pr, n, 0, 1), b = -propThrust(pr, n, 0, -1);
+test('38 000 dwt tanker: astern thrust about 30 % of ahead (her officers\' figure, not the poster\'s 75 %)', () => {
+  const pr = TANKER_38K.pods[0].shaft!.prop, n = 89.3 / 60, a = propThrust(pr, n, 0, 1), b = -propThrust(pr, n, 0, -1);
   assert.ok(Math.abs(b / a - 0.3) < 0.02, `${(100 * b / a).toFixed(0)} %`);
 });
-test('CB Baltic: about 14 kn flat out, laden a little slower than in ballast', () => {
-  const l = runShaftTrials(CB_BALTIC).Vs / KN, b = runShaftTrials(CB_BALTIC_BALLAST).Vs / KN;
+test('38 000 dwt tanker: about 14 kn flat out, laden a little slower than in ballast', () => {
+  const l = runShaftTrials(TANKER_38K).Vs / KN, b = runShaftTrials(TANKER_38K_BALLAST).Vs / KN;
   assert.ok(l > 13 && l < 14 && b > 13.5 && b < 14.5 && b > l, `laden ${l.toFixed(1)} kn, ballast ${b.toFixed(1)} kn`);
 });
 
@@ -1341,7 +1341,7 @@ import { LINE as LN } from '../src/physics/mooring';
   });
   test('berthing energy: a 50 kt cruise ship ≈ 0.3 MJ, a laden VLCC ≈ 0.9 MJ at their design speeds', () => {
     const e1 = berthingEnergy(FLEET.spirit), e2 = berthingEnergy(FLEET.kvlcc2);
-    assert.ok(e1 > 0.2e6 && e1 < 0.45e6, `Spirit ${(e1 / 1e3).toFixed(0)} kJ`);
+    assert.ok(e1 > 0.2e6 && e1 < 0.45e6, `cruise ship ${(e1 / 1e3).toFixed(0)} kJ`);
     assert.ok(e2 > 0.6e6 && e2 < 1.3e6, `KVLCC2 ${(e2 / 1e3).toFixed(0)} kJ`);
     void hullEnds;
   });
@@ -1434,7 +1434,7 @@ test('every scenario has a chart: depth areas, soundings that are the physics de
     if (sc.marks) assert.equal(m.aids.length, sc.marks.length);
   }
   const q = synthChart(SCENARIOS.find(s => s.id === 'quai27')!);
-  // the Spirit (7.8 m, safety depth 9.8 m) gets the 10 m contour round the 8.6 m shoal as her safety contour
+  // the 293 m cruise ship (7.8 m, safety depth 9.8 m) gets the 10 m contour round the 8.6 m shoal as her safety contour
   assert.ok(q.contours.some(c => c.v === 10), 'quai27: 10 m contour');
   assert.ok(q.aids.some(a => a.k === 'BOYCAR'), 'quai27: the cardinal off the pier shoal');
 });
@@ -1545,7 +1545,7 @@ import { lineForces, passLine, updateWinches } from '../src/physics/mooring';
     assert.equal(new LockSim(ZEESLUIS, z => (z === 'outer' ? 0.9 : -0.4), null).verdict(deep), null);
     assert.ok(lockLimits(ZEESLUIS, 0.9, -0.4).every(l => l.best >= l.now));
   });
-  // a lockage of the Spirit, moved through it: called, in, made fast, levelled, out
+  // a lockage of the 293 m cruise ship, moved through it: called, in, made fast, levelled, out
   const cycle = (def: LockDef, sp = FLEET.spirit, outer = 0.9) => {
     let t = 0;
     const L = new LockSim(def, z => (z === 'outer' ? outer : -0.4), null);
@@ -1563,7 +1563,7 @@ import { lineForces, passLine, updateWinches } from '../src/physics/mooring';
     }
     return { L, sig, eta, peak, min: (tRel - tLev) / 60 };
   };
-  test('levelling 1.3 m with the Spirit in the chamber: 9–22 min, the level falls steadily and ends on the canal\'s; the surge stays under PIANC\'s 1 ‰, fast valves break it', () => {
+  test('levelling 1.3 m with the 293 m cruise ship in the chamber: 9–22 min, the level falls steadily and ends on the canal\'s; the surge stays under PIANC\'s 1 ‰, fast valves break it', () => {
     const c = cycle(ZEESLUIS);
     assert.equal(c.L.phase, 'done', c.L.log.map(m => m.text).join(' / '));
     assert.ok(c.min >= 9 && c.min <= 22, `${c.min.toFixed(1)} min`);
@@ -1591,7 +1591,7 @@ import { lineForces, passLine, updateWinches } from '../src/physics/mooring';
     assert.ok(F1 < -5e3, `far gate shut: ${(F1 / 1e3).toFixed(0)} kN`);
     assert.equal(L.force.F, 0, 'far gate open');
   });
-  test('a shut gate is solid ("lock gate"): the Spirit at 1 kn stops against it; a closing gate stops for a hull in its way', () => {
+  test('a shut gate is solid ("lock gate"): the 293 m cruise ship at 1 kn stops against it; a closing gate stops for a hull in its way', () => {
     const sp = FLEET.spirit; setHull(buildHull(sp.L, sp.B, sp.xg, sp.LOA));
     const w = waterOf(lockIn, () => 0)!, L = w.lock!;
     const p = P(L, -(sp.LOA / 2 - sp.xg) - 15);
@@ -1682,9 +1682,9 @@ console.log('anchors');
       assert.ok(bow[0].mass > 60 && bow[0].mass < 40000, `${sp.id}: anchor ${bow[0].mass.toFixed(0)} kg`);
       assert.ok(bow[0].chain >= 6 * SHACKLE && bow[0].chain <= 14 * SHACKLE, `${sp.id}: chain ${bow[0].chain} m`);
       assert.ok(bow[0].MBL > 20 * bow[0].mass * 9.81, `${sp.id}: the chain is far stronger than the anchor is heavy`);
-      assert.equal(g.length === 3, ['ropax', 'hsc-cat', 'paspaley-pearl', 'superyacht', 'push-convoy'].includes(sp.id), `${sp.id}: stern anchor`);
+      assert.equal(g.length === 3, ['ropax', 'hsc-cat', 'expedition-yacht', 'superyacht', 'push-convoy'].includes(sp.id), `${sp.id}: stern anchor`);
     }
-    const big = anchorGear(FLEET.ulcv)[0], small = anchorGear(FLEET['paspaley-pearl'])[0];
+    const big = anchorGear(FLEET.ulcv)[0], small = anchorGear(FLEET['expedition-yacht'])[0];
     assert.ok(big.mass > 15000 && big.mass < 36000, `ULCV anchor ${big.mass.toFixed(0)} kg`);         // the largest container ships carry about 30 t
     assert.ok(small.mass > 300 && small.mass < 2500, `yacht anchor ${small.mass.toFixed(0)} kg`);
   });
@@ -2239,7 +2239,7 @@ console.log('cruise ships: heel and the azimuth limit');
     assert.ok(Math.sign(peak) === -Math.sign(rt.state.r) && Math.abs(peak) > 4 * DEG && Math.abs(peak) < 10 * DEG, `${(peak / DEG).toFixed(1)}°, turning ${Math.sign(rt.state.r)}`);
     assert.ok(Math.abs(rt.heel) < 0.6 * Math.abs(peak) && !rt.alerts.some(a => /DECK EDGE|CAPSIZED/.test(a.text)), `steady ${(rt.heel / DEG).toFixed(1)}°`);
   });
-  test('Spirit rolls on her own in the 17.7 s of the IMO formula, and her greatest righting arm is near 32°', () => {
+  test('293 m cruise ship rolls on her own in the 17.7 s of the IMO formula, and her greatest righting arm is near 32°', () => {
     const r = SPIRIT.roll!, T = 2 * Math.PI * Math.sqrt(1.2) * r.kxx / Math.sqrt(9.81 * r.GM);
     assert.ok(Math.abs(T - 17.7) < 0.3, `${T.toFixed(1)} s`);
     const best = Array.from({ length: 53 }, (_, d) => d).reduce((a, d) => (gz(SPIRIT, d * DEG) > gz(SPIRIT, a * DEG) ? d : a), 0);

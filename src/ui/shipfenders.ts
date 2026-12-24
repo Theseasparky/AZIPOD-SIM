@@ -2,6 +2,7 @@
 // berth with no fenders of its own, a pier corner, or lying alongside another ship). Tap near her side to hang
 // one there; it snaps to the waterline outline, facing outboard. Kept per ship on this device.
 import { S } from './state';
+import { FORMER_IDS } from '../physics/ship';
 import { HULL, SHIP_FENDER_SIZES, hullPointNear, type ShipFender } from '../physics/contact';
 
 const KEY = (ship: string) => `azb-shipfenders-${ship}`;
@@ -14,10 +15,12 @@ export function cycleShipFenderSize() {
   return SHIP_FENDER_SIZES.find(z => z.id === size)!.label;
 }
 
+/** Hung before the ship was renamed: kept under her old id until they are changed. */
+const formerId = (ship: string) => Object.keys(FORMER_IDS).find(k => FORMER_IDS[k] === ship) ?? ship;
 const valid = (f: ShipFender | null) => !!f && [f.x, f.y, f.nx, f.ny, f.width, f.height, f.Rr, f.Er, f.dRated, f.mu].every(v => typeof v === 'number' && isFinite(v));
 function read(ship: string): ShipFender[] {
   try {
-    const v = JSON.parse(localStorage.getItem(KEY(ship)) ?? '[]');
+    const v = JSON.parse(localStorage.getItem(KEY(ship)) ?? localStorage.getItem(KEY(formerId(ship))) ?? '[]');
     if (Array.isArray(v)) return v.filter(valid);
   } catch { /* storage blocked or garbled: none */ }
   return [];
@@ -27,6 +30,7 @@ function save() {
   try {
     if (list.length) localStorage.setItem(KEY(S.rt.spec.id), JSON.stringify(list));
     else localStorage.removeItem(KEY(S.rt.spec.id));
+    if (formerId(S.rt.spec.id) !== S.rt.spec.id) localStorage.removeItem(KEY(formerId(S.rt.spec.id)));
   } catch { /* ignored */ }
 }
 /** Hang this device's fenders on the ship in use (after a scenario or ship is loaded). */

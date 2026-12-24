@@ -84,7 +84,7 @@ const area = { shoals: [], obstacles: [], fenders: [], bollards: [], landHeight:
 export const IJM_LOCK_IN = {
   ...area, lockDef: ZEESLUIS, lockOpen: null, levels: levels(0),
   id: 'ijm-lock-in', name: 'IJmuiden · through the Zeesluis, inbound',
-  brief: 'Real chart: Rijkswaterstaat. High water outside: the North Sea stands about 1.3 m above the canal. Bring the 293 m Spirit up the outer harbour to the Zeesluis (500 × 70 m, the largest sea lock in the world), call the lock master on VHF (CALL LOCK), wait for the green light, go in at no more than 2 knots and make fast on the south wall. He shuts the sea gate and levels you down to the canal: tend your lines, the surge pulls on them. On the green light at the canal gate, let go and proceed into the Noordzeekanaal. 12 kn south-westerly. Two 60 t tugs.',
+  brief: 'Real chart: Rijkswaterstaat. High water outside: the North Sea stands about 1.3 m above the canal. Bring the 293 m cruise ship up the outer harbour to the Zeesluis (500 × 70 m, the largest sea lock in the world), call the lock master on VHF (CALL LOCK), wait for the green light, go in at no more than 2 knots and make fast on the south wall. He shuts the sea gate and levels you down to the canal: tend your lines, the surge pulls on them. On the green light at the canal gate, let go and proceed into the Noordzeekanaal. 12 kn south-westerly. Two 60 t tugs.',
   ship: 'spirit',
   start: { ...along(-900), psi: axisPsi, kn: 4 },
   windKn: 12, windFrom: 240, gusts: true, currentKn: 0.2, currentSet: 90,
@@ -93,7 +93,7 @@ export const IJM_LOCK_IN = {
 export const IJM_LOCK_OUT = {
   ...area, lockDef: ZEESLUIS, lockOpen: null, levels: levels(0),
   id: 'ijm-lock-out', name: 'IJmuiden · through the Zeesluis, outbound',
-  brief: 'Real chart: Rijkswaterstaat. The Spirit outbound from the Noordzeekanaal at high water: call the lock, enter from the canal side, make fast and be lifted about 1.3 m to the sea level, then out past the pier heads. The chamber rises under you: lines on the wall-top bollards go slack and then pull as the ship rises; keep them tended. 10 kn westerly.',
+  brief: 'Real chart: Rijkswaterstaat. The 293 m cruise ship outbound from the Noordzeekanaal at high water: call the lock, enter from the canal side, make fast and be lifted about 1.3 m to the sea level, then out past the pier heads. The chamber rises under you: lines on the wall-top bollards go slack and then pull as the ship rises; keep them tended. 10 kn westerly.',
   ship: 'spirit',
   start: { ...along(544 + 900), psi: (axisPsi + 180) % 360, kn: 4 },
   windKn: 10, windFrom: 270, gusts: true, currentKn: 0.1, currentSet: 270,

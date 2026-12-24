@@ -157,7 +157,7 @@ const EXERCISES: Exercise[] = [
   {
     id: 'ex-tug-assist', track: 'tugs', fam: ALL, needs: ['tugs'], review: 'draft',
     title: 'Alongside with the tugs',
-    brief: 'Bring a Spirit-class ship alongside at Quai 27 and work the two tugs: slow her first, then use them.',
+    brief: 'Bring a big Azipod cruise ship alongside at Quai 27 and work the two tugs: slow her first, then use them.',
     scenario: 'quai27', ship: 'spirit', begin: 'start', end: 'landed', limit: 1500,
     objectives: ['Slow her before you call the tugs.', 'Order each tug by place, action and power.', 'Land gently on the fenders.'],
     metrics: ['tugspeed', 'landing', 'closing', 'time'],
