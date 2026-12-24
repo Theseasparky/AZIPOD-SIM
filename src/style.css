@@ -14,7 +14,7 @@
 html, body { height: 100%; overscroll-behavior: none; }
 body { background: var(--water); color: var(--ink); -webkit-tap-highlight-color: transparent; }
 #app { position: fixed; inset: 0; overflow: clip; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-#map { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+#map { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; outline: none; }
 button, summary, input[type=checkbox] { touch-action: manipulation; }
 /* two fingers zoom the chart, never the page round it; the menu can be enlarged, and then the readouts let go of it again */
 .hud, .tray { touch-action: none; }
@@ -260,12 +260,18 @@ input[type=range] { width: 100%; accent-color: var(--color-accent); touch-action
 
 /* ---------- the menu sheet ---------- */
 .sheet {
-  position: absolute; inset: 0; z-index: var(--z-sheet); background: var(--color-paper); overflow-y: auto;
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; padding-top: 0; background: var(--color-paper); overflow-y: auto;
   padding-left: var(--gutL); padding-right: var(--gutR);
   padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 32px); scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 166px);
   -webkit-user-select: text; user-select: text; touch-action: pan-y pinch-zoom; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
 }
+.sheet:not([open]) { display: none; }
 .sheet-inner { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 6px; }
+.pane { display: flex; flex-direction: column; gap: 6px; }
+.pane[hidden] { display: none; }
+/* what came of a press in the menu, said in the menu */
+.say { margin: 0; padding: var(--space-2xs) 0 var(--space-xs); font-size: var(--text-sm); color: var(--color-accent); }
+.say:empty { display: none; }
 /* heading, tabs and search stay while the list goes by under them */
 .sheet-top { position: sticky; top: 0; z-index: 1; display: flex; flex-direction: column; background: var(--color-paper); padding-top: calc(env(safe-area-inset-top, 0px) + var(--space-sm)); }
 .sheet-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-sm); padding-bottom: var(--space-xs); }
@@ -353,10 +359,8 @@ h2 .sub { font-weight: 300; font-size: var(--text-sm); letter-spacing: 0; color:
 #menu-n:empty { display: none; }
 #menu-q::placeholder { color: var(--color-muted); }
 .sheet[data-tab="settings"] .find { display: none; }
-.sheet[data-tab="ships"] details.sec:not([data-tab="ships"]), .sheet[data-tab="places"] details.sec:not([data-tab="places"]),
-.sheet[data-tab="settings"] details.sec:not([data-tab="settings"]) { display: none; }
-details.sec[data-tab="ships"], details.sec[data-tab="places"] { border-top: 0; padding: 0; }
-details.sec[data-tab="ships"] > summary, details.sec[data-tab="places"] > summary { display: none; }
+#pane-ships > details.sec, #pane-places > details.sec { border-top: 0; padding: 0; }
+#pane-ships > details.sec > summary, #pane-places > details.sec > summary { display: none; }
 details.grp { border-bottom: var(--rule-hair) solid var(--color-rule); }
 details.grp > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; min-height: 48px; font-size: var(--text-md); font-weight: 400; }
 details.grp > summary::-webkit-details-marker { display: none; }
@@ -424,7 +428,6 @@ kbd { font-size: var(--text-xs); font-weight: 400; box-shadow: inset 0 0 0 var(-
 .loading span + span { margin-left: 10px; color: var(--color-ink-2); font-variant-numeric: tabular-nums; }
 .scen button[aria-busy] { cursor: progress; }
 .scen button[aria-busy] .who { color: var(--color-accent); font-variant-numeric: tabular-nums; }
-#app:has(> .sheet:not([hidden])) > .toast[data-on="chart"] { display: none; }
 @media (max-width: 600px) { .toast { bottom: calc(var(--trayH, 200px) + 70px); } }
 /* a phone on its side: beside the own ship, which lies in the middle, not over her */
 @media (orientation: landscape) and (max-height: 520px) {

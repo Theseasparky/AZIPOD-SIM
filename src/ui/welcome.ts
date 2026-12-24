@@ -35,6 +35,7 @@ export function showWelcome(freePlace: string, fresh: string | null, go: (way: W
     done = true;
     store.set('azb-met', true); setWelcomeSkipped($<HTMLInputElement>('gate-skip').checked);
     if (dialog.open) dialog.close();
+    $('map').focus({ preventScroll: true });               // to the chart: there is no button behind it to go back to
     go(way, $<HTMLInputElement>('gate-paused').checked);
   };
   $('gate-easy').onclick = () => answer('easy');

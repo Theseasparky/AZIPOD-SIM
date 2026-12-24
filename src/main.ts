@@ -1,5 +1,6 @@
 import './style.css';
-import { afterWelcome, forget, forgetAll, initApp, persist, toast } from './app';
+import { afterWelcome, answer, answered, forget, forgetAll, initApp, persist, toast } from './app';
+import { tabRow } from './ui/tabs';
 addEventListener('azb-model-failed', e => toast(`Couldn't download the 3D model of ${(e as CustomEvent<string>).detail}, so it is drawn in plain shapes. Check the connection${location.hostname === 'volartech.github.io' ? ', and open SHIPSHAPE from its new address' : ''}.`,
   location.hostname === 'volartech.github.io' ? { label: 'OPEN', run: () => location.assign('https://shipshape.skipjack.app/') } : undefined, 9000));
 import type { View3D } from './view3d/view';
@@ -189,7 +190,7 @@ function showLoading() {
     if (on) { b.setAttribute('aria-busy', 'true'); w.dataset.was ??= w.textContent!; w.textContent = `Loading chart… ${far}`; }
     else if (w.dataset.was !== undefined) { b.removeAttribute('aria-busy'); w.textContent = w.dataset.was; delete w.dataset.was; }
   });
-  const box = $('loading'); box.hidden = !loading || !$('sheet').hidden;
+  const box = $('loading'); box.hidden = !loading || !sheet.hidden;
   if (loading) { const t = `Loading the chart: ${loading.name}`; if ($('loading-what').textContent !== t) $('loading-what').textContent = t; $('loading-far').textContent = far; loadShow = window.setTimeout(showLoading, 120); }
 }
 /** Give up on a place still being fetched, if there is one on screen to stay in. */
@@ -228,7 +229,7 @@ async function openScenario(sc: Scenario, { at, ship: shipId = S.shipId, keep = 
         if (seq !== openSeq) return false;
         console.error(err);
         said = `Could not load the chart for ${sc.name} (${navigator.onLine ? (err as Error)?.message ?? err : 'no connection'}). Check the connection and pick it again.`;
-        toast(said);
+        answer(said, 12000);
         if (S.rt) { done(); return false; }
         sc = SCENARIOS.find(s => !s.needsData && canStart(s, sp)) ?? homeOf(sp);     // nothing on screen yet: somewhere that needs no download
         break;
@@ -966,7 +967,7 @@ $('ais-map').addEventListener('pointerdown', e => {
 });
 $('b-retraffic').onclick = () => {
   if (S.traffic.level === 'off') { S.traffic.level = 'light'; uiSyncs.forEach(f => f()); }
-  S.traffic.seed = (Math.random() * 2 ** 31) >>> 0; setRandomTraffic(); toast('New traffic.');
+  S.traffic.seed = (Math.random() * 2 ** 31) >>> 0; setRandomTraffic(); answer('New traffic.');
 };
 // ---------------------------------------------------------------- berth editor
 type AnyEdit = EditMode | 'shipfender';
@@ -1062,9 +1063,9 @@ function pickBerth(id: string | null, side: -1 | 1) {
   S.berth.pick = id ? { sc: S.sc.id, id, side } : null;
   S.berth.target = targetFor(S.sc);
   const ms = (S.berth.target?.side ?? side) as -1 | 1;
-  if (S.rt.lines.length && S.rt.linesRigged !== 0 && S.rt.lines[0].fair[1] * ms < 0 && !S.rt.setMooringSide(ms)) toast('Lines are fast on the other side: let them go to rig them on this side.');
+  if (S.rt.lines.length && S.rt.linesRigged !== 0 && S.rt.lines[0].fair[1] * ms < 0 && !S.rt.setMooringSide(ms)) answer('Lines are fast on the other side: let them go to rig them on this side.');
   if (!S.rt.lines.length && S.sc.bollards.length) S.rt.setMooringSide(ms);
-  if (S.rt.tugs.length && S.rt.tugs[0].side !== -ms && !S.rt.setTugSide(-ms as -1 | 1)) toast('The tugs are working: stop them to send them round to the other side.');
+  if (S.rt.tugs.length && S.rt.tugs[0].side !== -ms && !S.rt.setTugSide(-ms as -1 | 1)) answer('The tugs are working: stop them to send them round to the other side.');
   $('b-lines').hidden = !S.rt.lines.length;
   buildLines(); buildTugs();
 }
@@ -1238,7 +1239,12 @@ initFold(relayout);
 const pressable = (el: HTMLElement, fn: () => void) => { el.onclick = fn; el.onkeydown = e => { if (e.target === el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (!e.repeat) fn(); } }; };
 pressable(hudEl, toggleHud);
 pressable($('legend'), () => { legendOpen = !legendOpen; updateLegend(); });
-$('b-menu').onclick = () => { $('sheet').hidden = false; pause.add('menu'); syncButtons(); startSheetWork(); setTimeout(drawPosterPlots, 30); };
+const sheet = $<HTMLDialogElement>('sheet');
+$('b-menu').onclick = () => {
+  if (sheet.open) return;
+  sheet.hidden = false; sheet.showModal(); $('mt-' + menu.tab).focus({ preventScroll: true }); sheet.scrollTop = menu.top[menu.tab] ?? 0;
+  pause.add('menu'); syncButtons(); startSheetWork(); setTimeout(drawPosterPlots, 30);
+};
 // A slider in the menu jumps to a finger as it lands. When that turns out to be the start of a scroll, it goes back.
 let landed: { el: HTMLInputElement; was: string } | null = null;
 document.addEventListener('pointerdown', e => {
@@ -1250,13 +1256,18 @@ document.addEventListener('pointercancel', () => {
 }, true);
 // the menu may be enlarged with two fingers; while the page is, the readouts and the tray let it be made smaller again
 visualViewport?.addEventListener('resize', () => $('app').classList.toggle('zoomed', visualViewport!.scale > 1.01));
-function closeSheet() {
-  if ($('sheet').hidden) return;
-  $('sheet').hidden = true; pause.drop('menu'); syncButtons();
+/** Shut it. The focus goes to MENU when it was closed by hand, and to the chart when it opened a place or a ship. */
+function closeSheet(byHand = false) {
+  if (sheet.hidden) return;
+  menu.top[menu.tab] = sheet.scrollTop; answered();
+  sheet.close(); sheet.hidden = true; pause.drop('menu'); syncButtons();
+  $(byHand ? 'b-menu' : 'map').focus({ preventScroll: true });
 }
 // closed by hand while a place is still being fetched: she stays where she is
-const dismissSheet = () => { cancelLoad(); closeSheet(); };
+const dismissSheet = () => { cancelLoad(); closeSheet(true); };
 $('b-close').onclick = dismissSheet;
+sheet.oncancel = e => { if (e.target === sheet) { e.preventDefault(); dismissSheet(); } };      // Back on a phone
+sheet.onclose = e => { if (e.target === sheet) dismissSheet(); };                               // the browser shut it
 
 const keys = new Set<string>();
 /** What the focused element does with keys itself. A click leaves the focus on a button, so letters must still work there. */
@@ -1269,12 +1280,12 @@ const keyClass = (t: EventTarget | null): KeyClass => {
   return 'none';
 };
 /** Something is open over the bridge: the keys belong to it. */
-const sheetOpen = () => welcomeOpen() || helpOpen() || askOpen() || !$('sheet').hidden, modalOpen = () => sheetOpen() || !$('start-bar').hidden;
+const sheetOpen = () => welcomeOpen() || helpOpen() || askOpen() || !sheet.hidden, modalOpen = () => sheetOpen() || !$('start-bar').hidden;
 /** Esc: the topmost thing that can be closed. The first-run card has to be answered. */
 function closeTopmost() {
   if (helpOpen() || askOpen()) return;                                 // the browser closes it
   if (welcomeOpen()) return;                              // it closes itself, for those who have read it before
-  if (!$('sheet').hidden) dismissSheet();
+  if (!sheet.hidden) dismissSheet();
   else if (startPick.on) closeStartPick();
   else document.querySelector<HTMLElement>('.panel:not([hidden]) [data-close]')?.click();
 }
@@ -1291,7 +1302,7 @@ const HELD = new Set(['w', 'a', 's', 'd', 'i', 'j', 'k', 'l', 'q', 'e', 'arrowup
 addEventListener('keydown', e => {
   if (e.metaKey || ((e.ctrlKey || e.altKey) && !e.getModifierState('AltGraph'))) return;   // the browser's and the system's; AltGr types [ and ] on many keyboards
   const k = e.key.toLowerCase(), cls = keyClass(e.target);
-  if (k === 'escape') { if (!(cls === 'text' && (e.target as HTMLInputElement).value && (e.target as HTMLInputElement).type === 'search')) closeTopmost(); return; }
+  if (k === 'escape') { closeTopmost(); return; }
   if (modalOpen()) return;                                // native keys go on working inside it
   if (cls === 'text') return;
   if (cls === 'activator' && (k === ' ' || k === 'enter')) return;
@@ -1343,7 +1354,7 @@ function keyControl(dt: number) {
 
 // ---------------------------------------------------------------- sheet
 /** The menu: three tabs (Ships, Places, Settings), collapsible groups and a search box over the two lists. */
-const menu = { tab: 'ships' as 'ships' | 'places' | 'settings', open: {} as Record<string, boolean>, q: '' };
+const menu = { tab: 'ships' as 'ships' | 'places' | 'settings', open: {} as Record<string, boolean>, q: '', top: {} as Record<string, number> };
 const SHIP_GROUPS = ['Cruise ships and yachts', 'Ferries', 'Cargo ships', 'Tugs', 'Offshore', 'Special ships'];
 const shipGroup = (sp: ShipSpec) => { const t = sp.type ?? 'cruise'; return /cruise|yacht/.test(t) ? 0 : /ferry|ropax/.test(t) ? 1 : /tanker|container|bulk|gas/.test(t) ? 2 : /tug/.test(t) ? 3 : /psv|ahts/.test(t) ? 4 : 5; };
 /** A collapsible group in a list; it opens by itself when it holds the current choice, until the player says otherwise. */
@@ -1355,12 +1366,15 @@ function menuGroup(box: HTMLElement, key: string, title: string, count: number, 
   box.appendChild(d);
   return d.lastElementChild as HTMLElement;
 }
+const markMenuTab = tabRow($('menu-tabs'), t => setMenuTab(t as typeof menu.tab));
 function setMenuTab(t: typeof menu.tab) {
-  if (t !== menu.tab) $('sheet').scrollTop = 0;
-  menu.tab = t; $('sheet').dataset.tab = t;
-  document.querySelectorAll<HTMLElement>('.tabs [role=tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
+  const was = menu.tab; if (sheet.open) menu.top[was] = sheet.scrollTop;
+  menu.tab = t; sheet.dataset.tab = t;
+  for (const id of ['ships', 'places', 'settings']) $('pane-' + id).hidden = id !== t;
+  markMenuTab(t, $('pane-' + t));
   const q = $<HTMLInputElement>('menu-q'); q.placeholder = t === 'places' ? 'Search places' : 'Search ships';
   filterMenu();
+  if (t !== was) sheet.scrollTop = menu.top[t] ?? 0;      // each tab where it was left
 }
 /** The search box: hide what does not match, open every group that still has something in it. */
 function filterMenu() {
@@ -1382,7 +1396,9 @@ function filterMenu() {
   $('menu-n').textContent = q ? `${of(found[0], 'ship')} · ${of(found[1], 'place')}` : '';
   $('menu-qx').hidden = !menu.q;
 }
-$('menu-qx').onclick = () => { const q = $<HTMLInputElement>('menu-q'); q.value = menu.q = ''; filterMenu(); q.focus(); };
+const clearSearch = () => { const q = $<HTMLInputElement>('menu-q'); q.value = menu.q = ''; filterMenu(); q.focus(); };
+$('menu-qx').onclick = clearSearch;
+$('menu-q').onkeydown = e => { if (e.key === 'Escape' && menu.q) { e.preventDefault(); e.stopPropagation(); clearSearch(); } };     // the first Esc empties it, the next shuts the menu
 /** The places to begin with, and the ship each opens with; they stand in their own groups too. */
 const START = 'place:start', START_HERE: [string, string][] = [[EASY.scenario, EASY.ship], ['mbm-practice', 'my50'], ['swing', 'spirit']];
 let rowId = 0;
@@ -1403,8 +1419,6 @@ function menuRow(o: { title: string; line: string; chips: string[]; who?: string
   if (o.more) { const d = document.createElement('details'); d.className = 'more-of'; d.innerHTML = `<summary aria-label="More about ${o.title}">More</summary><p>${o.more}</p>`; row.append(d); }
   return row;
 }
-document.querySelectorAll<HTMLElement>('details.sec:not([data-tab])').forEach(d => (d.dataset.tab = 'settings'));
-document.querySelectorAll<HTMLElement>('.tabs [role=tab]').forEach(b => (b.onclick = () => setMenuTab(b.dataset.tab as typeof menu.tab)));
 $('ship-more').onclick = () => { const b = $('ship-more'); b.setAttribute('aria-expanded', String(b.getAttribute('aria-expanded') !== 'true')); };
 $<HTMLInputElement>('menu-q').oninput = e => { menu.q = (e.target as HTMLInputElement).value; filterMenu(); };
 
@@ -1486,15 +1500,15 @@ const syncers = [
 $('b-link').hidden = location.protocol === 'file:';
 $('b-link').onclick = async () => {
   const url = new URL(linkTo(S.sc, SHIP.id, S.env), location.href).href;
-  try { await navigator.clipboard.writeText(url); toast('Link copied. Whoever opens it starts here, with this ship and this weather.'); }
-  catch { toast(`Copy this link: ${url}`, undefined, 0); }
+  try { await navigator.clipboard.writeText(url); answer('Link copied. Whoever opens it starts here, with this ship and this weather.'); }
+  catch { answer(`Copy this link: ${url}`, 0); }
 };
 // where the tide is now: it moves the tide (and its stream) on to that point at once
 ($('s-tide') as HTMLSelectElement).onchange = e => {
   const id = (e.target as HTMLSelectElement).value as TideStage, st = TIDE_STAGES.find(x => x.id === id);
   if (!st || !S.sc.levels) return;
   S.env.tide = id; S.sc.levels.tideT0 = st.t0 - S.rt.state.t;
-  applyEnv(); toast(`Tide: ${st.name.toLowerCase()}.`);
+  applyEnv(); answer(`Tide: ${st.name.toLowerCase()}.`);
 };
 ($('s-gu') as HTMLInputElement).onchange = e => { S.env.gusts = (e.target as HTMLInputElement).checked; applyEnv(); };
 ($('s-static') as HTMLInputElement).onchange = e => { S.pred.staticArc = (e.target as HTMLInputElement).checked; };
@@ -1627,7 +1641,7 @@ function frame(now: number) {
   if (!measured && pace.slow !== null) { pace.reset(); showSpeed(); }
   updateAudio(dtReal);
   // sheet open: nothing on the chart is visible, save the battery
-  if (!$('sheet').hidden) return;
+  if (!sheet.hidden) return;
   // paused: redraw at ~12 fps (pan/zoom still responsive enough)
   drawT -= dtReal;
   if (S.paused && drawT > 0) return;
@@ -1749,7 +1763,7 @@ if (qGuide) {
 initGuide({
   placePanels,
   closeOthers: () => { onlyPanel(null); },
-  openMenu: () => { if ($('sheet').hidden) $('b-menu').click(); },
+  openMenu: () => { if (sheet.hidden) $('b-menu').click(); },
   startExercise,
 });
 // nothing asked for in the address: on where she was last time

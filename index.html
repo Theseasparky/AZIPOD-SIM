@@ -42,7 +42,7 @@
 </noscript>
 <main id="app" aria-label="SHIPSHAPE ship-handling simulator">
 <a class="skip-read" href="about/">Skip the simulator: read about SHIPSHAPE, its ships and the training guide</a>
-  <canvas id="map" aria-label="Harbour chart with own ship and predictions"></canvas>
+  <canvas id="map" tabindex="-1" aria-label="Harbour chart with own ship and predictions"></canvas>
   <section id="v3d" hidden aria-label="Out-of-the-window 3D view">
     <canvas id="c3d"></canvas>
     <span class="v3d-tag" id="v3d-tag"></span>
@@ -260,28 +260,34 @@
     </div>
   </dialog>
 
-  <section class="sheet" id="sheet" data-tab="ships" hidden>
+  <dialog class="sheet" id="sheet" data-tab="ships" aria-label="Menu" hidden>
     <div class="sheet-inner">
       <div class="sheet-top">
       <div class="sheet-head">
         <h1>SHIPSHAPE</h1>
         <button id="b-close" class="cb">Close</button>
       </div>
-      <div class="tabs" role="tablist" aria-label="Menu sections">
-        <button role="tab" data-tab="ships" aria-selected="true">Ships</button>
-        <button role="tab" data-tab="places" aria-selected="false">Places</button>
-        <button role="tab" data-tab="settings" aria-selected="false">Settings</button>
+      <div class="tabs" id="menu-tabs" role="tablist" aria-label="Menu sections">
+        <button role="tab" id="mt-ships" data-tab="ships" aria-controls="pane-ships" aria-selected="true">Ships</button>
+        <button role="tab" id="mt-places" data-tab="places" aria-controls="pane-places" aria-selected="false" tabindex="-1">Places</button>
+        <button role="tab" id="mt-settings" data-tab="settings" aria-controls="pane-settings" aria-selected="false" tabindex="-1">Settings</button>
       </div>
       <div class="find"><input type="search" id="menu-q" class="pick" placeholder="Search ships" aria-label="Search ships and places" autocomplete="off" aria-describedby="menu-n" /><button class="x" id="menu-qx" aria-label="Clear the search" hidden>×</button><span id="menu-n" role="status"></span></div>
+      <p class="say" id="menu-say" role="status"></p>
       </div>
       <p class="ship"><b id="ship-now"></b> <button class="lnk" id="ship-more" aria-expanded="false" aria-controls="shipline">Particulars</button><span id="shipline"></span></p>
 
-      <details class="sec" data-tab="ships" open><summary><h2>Ship</h2></summary>
+      <div class="pane" id="pane-ships" role="tabpanel" aria-labelledby="mt-ships">
+      <details class="sec" open><summary><h2>Ship</h2></summary>
       <div id="ships" class="scen ships"></div>
       </details>
-      <details class="sec" data-tab="places" open><summary><h2>Scenario</h2></summary>
+      </div>
+      <div class="pane" id="pane-places" role="tabpanel" aria-labelledby="mt-places" hidden>
+      <details class="sec" open><summary><h2>Scenario</h2></summary>
       <div id="scenarios" class="scen"></div>
       </details>
+      </div>
+      <div class="pane" id="pane-settings" role="tabpanel" aria-labelledby="mt-settings" hidden>
       <details class="sec"><summary><h2>Environment</h2></summary>
       <div class="env-grid">
         <label for="s-ws">Wind speed <output id="o-ws"></output></label><input type="range" id="s-ws" min="0" max="45" step="1" />
@@ -410,8 +416,9 @@
       <details class="sec"><summary><h2>Model</h2></summary>
       <div class="model" id="model"></div>
       </details>
+      </div>
     </div>
-  </section>
+  </dialog>
 </main>
 <script type="module" src="/src/main.ts"></script>
 </body>

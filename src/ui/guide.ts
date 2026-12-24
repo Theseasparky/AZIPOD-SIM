@@ -4,7 +4,7 @@ import { S } from './state';
 import { tabRow } from './tabs';
 import { SCENARIOS } from '../scenarios';
 import { SHIP, SHIPS } from '../physics/ship';
-import { toast } from '../app';
+import { answer, toast } from '../app';
 import { joyLimits } from '../physics/allocation';
 import type { JoyInput } from '../physics/allocation';
 import { thrusterEff } from '../physics/sim';
@@ -378,7 +378,7 @@ export function initGuide(h: typeof hooks) {
   ($('g-steps') as HTMLInputElement).onchange = e => { g.steps = (e.target as HTMLInputElement).checked; if (!g.steps) session = null; if (panelOpen()) render(); syncMenu(); };
   ($('g-vec') as HTMLInputElement).onchange = e => { g.vectors = (e.target as HTMLInputElement).checked; if (!g.vectors) { g.ghost = null; g.tugs = null; haveStick = false; needIndep = false; } showBtGhost(); showTugGhost(); syncMenu(); };
   $('seg-glevel').querySelectorAll('button').forEach(b => ((b as HTMLButtonElement).onclick = () => { g.level = b.dataset.v as Level; syncMenu(); if (panelOpen()) render(); }));
-  $('g-forget').onclick = () => { g.seen.clear(); coach.reset(); syncMenu(); toast('Every tip can show again.'); };
+  $('g-forget').onclick = () => { g.seen.clear(); coach.reset(); syncMenu(); answer('Every tip can show again.'); };
   $('p-coach').addEventListener('click', e => { const a = (e.target as HTMLElement).closest('button')?.dataset.a; if (a) onButton(a); });      // the buttons in the list and the row below it
   mark = tabRow($('coach-tabs'), t => { byTip = false; show(t as Tab); }) as typeof mark;
   $('coach-draft').hidden = !UNREAD;

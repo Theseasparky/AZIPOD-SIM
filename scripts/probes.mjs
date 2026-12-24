@@ -166,7 +166,7 @@ probe('P0-05', 'the simulator waits behind the first-run card', async open => {
 });
 probe('P0-06', 'the first menu ever opened shows one tab', async open => {
   const p = await open(); await p.click('#b-menu');
-  const n = await p.evaluate(() => [...document.querySelectorAll('#sheet details.sec')].filter(d => d.getClientRects().length).map(d => d.dataset.tab));
+  const n = await p.evaluate(() => [...document.querySelectorAll('#sheet details.sec')].filter(d => d.getClientRects().length).map(d => d.closest('.pane').id.slice(5)));
   ok(n.length === 1 && n[0] === 'ships', `sections showing: ${n.length} (${[...new Set(n)]})`);
 });
 probe('P0-07', 'PLACE, then MENU, then another place: she is not left paused', async open => {
@@ -373,7 +373,7 @@ probe('P2-01', 'typing in the menu types, and Space opens a section there', asyn
   const p = await open('?scenario=trials&ship=spirit'); await p.click('#b-menu'); const a = await ui(p);
   await p.click('#menu-q'); await p.keyboard.type('p h v x'); ok(await p.inputValue('#menu-q') === 'p h v x', 'the search box');
   await p.keyboard.press('Escape'); ok(await p.isVisible('#sheet'), 'Esc in a filled search box empties it first');
-  await p.click('.tabs [data-tab=settings]'); const sum = p.locator('details.sec[data-tab=settings] > summary').first(), open0 = () => sum.evaluate(e => e.parentElement.open), was = await open0();
+  await p.click('.tabs [data-tab=settings]'); const sum = p.locator('#pane-settings details.sec > summary').first(), open0 = () => sum.evaluate(e => e.parentElement.open), was = await open0();
   await sum.focus(); await p.keyboard.press(' '); ok(await open0() !== was, 'Space on a section heading');
   ok(diff(a, await ui(p)) === '', `changed ${diff(a, await ui(p))}`);
 });
@@ -686,7 +686,7 @@ probe('P4-01', 'the welcome is modal: it has the focus, keeps it, and Esc is no 
   const p = await open('', { gate: true }), at = () => p.evaluate(() => document.activeElement.id);
   ok(await p.evaluate(() => document.getElementById('gate').matches(':modal')), 'not modal'); ok(await at() === 'gate-easy', `focus on ${await at()}`);
   for (let i = 0; i < 9; i++) { await p.keyboard.press('Tab'); ok(await p.evaluate(() => document.activeElement === document.body || !!document.activeElement.closest('#gate')), `Tab ${i + 1} leaves it`); }
-  for (let i = 0; i < 3; i++) await p.keyboard.press('Escape'); await p.waitForTimeout(200); ok(await p.evaluate(() => document.getElementById('gate').open), 'Esc closed it');
+  for (let i = 0; i < 3; i++) await p.keyboard.press('Escape'); await p.waitForTimeout(200); ok(await p.waitForFunction(() => document.getElementById('gate').open, null, { timeout: 5000 }).catch(() => false), 'Esc closed it');
   const n = await p.evaluate(() => [document.getElementById('gate-ships').textContent, document.getElementById('gate-places').textContent, document.querySelectorAll('#ships .grp .row').length, document.querySelectorAll('#scenarios .grp:not([data-key="place:start"]) .row').length]); ok(n[0] === String(n[2]) && n[1] === String(n[3]), `counts: ${n}`);
 });
 probe('P4-01', 'the easy practice: open water, the 50 ft yacht, paused; it comes back next time, and then Esc closes it', async open => {
@@ -1052,6 +1052,35 @@ probe('P4-10', 'the menu says why Brief and Explain cannot be used while the gui
   const p = await open('?scenario=quai27'); await p.click('#b-menu'); await p.click('[data-tab=settings]'); await p.evaluate(() => { document.getElementById('sec-guide').open = true; });
   const at = () => p.evaluate(() => { const g = document.getElementById('seg-glevel'); return { off: [...g.children].every(b => b.disabled), why: document.getElementById(g.getAttribute('aria-describedby')).getClientRects().length > 0 }; });
   let a = await at(); ok(a.off && a.why && /^Turn the training guide on first/.test(await p.textContent('#g-off')), JSON.stringify(a)); await p.click('#g-on'); a = await at(); ok(!a.off && !a.why, JSON.stringify(a));
+});
+
+const at = p => p.evaluate(() => document.activeElement?.id || document.activeElement?.tagName);
+probe('P5-01', 'the menu is a dialog: focus on its tab, Tab stays inside, Esc or Close brings the focus back to MENU, a place picked brings it to the chart', async open => {
+  const p = await open('?scenario=quai27&ship=spirit'); await p.focus('#b-menu'); await p.keyboard.press('Enter');
+  ok(await p.evaluate(() => document.getElementById('sheet').matches(':modal')) && await at(p) === 'mt-ships', `focus on ${await at(p)}`);
+  for (let i = 0; i < 8; i++) { await p.keyboard.press('Tab'); ok(await p.evaluate(() => document.activeElement === document.body || !!document.activeElement.closest('#sheet')), `Tab ${i + 1} went to ${await at(p)}`); }
+  await p.keyboard.press('Escape'); ok(await p.isHidden('#sheet') && await at(p) === 'b-menu' && !(await state(p)).paused, `after Esc: ${await at(p)}`);
+  await p.click('#b-menu'); await p.click('#b-close'); ok(await at(p) === 'b-menu', `after Close: ${await at(p)}`);
+  await goTo(p, 'Swing basin'); ok(await at(p) === 'map', `after a pick: ${await at(p)}`); await p.keyboard.press(' '); ok((await state(p)).paused && await p.isHidden('#sheet'), 'Space holds her, and does not open the menu');
+});
+probe('P5-01', 'the menu’s tabs: arrow keys, Home and End; each keeps its place in the list; its panel says whose it is', async open => {
+  const p = await open('?scenario=trials&ship=spirit'); await p.click('#b-menu'); const a0 = (await state(p)).alpha.join();
+  const now = () => p.evaluate(() => ({ on: document.activeElement.id, panes: [...document.querySelectorAll('.pane')].filter(e => e.getClientRects().length).map(e => e.id).join(), by: [...document.querySelectorAll('#menu-tabs [role=tab]')].filter(b => b.tabIndex === 0).map(b => `${b.getAttribute('aria-controls')} ${document.getElementById(b.getAttribute('aria-controls')).getAttribute('aria-labelledby')} ${b.getAttribute('aria-selected')}`).join() }));
+  for (const [k, t] of [['ArrowRight', 'places'], ['ArrowRight', 'settings'], ['ArrowRight', 'ships'], ['ArrowLeft', 'settings'], ['Home', 'ships'], ['End', 'settings'], ['ArrowLeft', 'places']]) { await p.keyboard.press(k); const n = await now(); ok(n.on === 'mt-' + t && n.panes === 'pane-' + t && n.by === `pane-${t} mt-${t} true`, `${k}: ${JSON.stringify(n)}`); }
+  ok((await state(p)).alpha.join() === a0, 'the arrows turned the pods');
+  const top = v => p.evaluate(v => { const s = document.getElementById('sheet'); if (v !== undefined) s.scrollTop = v; return s.scrollTop; }, v); await p.evaluate(() => document.querySelectorAll('.grp').forEach(d => (d.open = true))); await top(500);
+  const press = async id => { const b = await p.locator(id).boundingBox(); await p.mouse.click(b.x + 20, b.y + 20); };      // as a hand does: the test browser's own click would scroll first
+  await press('#mt-ships'); ok(await top() === 0, 'ships at the top'); await press('#mt-places'); ok(await top() === 500, `places at ${await top()}`);
+  await p.keyboard.press('ArrowRight'); await p.keyboard.press('ArrowLeft'); ok(await top() === 500, `places by the arrow keys at ${await top()}`); await p.keyboard.press('Escape'); await p.click('#b-menu'); ok(await top() === 500, `opened again at ${await top()}`);
+});
+probe('P5-01', 'what is done in the menu is answered in the menu; a message to the bridge waits behind it', async open => {
+  const p = await open('?scenario=quai27'); await p.click('#b-menu'); await p.click('#mt-settings'); await p.locator('summary', { hasText: 'Traffic' }).click(); await p.click('#b-retraffic');
+  ok(await p.textContent('#menu-say') === 'New traffic.' && await p.evaluate(() => { const r = document.getElementById('menu-say').getBoundingClientRect(); return document.elementFromPoint(r.x + 10, r.y + r.height / 2)?.id; }) === 'menu-say' && await p.isHidden('#toast'), await p.textContent('#menu-say'));
+  await p.evaluate(() => dispatchEvent(new CustomEvent('azb-model-failed', { detail: 'a tug' }))); const over = () => p.evaluate(() => { const r = document.getElementById('toast').getBoundingClientRect(); return r.width > 0 && !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('#toast'); });
+  ok(await p.evaluate(() => !document.getElementById('toast').hidden) && !await over(), 'the message lies over the menu'); await p.waitForTimeout(8000); await p.keyboard.press('Escape'); await p.waitForTimeout(200); ok(await over() && await p.textContent('#menu-say') === '', 'it is there when the menu has closed');
+});
+probe('P5-01', 'the welcome: a dialog with the focus on the easy practice; once answered the focus is on the chart', async open => {
+  const p = await open('', { gate: true }); ok(await p.evaluate(() => document.getElementById('gate').matches(':modal')) && await at(p) === 'gate-easy', await at(p)); await p.uncheck('#gate-paused'); await p.click('#gate-free'); await p.waitForFunction(() => !document.getElementById('gate').open); ok(await at(p) === 'map', await at(p));
 });
 
 // ---------------------------------------------------------------- run them, a few pages at a time

@@ -22,8 +22,18 @@ export function toast(text: string, action?: { label: string; run: () => void },
   $('toast-x').onclick = () => { $('toast').hidden = true; closed?.(); };
   $('toast').hidden = false; delete $('toast').dataset.on;
   clearTimeout(toastTimer);
-  if (ms > 0) toastTimer = window.setTimeout(() => ($('toast').hidden = true), ms);
+  // behind the menu or another dialog nobody can read it: its time begins when that has closed
+  const gone = () => { if (document.querySelector('dialog[open]')) toastTimer = window.setTimeout(gone, ms); else $('toast').hidden = true; };
+  if (ms > 0) toastTimer = window.setTimeout(gone, ms);
 }
+let sayTimer = 0;
+/** What came of something done in the menu: said there while it is open, else as a message over the chart. */
+export function answer(text: string, ms = 6000) {
+  if (!($('sheet') as HTMLDialogElement).open) return toast(text, undefined, ms);
+  $('menu-say').textContent = text; clearTimeout(sayTimer);
+  if (ms > 0) sayTimer = window.setTimeout(() => ($('menu-say').textContent = ''), ms);
+}
+export const answered = () => { clearTimeout(sayTimer); $('menu-say').textContent = ''; };
 
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true;

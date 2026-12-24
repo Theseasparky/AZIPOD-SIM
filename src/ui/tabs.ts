@@ -8,7 +8,7 @@ export function tabRow(list: HTMLElement, pick: (id: string) => void) {
     const to = i < 0 ? -1 : { ArrowRight: (i + 1) % n, ArrowLeft: (i + n - 1) % n, Home: 0, End: n - 1 }[e.key] ?? -1;
     if (to < 0) return;
     e.preventDefault(); e.stopPropagation();
-    pick(tabs[to].dataset.tab!); tabs[to].focus();
+    pick(tabs[to].dataset.tab!); tabs[to].focus({ preventScroll: true });
   });
   /** Show which one is open; `pane` is what it opens. */
   return (id: string, pane: HTMLElement) => {
