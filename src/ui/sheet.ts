@@ -8,7 +8,7 @@ import type { TrialResult } from '../physics/trials';
 import { C } from './draw';
 
 const $ = (id: string) => document.getElementById(id)!;
-const f = (x: number, d = 0) => x.toFixed(d);
+const f = (x: number, d = 0) => (Number.isFinite(x) ? x.toFixed(d) : '—');
 
 let lastPoster: Poster | null = null;
 export function renderPoster(p: Poster) {
@@ -77,9 +77,13 @@ function plot(id: string, paths: Path[], cols: string[]) {
 }
 
 export function renderValidation(v: { rows: ValRow[]; serviceKn: number; approachRpm: number; rankOk: boolean }, mmg?: Manoeuvre[] | null) {
-  const mm = mmg ? `<p class="note"><b>${SHIP.name}: this simulator against the published MMG model.</b> The hull, propeller and rudder coefficients are the KVLCC2 captive-test values of Yasukawa &amp; Yoshimura (2015). An independent implementation of their equations (no code shared with the simulator) and the simulator run the same manoeuvres from 15.5 kn at constant propeller revolutions, rudder at 2.32 °/s.</p>
-    <div class="tw"><table class="trials"><tr><td class="n">Manoeuvre</td><td class="n">MMG</td><td class="n">Simulator</td><td class="n">Diff.</td></tr>${mmg.map(r => `<tr><td>${r.label}</td><td>${f(r.ref, 2)} ${r.unit}</td><td>${f(r.sim, 2)} ${r.unit}</td><td class="${Math.abs(r.sim - r.ref) <= 0.03 * Math.abs(r.ref) + 0.3 ? 'pass' : 'fail'}">${r.sim >= r.ref ? '+' : ''}${f((r.sim - r.ref) / r.ref * 100, 1)} %</td></tr>`).join('')}</table></div>
-    <p class="note">The rudder normal force in the simulator is capped where a real rudder stalls (about 35° effective angle for this one); the published model has no stall, so the two part only when the inflow angle is very large. Below about 1.5 m/s, at drift beyond about 35° and in very tight turns the simulator hands over from the MMG polynomials to its low-speed cross-flow model, which the MMG coefficients were never measured for.</p><h3>Azipod stopping tests (277 m)</h3>` : '';
+  // how far apart, signed; nothing to say where either never got there
+  const diff = (r: Manoeuvre) => (Number.isFinite(r.sim - r.ref) ? `<td class="${Math.abs(r.sim - r.ref) <= 0.03 * Math.abs(r.ref) + 0.3 ? 'pass' : 'fail'}">${r.sim >= r.ref ? '+' : ''}${f((r.sim - r.ref) / r.ref * 100, 1)} %</td>` : '<td>—</td>');
+  const src = SHIP.mmg?.source, stop277 = '<h3>Azipod stopping tests (277 m)</h3>';
+  const mm = mmg ? `<p class="note"><b>${SHIP.name}: this simulator against the published MMG model.</b> Hull coefficients: ${src}. An independent implementation of the MMG standard method (Yasukawa &amp; Yoshimura 2015; no code shared with the simulator) and the simulator run the same manoeuvres from 15.5 kn at constant propeller revolutions, rudder at ${f(SHIP.pods[0].shaft!.rudder!.rate / DEG, 2)} °/s.</p>
+    <div class="tw"><table class="trials"><tr><td class="n">Manoeuvre</td><td class="n">MMG</td><td class="n">Simulator</td><td class="n">Diff.</td></tr>${mmg.map(r => `<tr><td>${r.label}</td><td>${f(r.ref, 2)} ${r.unit}</td><td>${f(r.sim, 2)} ${r.unit}</td>${diff(r)}</tr>`).join('')}</table></div>
+    <p class="note">The rudder normal force in the simulator is capped where a real rudder stalls (about 35° effective angle for this one); the published model has no stall, so the two part only when the inflow angle is very large. Below about 1.5 m/s, at drift beyond about 35° and in very tight turns the simulator hands over from the MMG polynomials to its low-speed cross-flow model, which the MMG coefficients were never measured for.</p>${stop277}`
+    : src ? `<p class="note"><b>${SHIP.name}.</b> Hull coefficients: ${src}. The side-by-side run against the published MMG model is not available for this ship: that model has one propeller and one rudder.</p>${stop277}` : '';
   const max = Math.max(...v.rows.map(r => Math.max(r.published, r.model)));
   const rows = v.rows.map(r => {
     const ok = Math.abs(r.err) <= 0.15, mid = Math.abs(r.err) <= 0.3;
@@ -93,6 +97,11 @@ export function renderValidation(v: { rows: ValRow[]; serviceKn: number; approac
     <p class="note">Methods that reverse the propellers land within 5 %. Swinging the pods through 180° stops about 20 % long. The two cases that hold rpm with the pods athwartships stop 50–65 % long: the model still under-predicts the braking force of a working propeller in pure cross-flow, which makes the pods-across method look less effective here than in the tank. The paper leaves the rpm after the swing and for the reversal open; this run reads both as full rpm.</p>`;
 }
 
+/** A section that could not be worked out for this ship. */
+export function renderNone(id: 'poster' | 'validation' | 'trials') {
+  const text = 'Not available for this ship.';
+  $(id).innerHTML = id === 'trials' ? `<tbody><tr><td>${text}</td></tr></tbody>` : `<p class="note">${text}</p>`;
+}
 export function renderTrials(deep: TrialResult[], shallow: TrialResult[], depth: number) {
   const byKey = new Map(shallow.map(r => [r.key, r] as [string, TrialResult]));
   $('trials').innerHTML = `<thead><tr><td></td><td class="n">Deep</td><td class="n">h/T ${f(depth / SHIP.T, 1)}</td><td class="n">IMO</td></tr></thead><tbody>` +

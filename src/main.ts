@@ -38,7 +38,7 @@ onFeel(uiTick);
 import { pause, S, SPEEDS, ghostInterval } from './ui/state';
 import { sanitizeSettings, type Settings } from './ui/settings-schema';
 import * as D from './ui/draw';
-import { renderModel, renderPoster, renderTrials, renderValidation, drawPosterPlots } from './ui/sheet';
+import { renderModel, renderNone, renderPoster, renderTrials, renderValidation, drawPosterPlots } from './ui/sheet';
 import PredictWorker from './predict.worker?worker&inline';
 import TrialsWorker from './trials.worker?worker&inline';
 
@@ -71,7 +71,7 @@ function loadScenario(sc: Scenario, at?: { n: number; e: number; psi: number; kn
   S.berth.target = targetFor(sc);
   if (shipChanged) {
     setHull(buildHull(SHIP.L, SHIP.B, SHIP.xg, SHIP.LOA));
-    sheetStarted = false;                 // pilot card, trials: recompute for this ship
+    sheetStarted = false; sheetWorker?.terminate(); sheetWorker = null;      // pilot card, trials: recompute for this ship
   }
   // the player's own start for this scenario, if they chose one on the chart
   const mine = at ? null : savedStart(sc);
@@ -1320,18 +1320,26 @@ function syncEnvUI() {
 }
 
 
+let sheetWorker: Worker | null = null;
 function startSheetWork() {
   if (sheetStarted) return;
   sheetStarted = true;
-  const w = new TrialsWorker();
-  let got = 0;
+  sheetWorker?.terminate();                               // still at the last ship's: not for this one
+  const SECTIONS = ['poster', 'trials', 'validation'] as const, left = new Set<string>(SECTIONS), w = sheetWorker = new TrialsWorker();
+  for (const id of SECTIONS) $(id).innerHTML = id === 'trials' ? '<tbody><tr><td>Computing…</td></tr></tbody>' : '<p class="note">Computing…</p>';
+  const end = () => { w.terminate(); if (sheetWorker === w) sheetWorker = null; };
   w.onmessage = (e: MessageEvent) => {
-    const d = e.data;
-    if (d.kind === 'poster') renderPoster(d.poster);
-    if (d.kind === 'trials') renderTrials(d.deep, d.shallow, d.depth);
-    if (d.kind === 'validation') renderValidation(d.v, d.mmg);
-    if (++got === 3) w.terminate();
+    const d = e.data, id = d.kind as (typeof SECTIONS)[number];
+    try {
+      if (d.failed) renderNone(id);
+      else if (id === 'poster') renderPoster(d.poster);
+      else if (id === 'trials') renderTrials(d.deep, d.shallow, d.depth);
+      else renderValidation(d.v, d.mmg);
+    } catch (err) { console.error(err); renderNone(id); }
+    left.delete(id);
+    if (!left.size) end();
   };
+  w.onerror = () => { left.forEach(id => renderNone(id as (typeof SECTIONS)[number])); end(); };
   w.postMessage({ shipId: SHIP.id });
 }
 

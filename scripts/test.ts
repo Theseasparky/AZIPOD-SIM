@@ -524,7 +524,7 @@ test('PortMiami: steaming out of the channel onto the charted flats runs her agr
 
 console.log('shaft + rudder ships (KVLCC2)');
 import { SHIPS } from '../src/physics/ship';
-import { runMmgValidation, runPaperValidation } from '../src/physics/validation-mmg';
+import { mmgComparable, runMmgValidation, runPaperValidation } from '../src/physics/validation-mmg';
 import { engines, helm, primeRunning } from '../src/physics/pilot';
 {
   const VL = SHIPS.kvlcc2, vm = new Model(VL, Infinity);
@@ -580,6 +580,10 @@ import { engines, helm, primeRunning } from '../src/physics/pilot';
     const c: Cmd = { pods: [{ alpha: 0, rpm: 0.3 }], bt: 0 };
     updateActuators(VL, st, c, 0.1, out);
     assert.ok(out.msg[0] === 'NO STARTING AIR', out.msg[0]);
+  });
+  test('only a single-screw ship is set beside the one-propeller reference; a zig-zag never reached is not a number, not nothing', () => {
+    assert.deepEqual(Object.values(SHIPS).filter(mmgComparable).map(sp => sp.id), ['kvlcc2']);
+    for (const r of runMmgValidation(SHIPS['push-convoy']).rows) assert.ok(typeof r.ref === 'number' && typeof r.sim === 'number', `${r.key} ${r.ref} ${r.sim}`);
   });
   test('KVLCC2: simulator reproduces the published MMG model (turning, zig-zag) within 3 %', () => {
     const { rows } = runMmgValidation(VL);
