@@ -915,6 +915,10 @@ probe('P4-03', 'Start here opens open water with the small yacht; More shows the
   ok(/crash stop/.test(await row.locator('p').innerText()) && await p.evaluate(() => globalThis.__azb.S.sc.id) === 'miami-terminal-v', 'More'); await row.locator('button').click(); await p.waitForFunction(() => globalThis.__azb.S.sc.id === 'trials');
   ok(await p.evaluate(() => globalThis.__azb.S.rt.spec.id) === 'my50', 'not the yacht');
 });
+probe('P8-5', 'every ship row has her propulsion, size and displacement, and no power is given as 0.0 MW', async open => {
+  const p = await open(); await inMenu(p, 'ships'); const r = await p.evaluate(() => [...document.querySelectorAll('#ships .grp .row')].map(r => ({ t: r.querySelector('button').textContent, line: r.querySelector('span:not(.tags)').textContent, tags: [...r.querySelectorAll('.tags i')].map(i => i.textContent) }))); ok(r.length > 28, `${r.length}`);
+  const bad = r.filter(x => !/^LOA [\d.]+ m · B [\d.]+ m · T [\d.]+ m · /.test(x.line) || /(^|[^\d.])0(\.0)? [Mk]W/.test(x.line) || x.tags.length !== 2 || !/^[\d\u00a0]+ t$/.test(x.tags[1])); ok(!bad.length, JSON.stringify(bad.slice(0, 3)));
+});
 probe('P4-03', 'the search counts ships and places, finds words of the brief, and × clears it', async open => {
   const p = await open(); await inMenu(p, 'places'); await p.fill('#menu-q', 'bascule'); ok(await p.textContent('#menu-n') === '0 ships · 1 place', await p.textContent('#menu-n')); ok(await p.locator('#scenarios .row:visible').count() === 1, 'rows');
   await p.fill('#menu-q', 'tug'); const n = (await p.textContent('#menu-n')).match(/^(\d+) ships · (\d+) places$/); ok(n && +n[2] === await p.locator('#scenarios .row:visible').count(), `${n}`);

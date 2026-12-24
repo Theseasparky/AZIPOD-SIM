@@ -562,7 +562,7 @@ export function propulsionKind(s: ShipSpec) {
 export function propulsionSummary(s: ShipSpec) {
   const parts: string[] = [];
   const by = (k: string) => s.pods.filter(p => (p.kind ?? 'azipod') === k);
-  const mw = (w: number) => `${(w / 1e6).toFixed(w < 10e6 ? 1 : 0)} MW`;
+  const mw = (w: number) => (w < 1e6 ? `${Math.round(w / 1e3)} kW` : `${(w / 1e6).toFixed(w < 10e6 ? 1 : 0)} MW`);
   const pods = by('azipod'), az = by('azimuth'), sh = by('shaft'), vsp = by('vsp'), jet = by('waterjet');
   if (pods.length) parts.push(`${pods.length} × Azipod ${mw(pods[0].P)}`);
   if (az.length) parts.push(`${az.length} × azimuth ${mw(az[0].P)}`);
