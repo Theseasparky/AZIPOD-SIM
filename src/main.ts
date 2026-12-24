@@ -589,7 +589,7 @@ class Dial {
     g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.stroke();
     g.beginPath(); g.moveTo(-R, 0); g.lineTo(R, 0); g.moveTo(0, -R); g.lineTo(0, R); g.stroke();
     g.fillStyle = D.K.muted; g.font = `600 10px ${D.K.fontLabel}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('AHEAD', 0, -R + 10); g.fillText('ASTERN', 0, R - 10); g.fillText('P', -R + 8, 0); g.fillText('S', R - 8, 0);
+    if (R > 24) { g.fillText('AHEAD', 0, -R + 10); g.fillText('ASTERN', 0, R - 10); } g.fillText('P', -R + 8, 0); g.fillText('S', R - 8, 0);
     const x = j.x * R, y = -j.y * R;
     g.fillStyle = D.K['panel-solid']; g.strokeStyle = D.K.own; g.lineWidth = 2;
     g.beginPath(); g.arc(x, y, 12, 0, Math.PI * 2); g.fill(); g.stroke();
@@ -707,7 +707,7 @@ function updateTray() {
     }
     void st;
   }
-  $('bt-val').textContent = joy ? sgn(rt.joy.r, 2) : `${Math.round(rt.state.bt * 100)}`;
+  $('bt-label').dataset.v = $('bt-val').textContent = joy ? sgn(rt.joy.r, 2) : `${Math.round(rt.state.bt * 100)}`;
   sayBt();
 }
 /** The slider's name; above the speed where the thruster has next to nothing left, that instead. */
@@ -749,6 +749,7 @@ function setLever(m: LeverMode) {
   document.querySelectorAll<HTMLElement>('.joyonly').forEach(b => (b.hidden = !joy));
   // the joystick has the pods and the thruster: the buttons that step their levers are dead, and look it
   document.querySelectorAll<HTMLButtonElement>('.st-az .nb').forEach(b => { b.disabled = joy; b.setAttribute('aria-disabled', String(joy)); });
+  (document.querySelector('.tray') as HTMLElement).dataset.lever = m;
   btSay = ''; sayBt();
   btIn.value = '0';
   if (!joy) S.cmd.bt = 0;
