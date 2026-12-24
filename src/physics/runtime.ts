@@ -170,6 +170,9 @@ export class Runtime {
     else if (!this.dp.hdgHold) this.setHdgHold(true);   // joystick starts in auto heading; HDG HOLD off is the plain joystick
   }
   /** Auto heading: stops any swing, then keeps the heading she settles on (the twist still turns her). */
+  /** The bridge instruments read again with no time passing, after the wind or the current was set. At the start the
+   *  filters begin from there. */
+  look() { const st = this.state; if (!st.t) this.sensors.reset(); this.sensors.step(st, 0, this.env.current(st.n, st.e), this.wind()); }
   setHdgHold(on: boolean) { this.dp.hdgHold = on; this.dp.psiRef = this.sensors.out.est.psi; this.hdgLatched = false; }
   setPosHold(on: boolean) { const e = this.sensors.out.est; this.dp.posHold = on; this.dp.nRef = e.n; this.dp.eRef = e.e; }
 

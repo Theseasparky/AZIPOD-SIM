@@ -4,6 +4,7 @@ import { calm } from './motion';
 import { Density } from './density';
 import { landing } from '../outcome';
 import { fmtDeg, fmtKn } from './fmt';
+import { envWatch } from './telemetry';
 import { tideAt } from '../physics/levels';
 import { DEG, KN, SHIP } from '../physics/ship';
 import type { PodSpec } from '../physics/ship';
@@ -449,9 +450,7 @@ export function drawWindStreaks(dtReal: number) {
 
 // ---------------------------------------------------------------- wind and current instrument
 // A small console dial in the chart's corner: wind arrow from where it blows, current arrow where it sets,
-// own heading and north, turning with the chart in head-up. Reads the bridge sensors, like the readouts.
-const ENV = { from: 0, wV: 0, peak: 0, set: 0, cV: 0, t: 0 };
-const smoothAng = (a: number, b: number, k: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
+// own heading and north, turning with the chart in head-up. Written from the same snapshot as the readouts (telemetry.ts).
 const GAUGE_R = 34, GAUGE_W = 116, GAUGE_H = 2 * GAUGE_R + 56, gauge = { on: false, x: 0, y: 0 };
 const gaugeBox = (): Box => [gauge.x, gauge.y, gauge.x + GAUGE_W, gauge.y + GAUGE_H];
 function placeGauge() {
@@ -472,13 +471,8 @@ function lookAtCards(now: number) {
   }
 }
 export function drawEnvGauge() {
-  const now = performance.now() / 1000, dt = Math.min(0.2, ENV.t ? now - ENV.t : 0); ENV.t = now;
-  const r = S.rt.sensors.out, k = Math.min(1, dt * 3);
-  ENV.from = smoothAng(ENV.from, r.windTrueFrom, k); ENV.wV += (r.windTrueSpeed - ENV.wV) * k;
-  ENV.peak = Math.max(r.windTrueSpeed, ENV.peak * Math.exp(-dt / 12));             // gust: the recent peak
-  const cN = r.curEst[0], cE = r.curEst[1], cs = Math.hypot(cN, cE);
-  if (cs > 0.02) ENV.set = smoothAng(ENV.set, Math.atan2(cE, cN), k); ENV.cV += (cs - ENV.cV) * k;
   if (!gauge.on) return;
+  const w = envWatch.now, hdg = S.rt.sensors.out.hdg;
   const Rg = GAUGE_R, cw = GAUGE_W, ch = GAUGE_H, cx0 = gauge.x, cy0 = gauge.y;
   const cx = cx0 + cw / 2, cy = cy0 + Rg + 15, rot = S.view.rot;
   const g = ctx; g.save(); g.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -494,7 +488,7 @@ export function drawEnvGauge() {
   const [nx, ny] = at(0, Rg + 7);
   g.font = `600 ${smallText()}px ${K.fontLabel}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = K.own; g.fillText('N', nx, ny);
   // own ship, by heading
-  g.save(); g.translate(cx, cy); g.rotate(r.hdg - rot); g.fillStyle = K.muted; g.globalAlpha = 0.8;
+  g.save(); g.translate(cx, cy); g.rotate(hdg - rot); g.fillStyle = K.muted; g.globalAlpha = 0.8;
   g.beginPath(); g.moveTo(0, -10); g.lineTo(4, -4); g.lineTo(4, 9); g.lineTo(-4, 9); g.lineTo(-4, -4); g.closePath(); g.fill(); g.restore();
   const head = (x0: number, y0: number, x1: number, y1: number, col: string, wdt: number) => {
     const a = Math.atan2(y1 - y0, x1 - x0);
@@ -503,17 +497,22 @@ export function drawEnvGauge() {
     g.beginPath(); g.moveTo(x1, y1); g.lineTo(x1 - 8 * Math.cos(a - 0.45), y1 - 8 * Math.sin(a - 0.45)); g.lineTo(x1 - 8 * Math.cos(a + 0.45), y1 - 8 * Math.sin(a + 0.45)); g.closePath(); g.fill();
   };
   // current: from the centre toward where it sets, longer when stronger
-  if (ENV.cV > 0.03) { const [x1, y1] = at(ENV.set, Rg * (0.35 + 0.55 * Math.min(1, ENV.cV / 1.5))); head(cx, cy, x1, y1, K.cur, 2.5); }
-  // wind: in from the rim on the side it blows from
-  if (ENV.wV > 0.5) { const [x0, y0] = at(ENV.from, Rg + 2), [x1, y1] = at(ENV.from, Rg * 0.3); head(x0, y0, x1, y1, K.ink, 3); }
+  if (w.cur > 0.03) { const [x1, y1] = at(w.set, Rg * (0.35 + 0.55 * Math.min(1, w.cur / 1.5))); head(cx, cy, x1, y1, K.cur, 2.5); }
+  // wind: in from the rim on the side it blows from, with a second barb behind the first while it gusts
+  if (w.wind > 0.5) {
+    const [x0, y0] = at(w.from, Rg + 2), [x1, y1] = at(w.from, Rg * 0.3); head(x0, y0, x1, y1, K.ink, 3);
+    if (w.gusting) {
+      const a = Math.atan2(y1 - y0, x1 - x0), [cx1, cy1] = at(w.from, Rg * 0.62), arm = (d: number) => [cx1 - 9 * Math.cos(a + d), cy1 - 9 * Math.sin(a + d)] as const;
+      g.lineWidth = 2; g.beginPath(); g.moveTo(...arm(0.7)); g.lineTo(cx1, cy1); g.lineTo(...arm(-0.7)); g.stroke();
+    }
+  }
   // figures
   g.font = `500 ${smallText()}px ${K.fontNum}`; g.textAlign = 'left'; g.textBaseline = 'middle';
   const ty = cy + Rg + 14, tx = cx0 + 10;
   g.fillStyle = K.muted; g.fillText('W', tx, ty); g.fillText('C', tx, ty + 15);
   g.fillStyle = K.ink;
-  const kn = ENV.wV / KN, gk = ENV.peak / KN;
-  g.fillText(ENV.wV > 0.5 ? `${fmtDeg(ENV.from / DEG)} ${kn.toFixed(0)}${gk > kn + 3 ? ` G${gk.toFixed(0)}` : ' kn'}` : 'calm', tx + 16, ty);
-  g.fillStyle = K.cur; g.fillText(ENV.cV > 0.03 ? `${fmtDeg(ENV.set / DEG)} ${fmtKn(ENV.cV)}` : 'nil', tx + 16, ty + 15);
+  g.fillText(w.wind > 0.5 ? `${fmtDeg(w.from / DEG)} ${(w.wind / KN).toFixed(0)}${w.gusting ? ` G${(w.gust / KN).toFixed(0)}` : ' kn'}` : 'calm', tx + 16, ty);
+  g.fillStyle = K.cur; g.fillText(w.cur > 0.03 ? `${fmtDeg(w.set / DEG)} ${fmtKn(w.cur)}` : 'nil', tx + 16, ty + 15);
   g.restore();
 }
 

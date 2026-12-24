@@ -100,6 +100,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
   .wide-only { display: grid; }
   .primary { justify-content: flex-start; gap: 6px 36px; }
   .hud-row.secondary, .hud-row.env { gap: 6px 36px; }
+  #r-wind { min-width: 18em; }                             /* room for the gusts: what stands beside it does not move when they come and go */
   .hud .lat .val { font-size: var(--text-figure); }
 }
 

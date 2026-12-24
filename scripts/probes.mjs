@@ -1561,6 +1561,23 @@ probe('P6-06', 'finding every word its place and writing the chart\'s takes at m
   const ms = await p.evaluate(() => { const { D, tick } = globalThis.__azb, t = []; for (let i = 0; i < 120; i++) { tick(33); D.setWorld(); const a = performance.now(); D.drawChartMarks(1e6 + i * 33); t.push(performance.now() - a); } return t.sort((x, y) => x - y)[60]; }); ok(ms <= 2, `${ms.toFixed(2)} ms`);
 }, true);
 
+probe('P6-07', 'the readouts and the compass on the chart give the same wind, gust and current, whatever the gusts do', async open => {
+  const p = await open('?scenario=miami-terminal-v&ship=spirit&wind=24@110&current=0.8@300&gusts=on&capture'); await p.evaluate(() => { const g = CanvasRenderingContext2D.prototype, t = g.fillText; globalThis.__said = []; g.fillText = function (s, ...a) { if (this.canvas.id === 'map') globalThis.__said.push(String(s)); return t.call(this, s, ...a); }; });
+  const seen = new Set(); let gusty = 0;
+  for (let i = 0; i < 60; i++) {
+    const r = await p.evaluate(() => { const { tick } = globalThis.__azb; for (let k = 0; k < 12; k++) tick(50); globalThis.__said.length = 0; tick(100); const t = globalThis.__said, c = t.indexOf('C'); return { wind: t[c + 1], cur: t[c + 2], hud: document.getElementById('r-wind').textContent, hudCur: document.getElementById('r-cur').textContent }; });
+    const w = /^(\d{3})° (\d+)(?: G(\d+)| kn)$/.exec(r.wind), h = /^Wind (\d{3})° (\d+) kn(?:, gusts (\d+))?, rel [+−]?\d+°$/.exec(r.hud); seen.add(r.hud); if (h?.[3]) gusty++;
+    ok(w && h && w[1] === h[1] && w[2] === h[2] && w[3] === h[3] && r.hudCur === `Current est ${r.cur}`, `${r.hud} | ${r.wind} | ${r.hudCur} | ${r.cur}`); if (!w || !h) break;
+  }
+  ok(seen.size > 3, `the figures stand still: ${[...seen].join(' | ')}`); ok(gusty > 0, 'no gust in 40 s of a gusty wind');
+});
+probe('P6-07', 'another wind set from the menu is on the readouts at once, while she is held too, and nothing of the old one is left in them', async open => {
+  const p = await open('?scenario=trials&ship=spirit&wind=40@200&current=1.5@90'), says = () => p.textContent('#r-wind'), set = v => p.evaluate(v => { const e = document.getElementById('s-ws'); e.value = String(v); e.dispatchEvent(new Event('input', { bubbles: true })); }, v);
+  await p.waitForTimeout(500); let t = await says(); ok(/^Wind (19[789]|20[0123])° (39|4[01]) kn, rel/.test(t), `at the start: ${t}`); t = await p.textContent('#r-cur'); ok(/^Current est 0(89|9[01])° 1\.[456] kn/.test(t), t);
+  await set(10); await p.waitForTimeout(500); t = await says(); ok(/^Wind \d{3}° (9|1[01]) kn, rel/.test(t), `under way: ${t}`);
+  await p.keyboard.press('Space'); await p.waitForTimeout(300); await set(25); await p.waitForTimeout(500); t = await says(); ok(/^Wind \d{3}° 2[456] kn, rel/.test(t), `held: ${t}`);
+});
+
 // ---------------------------------------------------------------- run them, a few pages at a time
 const only = process.env.ONLY?.split(','), list = probes.filter(p => !only || only.some(o => p.id.startsWith(o)));
 let failed = 0; const lines = [];

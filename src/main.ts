@@ -60,6 +60,7 @@ import * as D from './ui/draw';
 import { renderModel, renderNone, renderPoster, renderTrials, renderValidation, drawPosterPlots } from './ui/sheet';
 import { predictWorker, trialsWorker } from './workers';
 import { Helper, neverCame } from './helper';
+import { envWatch } from './ui/telemetry';
 
 setHull(buildHull(SHIP.L, SHIP.B, SHIP.xg, SHIP.LOA));
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -73,6 +74,7 @@ function applyEnv() {
   const base = currentField(S.sc, S.env.curKn, S.env.curSet), sc = S.sc;
   // a tidal stream floods and ebbs with the tide: slack at high and low water, strongest half-way
   rt.env.current = sc.tidalStream ? (n, e) => { const f = streamFactor(sc, rt.state.t), c = base(n, e); return [c[0] * f, c[1] * f]; } : base;
+  rt.look(); envWatch.afresh();
   syncEnvUI();
 }
 
@@ -140,7 +142,6 @@ function loadScenario(sc: Scenario, at?: { n: number; e: number; psi: number; kn
   if (lostShown) { lostShown = false; pause.drop('user'); }                // stopped when the last ship was lost: this one runs
   if (sc.ice) S.rt.ice = new IceState(sc.ice);
   applyEnv();
-  S.rt.sensors.reset();
   S.view.follow = true; S.view.at = [0, 0]; S.view.cN = st.n; S.view.cE = st.e;
   S.view.scale = (Math.min(innerWidth, Math.max(300, innerHeight - 380)) / 520) * sc.zoom;
   S.pred.tracks = [];
@@ -453,9 +454,9 @@ function updateHud() {
   ukcEl.textContent = rt.aground ? 'AGROUND' : isFinite(ukc) ? Math.max(0, ukc).toFixed(1) : '—';
   ukcEl.className = 'val' + (rt.aground ? ' ground' : !isFinite(ukc) ? ' none' : ukc < 0.5 ? ' port' : '');
   restartUpFront(rt.aground || !!rt.damage.lost);
-  $('r-wind').textContent = r.windTrueSpeed > 0.5 ? `Wind ${fmtDeg(r.windTrueFrom / DEG)} ${fmtKn(r.windTrueSpeed, 0)}, rel ${sgn(r.windRelAngle / DEG)}°` : 'Wind calm';
-  const cs = Math.hypot(r.curEst[0], r.curEst[1]);
-  $('r-cur').textContent = cs > 0.03 ? `Current est ${fmtDeg(Math.atan2(r.curEst[1], r.curEst[0]) / DEG)} ${fmtKn(cs)}` : 'Current est nil';
+  const w = envWatch.now;
+  $('r-wind').textContent = w.wind > 0.5 ? `Wind ${fmtDeg(w.from / DEG)} ${fmtKn(w.wind, 0)}, ${w.gusting ? `gusts ${(w.gust / KN).toFixed(0)}, ` : ''}rel ${sgn(w.rel / DEG)}°` : 'Wind calm';
+  $('r-cur').textContent = w.cur > 0.03 ? `Current est ${fmtDeg(w.set / DEG)} ${fmtKn(w.cur)}` : 'Current est nil';
   const d = rt.depthHere;
   $('r-depth').textContent = isFinite(d) ? `Depth ${d.toFixed(1)} m, squat ${rt.sq.toFixed(2)} m` : 'Depth deep';
   $('r-heel').textContent = rt.roll ? `Heel ${heelText(rt.heel)}` : '';
@@ -1678,6 +1679,7 @@ function frame(now: number) {
   if (S.paused && drawT > 0) return;
   drawT = 0.08;
   const t0 = performance.now();
+  envWatch.step(S.rt, S.rt.state.t, now, S.rt.sensors.out);
   requestPrediction(now);
   const est = D.shownPose();
   // the chart swings round, or is round at once; head-up it stands still while she holds her heading, or all of it would tremble with the gyro
