@@ -214,6 +214,101 @@ for (const q of ['?scenario=river&ship=push-convoy', '?scenario=trials&ship=frig
   if (!/kvlcc2/.test(q)) ok(!/KVLCC2 captive/.test(t), 'names another ship\'s data');
 });
 
+// ---------------------------------------------------------------- Phase 1: what the corrected physics shows on the bridge
+const PHONE = { width: 390, height: 844 };
+/** Open water, dead calm, at a speed with the levers to suit it. */
+const under = (page, kn, rpm) => page.evaluate(([kn, rpm]) => {
+  const { S } = globalThis.__azb; S.rt.env.windSpeed = 0; S.rt.env.current = () => [0, 0]; S.rt.state.u = kn * 0.5144;
+  S.rt.state.pods.forEach(q => (q.rpm = rpm)); S.cmd.pods.forEach(q => (q.rpm = rpm));
+}, [kn, rpm]);
+/** The words drawn on this canvas in the next half second, with the room each takes and has [px]. */
+const drawn = (page, sel) => page.evaluate(sel => new Promise(done => {
+  const c = document.querySelector(sel), g = c.getContext('2d'), was = g.fillText, out = {};
+  g.fillText = function (t, x, y) { out[t] = [this.measureText(t).width, c.clientWidth]; was.call(this, t, x, y); };
+  const t0 = performance.now(), look = () => setTimeout(() => (Object.keys(out).length || performance.now() - t0 > 8000 ? (delete g.fillText, done(out)) : look()), 500); look();
+}), sel);
+for (const vp of [PHONE, { width: 1440, height: 900 }]) probe('P1-01', `reverse order: REV BLOCKED, then TAKING RPM OFF, inside the dial (${vp.width} px)`, async open => {
+  const p = await open('?scenario=trials&ship=spirit', { vp }); await under(p, 14, 0.7);
+  await p.click('#b-pause'); await run(p, 1);
+  await p.evaluate(() => globalThis.__azb.S.cmd.pods.forEach(q => (q.rpm = -0.7))); await run(p, 1);
+  const a = await drawn(p, '.pod.port canvas'); await run(p, 3.5); const b = await drawn(p, '.pod.port canvas');
+  for (const [d, want] of [[a, 'REV BLOCKED'], [b, 'TAKING RPM OFF']]) {
+    const mine = Object.keys(d).filter(t => want.includes(t)); ok(mine.join(' ') === want, `drew ${Object.keys(d)}, not ${want}`);
+    for (const t of mine) ok(d[t][0] + 8 < 0.75 * d[t][1], `${t}: ${d[t][0].toFixed(0)} px of text in a ${d[t][1]} px dial`);
+  }
+});
+probe('P1-03', 'CANCEL LIMITS lifts the load programme and puts it back', async open => {
+  const p = await open('?scenario=trials&ship=panamax'), at = () => p.evaluate(() => [!!globalThis.__azb.S.cmd.pods[0].cancelLimits, document.querySelector('[data-a=limits]').getAttribute('aria-pressed')].join());
+  await p.click('[data-a=limits]'); await p.waitForTimeout(200); ok(await at() === 'true,true', await at());
+  await p.click('[data-a=limits]'); await p.waitForTimeout(200); ok(await at() === 'false,false', await at());
+});
+probe('P1-05', 'BT INEFFECTIVE at speed, not in harbour', async open => {
+  const p = await open('?scenario=trials&ship=spirit'); const tray = () => p.evaluate(() => document.querySelector('.st-az').textContent);
+  await under(p, 14, 0.6); await run(p, 5); await p.waitForTimeout(400); ok(/BT INEFFECTIVE/.test(await tray()), 'not said at 14 kn');
+  for (const width of [390, 360, 320, 844, 1024]) {
+    await p.setViewportSize({ width, height: width === 844 ? 390 : 800 }); await p.waitForTimeout(250);
+    const o = await p.evaluate(() => {
+      const r = document.createRange(); r.selectNodeContents(document.getElementById('bt-label')); const t = r.getBoundingClientRect();
+      return [...document.querySelectorAll('.st-az canvas, .st-az button, .st-az .podread')].filter(e => { const b = e.getBoundingClientRect(); return b.width && b.left < t.right && b.right > t.left && b.top < t.bottom - 1 && b.bottom > t.top + 1; }).map(e => e.id || e.className || e.tagName).concat(t.left < 0 || t.right > innerWidth ? ['the edge'] : []);
+    });
+    ok(!o.length, `at ${width} px it runs into ${o}`);
+  }
+  await under(p, 2, 0.05); await run(p, 60); await p.waitForTimeout(400); ok(!/INEFFECTIVE/.test(await tray()), 'still said at 2 kn');
+});
+probe('P1-06', 'near the critical speed for the depth she says so', async open => {
+  const p = await open('?scenario=hsc&ship=spirit');
+  await p.click('#b-pause');      // twice her draught under her: near critical at 9 m/s, and well clear of the bottom
+  const r = await p.evaluate(() => { const { S } = globalThis.__azb, rt = S.rt; rt.world.depthAt = () => 2 * rt.spec.T; rt.state.u = 9; rt.state.pods.forEach(q => (q.rpm = 1)); S.cmd.pods.forEach(q => (q.rpm = 1)); for (let i = 0; i < 40; i++) rt.step(); return [rt.nearCritical, rt.fnh, !rt.aground]; });
+  await p.waitForFunction(() => /critical speed/.test(document.getElementById('legend').textContent), null, { timeout: 5000 }).catch(() => {});
+  const t = await p.evaluate(() => document.getElementById('legend').textContent);
+  ok(r[0] && r[2] && /Approaching critical speed for this depth: \d+ %/.test(t), `${r}: ${t}`);
+});
+probe('P1-07', 'the speed chip tells the speed she really makes', async open => {
+  const p = await open('?scenario=trials&ship=spirit'); await p.evaluate(() => { globalThis.__azb.S.speedIdx = 3; });
+  const cdp = await p.context().newCDPSession(p); await cdp.send('Emulation.setCPUThrottlingRate', { rate: 20 }); await p.waitForTimeout(5000);
+  const clock = () => p.evaluate(() => [performance.now() / 1000, globalThis.__azb.S.rt.state.t, document.getElementById('b-speed').textContent]);
+  const a = await clock(); await p.waitForTimeout(4500); const b = await clock();
+  const made = (b[1] - a[1]) / (b[0] - a[0]), chosen = parseFloat(b[2]), says = parseFloat(b[2].split('→')[1] ?? b[2]);
+  ok(Math.abs(says - made) < 0.35 * Math.max(made, 1) || (says === chosen && made > 0.75 * chosen), `chip ${b[2]}, really ${made.toFixed(2)}×`);
+});
+probe('P1-08', 'heel: a gauge beside the pods where there is room, words in the readouts everywhere', async open => {
+  for (const [vp, gauge] of [[{ width: 1440, height: 900 }, true], [PHONE, false]]) {
+    const p = await open('?scenario=trials&ship=spirit', { vp }); await under(p, 22, 1); await p.click('#b-pause');
+    await p.evaluate(() => globalThis.__azb.S.cmd.pods.forEach(q => (q.alpha = 35 * Math.PI / 180))); await run(p, 17); await p.waitForFunction(() => /[1-9]°/.test(document.getElementById('r-heel').textContent), null, { timeout: 5000 }).catch(() => {});
+    const r = await p.evaluate(() => ({ deg: globalThis.__azb.S.rt.heel * 180 / Math.PI, said: document.getElementById('r-heel').textContent, shown: !!document.querySelector('#heel-az').getClientRects().length }));
+    ok(Math.abs(r.deg) > 4 && r.said === `Heel ${Math.round(Math.abs(r.deg))}° to ${r.deg < 0 ? 'port' : 'starboard'}` && r.shown === gauge, `${vp.width} px: ${JSON.stringify(r)}`);
+    if (gauge) { const w = Object.keys(await drawn(p, '#heel-az canvas')).join(' '); ok(w.includes(`${Math.abs(r.deg).toFixed(1)}°`), `gauge drew ${w}`); }
+  }
+});
+probe('P1-08', 'azimuth limit: off at first, holds at speed, CRASH STOP lifts it, RESTART puts it back, saved', async open => {
+  const p = await open('?scenario=trials&ship=spirit', { vp: PHONE });
+  const at = () => p.evaluate(() => ({ lim: !!globalThis.__azb.S.cmd.azLimit, btn: !document.getElementById('b-crash').hidden, on: document.getElementById('b-crash').getAttribute('aria-pressed') }));
+  const is = async (want, when) => { const g = await at(); ok(JSON.stringify(g) === JSON.stringify(want), `${when}: ${JSON.stringify(g)}`); };
+  await is({ lim: false, btn: false, on: 'false' }, 'at first');
+  await p.evaluate(() => document.getElementById('s-azlim').click()); await is({ lim: true, btn: true, on: 'false' }, 'switched on');
+  await under(p, 20, 1); await p.evaluate(() => globalThis.__azb.S.cmd.pods.forEach(q => (q.alpha = 1.2))); await run(p, 12);
+  const deg = () => p.evaluate(() => Math.round(globalThis.__azb.S.rt.state.pods[0].alpha * 180 / Math.PI));
+  ok(await deg() === 35, `pod at ${await deg()}°`);
+  await p.click('#b-crash'); await is({ lim: false, btn: true, on: 'true' }, 'CRASH STOP'); await run(p, 12); ok(await deg() > 60, `freed, pod at ${await deg()}°`);
+  await p.evaluate(() => document.getElementById('b-restart').click()); await is({ lim: true, btn: true, on: 'false' }, 'RESTART');
+  await p.waitForTimeout(2300); await p.reload(); await p.waitForFunction(() => globalThis.__azb?.S.rt); await is({ lim: true, btn: true, on: 'false' }, 'after a reload');
+});
+for (const id of ['my50', 'spirit']) probe('P1-08', `line loads fit in the lines panel on a phone: ${id}`, async open => {
+  const p = await open(`?ship=${id}`, { vp: PHONE }); await p.evaluate(() => document.getElementById('b-lines').click());
+  await p.click('#b-pause');
+  // on top of a bollard, so every line reaches one; then a heavy load on each
+  const r = await p.evaluate(() => { const { S } = globalThis.__azb, l = S.rt.lines; [S.rt.state.n, S.rt.state.e] = S.sc.bollards[0]; S.rt.allLines(0, 'pass'); const fast = l.filter(x => x.state === 'fast'); for (const x of fast) { x.T = x.peakT = S.rt.spec.L < 80 ? 4e4 : 7e5; x.L0 = 118; } return fast.length; });
+  await p.waitForTimeout(500);
+  const t = await p.evaluate(() => [...document.querySelectorAll('#lines .lrow .t')].map(e => ({ s: e.textContent, over: e.scrollWidth - e.clientWidth, out: e.getBoundingClientRect().right - document.getElementById('p-lines').getBoundingClientRect().right })));
+  ok(r > 0, 'no line fast'); ok(t.every(x => x.over <= 1 && x.out <= 0), JSON.stringify(t.filter(x => x.over > 1 || x.out > 0)[0]));
+  ok(t.some(x => (id === 'my50' ? /\d kg/ : /\d t/).test(x.s)), JSON.stringify(t.map(x => x.s)));
+});
+for (const id of ['spirit', 'lady']) probe('P1-09', `sea trials table without a NaN: ${id}`, async open => {
+  const p = await open(`?scenario=trials&ship=${id}`); await p.click('#b-menu');
+  await p.waitForFunction(() => /Steady turning diameter/.test(document.getElementById('trials').textContent), null, { timeout: 60000 });
+  const t = await p.evaluate(() => ['trials', 'poster'].map(i => document.getElementById(i).textContent).join(' ')); ok(!/NaN|Infinity|undefined/.test(t), t.match(/.{40}(NaN|Infinity|undefined).{20}/)?.[0]);
+});
+
 // ---------------------------------------------------------------- run them, a few pages at a time
 const only = process.env.ONLY?.split(','), list = probes.filter(p => !only || only.includes(p.id));
 let failed = 0, next = 0; const lines = [];
