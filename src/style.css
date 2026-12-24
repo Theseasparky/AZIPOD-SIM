@@ -154,7 +154,9 @@ input[type=range] { width: 100%; accent-color: var(--color-accent); touch-action
 #bt::-moz-range-thumb, .btwrap input[type=range]::-moz-range-thumb {
   width: 26px; height: 26px; border-radius: var(--radius-ctl); background: var(--color-paper-3); border: 2px solid var(--color-accent);
 }
-.ctl { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.ctl { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }          /* ZERO well clear of the lever mode */
+.cb.holding { background: linear-gradient(90deg, color-mix(in srgb, var(--color-warn) 35%, transparent) 50%, transparent 50%) 100% 0 / 200% 100%; animation: holding 0.4s linear forwards; }
+@keyframes holding { to { background-position: 0 0; } }
 .cb { height: 40px; font-size: var(--text-sm); }
 .cb[hidden] { display: none; }
 .podsub { display: flex; align-items: center; gap: 6px; width: 100%; justify-content: center; min-height: 22px; }

@@ -392,6 +392,49 @@ probe('P2-01', 'Esc closes the topmost: panel, PLACE, menu; the first-run card s
   const g = await open('', { gate: true }); await g.keyboard.press('Escape'); ok(await g.isVisible('#gate'), 'card');
 });
 
+// ---------------------------------------------------------------- P2-02: a finger on the controls
+/** One finger: down at a point, through others, and up again. */
+const finger = async page => {
+  const cdp = await page.context().newCDPSession(page), send = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  return {
+    tap: async (x, y, ms = 40) => { await send('touchStart', [{ x, y }]); await page.waitForTimeout(ms); await send('touchEnd', []); await page.waitForTimeout(60); },
+    drag: async (x0, y0, x1, y1) => { await send('touchStart', [{ x: x0, y: y0 }]); for (let k = 1; k <= 8; k++) await send('touchMove', [{ x: x0 + (x1 - x0) * k / 8, y: y0 + (y1 - y0) * k / 8 }]); await send('touchEnd', []); await page.waitForTimeout(60); },
+  };
+};
+const box = (page, sel) => page.evaluate(q => { const r = document.querySelector(q).getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height }; }, sel);
+for (const vp of [PHONE, { width: 1024, height: 768 }]) probe('P2-02', `a tap on lever, dial or thruster slider changes nothing; a drag from the handle does (${vp.width} px)`, async open => {
+  const p = await open('?scenario=trials&ship=spirit', { vp }), f = await finger(p); await p.click('#b-pause'); const a = await ui(p);
+  const L = await box(p, '#rpm-0'), A = await box(p, '#dial-0'), T = await box(p, '#bt'), same = async what => ok(diff(a, await ui(p)) === '', `${what}: changed ${diff(a, await ui(p))}`);
+  await f.tap(L.x, L.t + 14); await same('tap by the top of the lever'); await p.waitForTimeout(350);
+  await f.tap(L.x, L.b - 12); await same('tap by its foot');
+  for (const [x, y] of [[A.r - 6, A.y], [A.x, A.b - 6], [A.x, A.y]]) { await f.tap(x, y); await p.waitForTimeout(350); } await same('taps on the dial');
+  await f.tap(T.l + 8, T.y); await p.waitForTimeout(350); await f.tap(T.r - 8, T.y); await same('taps on the slider');
+  await f.drag(A.x, A.b - 8, A.r - 8, A.y); await same('a drag across the dial off the handle');
+  const y = await p.evaluate(() => { const c = document.getElementById('rpm-0'), H = c.clientHeight / 2 - 10; return c.getBoundingClientRect().top + 10 + H - globalThis.__azb.S.cmd.pods[0].rpm * H; });
+  await f.drag(L.x, y, L.x, y + 20); const b = await ui(p), H = L.h / 2 - 10; ok(diff(a, b) === 'rpm' && Math.abs(b.rpm[0] - (a.rpm[0] - 20 / H)) < 0.06, `20 px down the lever: ${a.rpm} to ${b.rpm}`);
+  const R = (A.w / 2 - 14) * 0.86; await f.drag(A.x, A.y - R, A.x + R, A.y); const c = await ui(p); ok(diff(b, c) === 'alpha' && c.alpha.every(v => Math.abs(v - Math.PI / 2) < 0.03), `the handle a quarter turn: ${c.alpha}`);
+  await f.drag(T.x, T.y, T.x + 30, T.y); const d = await ui(p); ok(diff(c, d) === 'bt' && Math.abs(d.bt - Math.min(1, 30 / ((T.w - 30) / 2))) < 0.06, `slider 30 px: ${d.bt}`);
+});
+probe('P2-02', 'a double tap: rpm 0, azimuth 0, thruster 0', async open => {
+  const p = await open('?scenario=trials&ship=spirit', { vp: PHONE }), f = await finger(p); await p.click('#b-pause');
+  await p.evaluate(() => { const { S } = globalThis.__azb; S.cmd.pods.forEach(q => { q.rpm = 0.5; q.alpha = 1; }); S.cmd.bt = 0.6; document.getElementById('bt').value = '60'; });
+  for (const [sel, what] of [['#rpm-0', 'rpm'], ['#dial-0', 'alpha'], ['#bt', 'bt']]) { const a = await ui(p), r = await box(p, sel); await f.tap(r.x + 4, r.y + 6, 20); await f.tap(r.x + 4, r.y + 6, 20); const b = await ui(p); ok(diff(a, b) === what && [b[what]].flat().every(v => v === 0), `${sel}: changed ${diff(a, b)} to ${b[what]}`); }
+});
+probe('P2-02', 'ZERO: held by a finger, a tap only says so; a click works at once; clear of the lever mode', async open => {
+  const p = await open('?scenario=trials&ship=spirit', { vp: PHONE }), f = await finger(p), a = await ui(p), z = await box(p, '#b-zero'), m = await box(p, '#b-mode');
+  ok(z.t - m.b >= 12 || z.l - m.r >= 12, `${z.t - m.b} px below LINKED`);
+  await f.tap(z.x, z.y); ok(diff(a, await ui(p)) === '', 'a tap zeroed'); ok(await says(p, /Hold ZERO/), `toast: ${await toastText(p)}`);
+  await f.tap(z.x, z.y, 700); ok((await ui(p)).rpm.every(v => v === 0), `held: rpm ${(await ui(p)).rpm}`);
+  const q = await open('?scenario=trials&ship=spirit'); await q.click('#b-zero'); ok((await ui(q)).rpm.every(v => v === 0), 'click');
+  const r = await open('?scenario=trials&ship=spirit'); await r.focus('#b-zero'); await r.keyboard.press('Enter'); ok((await ui(r)).rpm.every(v => v === 0), 'Enter');
+});
+probe('P2-02', 'the mouse still sets lever and dial where it points', async open => {
+  const p = await open('?scenario=trials&ship=spirit'); await p.click('#b-pause'); const L = await box(p, '#rpm-0'), A = await box(p, '#dial-0');
+  await p.mouse.click(L.x, L.t + 14); const b = await ui(p); ok(b.rpm[0] > 0.85, `rpm ${b.rpm}`);
+  await p.mouse.click(A.r - 10, A.y); const c = await ui(p); ok(Math.abs(c.alpha[0] - Math.PI / 2) < 0.05, `azimuth ${c.alpha}`);
+});
+
 // ---------------------------------------------------------------- run them, a few pages at a time
 const only = process.env.ONLY?.split(','), list = probes.filter(p => !only || only.includes(p.id));
 let failed = 0, next = 0; const lines = [];

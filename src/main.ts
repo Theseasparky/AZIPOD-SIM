@@ -30,7 +30,7 @@ import { ensureScenario } from './scenes/loaders';
 import { AREAS } from './scenes/areas';
 import { loadChart } from './ui/chart';
 import { haptic, suspendAudio, uiTick, unlockAudio, updateAudio } from './ui/audio';
-import { AngleDetent, LinearDetent, detentSlider, nudgeAngle, nudgeLinear, onFeel } from './ui/controls';
+import { AngleDetent, LinearDetent, detentSlider, dragControl, holdOnTouch, nudgeAngle, nudgeLinear, onFeel } from './ui/controls';
 import { nudgeButton, nudgeSlider } from './ui/nudge';
 import { countUse } from './stats';
 import { ANCHOR, SHACKLE } from './physics/anchor';
@@ -473,40 +473,40 @@ class Dial {
   constructor(public i: number) {
     this.c = $('dial-' + i) as HTMLCanvasElement;
     this.g = this.c.getContext('2d')!;
-    this.c.addEventListener('pointerdown', e => {
-      this.c.setPointerCapture(e.pointerId); this.dragging = true;
-      if (S.rt.lever === 'joy') { if (this.i === 0) this.joyFrom(e); return; }
-      this.ang.begin(S.cmd.pods[this.i].alpha);
-      this.fromEvent(e);
+    const joy = () => S.rt.lever === 'joy';
+    // the joystick: on the left pad, for as long as it is held
+    this.c.addEventListener('pointerdown', e => { if (joy() && this.i === 0) { this.c.setPointerCapture(e.pointerId); this.dragging = true; this.joyFrom(e); } });
+    this.c.addEventListener('pointermove', e => { if (joy() && this.dragging && this.c.hasPointerCapture(e.pointerId)) this.joyFrom(e); });
+    const let_go = () => { this.dragging = false; if (joy() && this.i === 0) { S.rt.joy.x = 0; S.rt.joy.y = 0; } };
+    this.c.addEventListener('pointerup', let_go); this.c.addEventListener('pointercancel', let_go);
+    // the azimuth handle
+    let from = 0;
+    dragControl(this.c, {
+      off: joy,
+      handle: () => { const { cx, cy, R } = this.geom(), a = S.cmd.pods[this.i].alpha; return [cx + Math.sin(a) * R * 0.86, cy - Math.cos(a) * R * 0.86]; },
+      begin: () => { from = S.cmd.pods[this.i].alpha; this.ang.begin(from); },
+      to: (x, y) => { const a = this.bearing(x, y); if (a !== null) this.write(this.ang.update(a)); },
+      by: (x0, y0, x, y) => { const a0 = this.bearing(x0, y0), a = this.bearing(x, y); if (a0 !== null && a !== null) this.write(this.ang.update(from + a - a0)); },
+      end: () => this.write(this.ang.release()),           // stays exactly where it was let go
+      zero: () => { this.write(0); uiTick('zero'); },
     });
-    this.c.addEventListener('pointermove', e => {
-      if (!this.c.hasPointerCapture(e.pointerId)) return;
-      if (S.rt.lever === 'joy') { if (this.i === 0) this.joyFrom(e); return; }
-      this.fromEvent(e);
-    });
-    const end = () => {
-      this.dragging = false;
-      if (S.rt.lever === 'joy') { if (this.i === 0) { S.rt.joy.x = 0; S.rt.joy.y = 0; } return; }
-      this.write(this.ang.release());                    // stays exactly where it was let go
-    };
-    this.c.addEventListener('pointerup', end); this.c.addEventListener('pointercancel', end);
   }
   resize() { this.size = this.c.clientWidth; this.c.width = this.c.height = Math.round(this.size * D.DPR); }
-  geom(e: PointerEvent) {
+  /** Centre and radius of the dial [client px]. */
+  geom() {
     const r = this.c.getBoundingClientRect();
-    return { dx: e.clientX - r.left - r.width / 2, dy: e.clientY - r.top - r.height / 2, R: r.width / 2 - 14 };
+    return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, R: r.width / 2 - 14 };
   }
   joyFrom(e: PointerEvent) {
-    const { dx, dy, R } = this.geom(e);
+    const { cx, cy, R } = this.geom(), dx = e.clientX - cx, dy = e.clientY - cy;
     const k = Math.min(1, Math.hypot(dx, dy) / R) / (Math.hypot(dx, dy) / R || 1);
     S.rt.joy.x = Math.max(-1, Math.min(1, dx / R * k));
     S.rt.joy.y = Math.max(-1, Math.min(1, -dy / R * k));
   }
-  /** Azimuth only: the dial sets where the pod points; rpm lives on its own lever. */
-  fromEvent(e: PointerEvent) {
-    const { dx, dy, R } = this.geom(e);
-    if (Math.hypot(dx, dy) < R * 0.18) return;          // centre: no direction, ignore
-    this.write(this.ang.update(Math.atan2(dx, -dy)));     // raw drag angle → clean azimuth order
+  /** The direction of a point from the centre; none in the middle. Azimuth only: rpm lives on its own lever. */
+  bearing(x: number, y: number) {
+    const { cx, cy, R } = this.geom(), dx = x - cx, dy = y - cy;
+    return Math.hypot(dx, dy) < R * 0.18 ? null : Math.atan2(dx, -dy);
   }
   write(a: number) { for (const j of S.rt.lever === 'twin' ? [0, 1] : [this.i]) S.cmd.pods[j].alpha = a; }
   draw() {
@@ -613,23 +613,21 @@ class Dial {
 
 /** RPM lever, one per pod: ahead up, astern down, detent at zero. Linked pods move together. */
 class RpmLever {
-  c: HTMLCanvasElement; g: CanvasRenderingContext2D; w = 34; h = 120; lastTap = 0;
+  c: HTMLCanvasElement; g: CanvasRenderingContext2D; w = 34; h = 120;
   lin = new LinearDetent(); raw = 0;                     // zero deadband and stop, a tick every 10 %
   constructor(public i: number) {
     this.c = $('rpm-' + i) as HTMLCanvasElement;
     this.g = this.c.getContext('2d')!;
-    this.c.addEventListener('pointerdown', e => {
-      if (S.rt.lever === 'joy') return;
-      this.c.setPointerCapture(e.pointerId);
-      const now = performance.now();
-      if (now - this.lastTap < 300) { this.lastTap = 0; this.lin.begin(0); this.set(0); uiTick('zero'); return; }   // double tap: stop
-      this.lastTap = now;
-      this.lin.begin(S.cmd.pods[this.i].rpm);
-      this.fromEvent(e);
+    let from = 0;
+    dragControl(this.c, {
+      off: () => S.rt.lever === 'joy',
+      handle: () => { const r = this.c.getBoundingClientRect(); return [r.left + r.width / 2, r.top + this.y(S.cmd.pods[this.i].rpm)]; },
+      begin: () => { from = this.raw = S.cmd.pods[this.i].rpm; this.lin.begin(from); },
+      to: (_x, y) => { const r = this.c.getBoundingClientRect(); this.pull((r.height / 2 - (y - r.top)) / this.half()); },
+      by: (_x0, y0, _x, y) => this.pull(from + (y0 - y) / this.half()),
+      end: () => this.set(this.lin.release(this.raw)),
+      zero: () => { this.set(0); uiTick('zero'); },
     });
-    this.c.addEventListener('pointermove', e => { if (this.c.hasPointerCapture(e.pointerId) && S.rt.lever !== 'joy') this.fromEvent(e); });
-    const end = (e: PointerEvent) => { if (this.c.hasPointerCapture(e.pointerId) && S.rt.lever !== 'joy') this.set(this.lin.release(this.raw)); };
-    this.c.addEventListener('pointerup', end); this.c.addEventListener('pointercancel', end);
   }
   resize() {
     this.w = this.c.clientWidth; this.h = this.c.clientHeight;
@@ -637,11 +635,9 @@ class RpmLever {
   }
   get pad() { return 10; }
   y(v: number) { const H = this.h - 2 * this.pad; return this.pad + H / 2 - v * H / 2; }
-  fromEvent(e: PointerEvent) {
-    const r = this.c.getBoundingClientRect(), H = r.height - 2 * this.pad;
-    this.raw = (r.height / 2 - (e.clientY - r.top)) / (H / 2);
-    this.set(this.lin.update(this.raw));               // raw drag → clean rpm order
-  }
+  /** Travel each way [px]. */
+  half() { return this.c.clientHeight / 2 - this.pad; }
+  pull(raw: number) { this.raw = raw; this.set(this.lin.update(raw)); }      // raw drag → clean rpm order
   set(v: number) { for (const j of S.rt.lever === 'twin' ? [0, 1] : [this.i]) S.cmd.pods[j].rpm = v; }
   draw() {
     const g = this.g, w = this.w, joy = S.rt.lever === 'joy', col = D.kPod[this.i];
@@ -762,7 +758,7 @@ const btIn = $('bt') as HTMLInputElement;
 detentSlider(btIn, v => { if (S.rt.lever === 'joy') S.rt.joy.r = v; else S.cmd.bt = v; }, () => (S.rt.lever === 'joy' ? S.rt.joy.r : S.cmd.bt));
 nudgeSlider(btIn, 'Bow thruster', v => { if (S.rt.lever !== 'joy') S.cmd.bt = v; }, () => S.cmd.bt);
 const btRelease = () => { if (S.rt.lever === 'joy') { btIn.value = '0'; S.rt.joy.r = 0; } };
-btIn.addEventListener('pointerup', btRelease); btIn.addEventListener('change', btRelease);
+btIn.addEventListener('pointerup', btRelease); btIn.addEventListener('pointercancel', btRelease); btIn.addEventListener('change', btRelease);
 // ---------------------------------------------------------------- panels: lines & tugs
 const MODES: [WinchMode, string][] = [['heave', 'HEAVE'], ['brake', 'BRAKE'], ['slack', 'SLACK'], ['auto', 'AUTO-T']];
 let linesSig = '';
@@ -1095,7 +1091,7 @@ $('b-speed').onclick = () => { S.speedIdx = (S.speedIdx + 1) % SPEEDS.length; sy
 $('b-mode').onclick = () => setLever(({ twin: 'indep', indep: 'joy', joy: 'twin' } as const)[S.rt.lever]);
 $('b-hdg').onclick = () => { S.rt.setHdgHold(!S.rt.dp.hdgHold); syncButtons(); };
 $('b-pos').onclick = () => { S.rt.setPosHold(!S.rt.dp.posHold); syncButtons(); };
-$('b-zero').onclick = zeroAll;
+holdOnTouch($('b-zero'), zeroAll, () => toast('Hold ZERO to take all power off.'));
 /** The transit limit on azimuth, for ships with pods; CRASH STOP lifts it until it is pressed again. */
 let crashStop = false;
 function setAzLimit() {

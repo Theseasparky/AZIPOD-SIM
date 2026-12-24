@@ -336,7 +336,7 @@ test('Paspaley Pearl tracks straight with her pods centred: < 0.5°/min swing', 
 console.log('control feel');
 import { ANCHOR, SHACKLE, anchorGear, catenary } from '../src/physics/anchor';
 import { comeBack, countUrl, daysBand, gapBand, mayCount } from '../src/stats';
-import { AngleDetent, LinearDetent, CONTROL, onFeel, nudgeAngle, nudgeLinear, nudgeOrder, type Feel } from '../src/ui/controls';
+import { AngleDetent, LinearDetent, TouchDrag, CONTROL, onFeel, nudgeAngle, nudgeLinear, nudgeOrder, type Feel } from '../src/ui/controls';
 {
   const felt: [Feel, boolean][] = [];
   onFeel((k, vib) => felt.push([k, vib]));
@@ -2242,6 +2242,23 @@ console.log('sea trials table');
     assert.match(rows.find(r => r[0] === 'dst')![1], /^— · no steady turn within \d+ min/);
   });
   setShip('becancour');
+}
+
+console.log('fingers on the controls');
+{
+  test('a tap changes nothing, on the handle or off it; a drag starts on the handle, after 6 px, and counts from where it went down', () => {
+    const d = new TouchDrag();
+    assert.equal(d.down(100, 100, 100, 110, 0), false); assert.equal(d.move(103, 104), null);          // 5 px: still a tap
+    assert.deepEqual(d.move(100, 140), [0, 40]); assert.deepEqual(d.move(101, 101), [1, 1]);           // under way: back again counts too
+    d.down(100, 100, 100, 130, 1000); assert.equal(d.move(100, 160), null);                            // 30 px off the handle
+  });
+  test('two quick taps on one spot are a double tap; slow ones, two places, or a drag between are not', () => {
+    const d = new TouchDrag();
+    d.down(50, 50, 0, 0, 0); assert.equal(d.down(55, 50, 0, 0, 250), true); assert.equal(d.down(55, 50, 0, 0, 400), false);
+    d.down(50, 50, 0, 0, 2000); assert.equal(d.down(50, 50, 0, 0, 2400), false);
+    d.down(50, 50, 0, 0, 4000); assert.equal(d.down(90, 50, 0, 0, 4200), false);
+    d.down(50, 50, 50, 50, 6000); d.move(50, 80); assert.equal(d.down(50, 60, 50, 50, 6200), false);
+  });
 }
 
 console.log(`\n${pass} passed${process.exitCode ? ', some failed' : ''}`);
