@@ -788,7 +788,7 @@ probe('P4-04', 'bow-in to the slip: she runs in and stops at the mark, and the c
 });
 probe('P4-04', 'a moored yacht hit at half a metre a second is named, and Restart starts again', async open => {
   const p = await open('?scenario=mbm-bowin'); await p.waitForFunction(() => globalThis.__azb.S.rt.traffic.length);
-  await p.evaluate(() => { const { S } = globalThis.__azb, t = S.rt.traffic.map(x => x.st).sort((a, b) => Math.hypot(a.n - S.rt.state.n, a.e - S.rt.state.e) - Math.hypot(b.n - S.rt.state.n, b.e - S.rt.state.e))[0], c = Math.cos(t.psi), n = Math.sin(t.psi), d = 17; const k = [1, -1].map(k => [t.n + k * d * c, t.e + k * d * n]).sort((a, b) => S.rt.harbour.depthAt(...b) - S.rt.harbour.depthAt(...a))[0], to = Math.atan2(t.e - k[1], t.n - k[0]); Object.assign(S.rt.state, { n: k[0], e: k[1], psi: to, u: 0.5, v: 0, r: 0 }); S.cmd.pods.forEach(x => (x.rpm = 0)); S.rt.state.pods.forEach(x => (x.rpm = 0)); });
+  await p.evaluate(() => { const { S } = globalThis.__azb, t = S.rt.traffic.map(x => x.st).sort((a, b) => Math.hypot(a.n - S.rt.state.n, a.e - S.rt.state.e) - Math.hypot(b.n - S.rt.state.n, b.e - S.rt.state.e))[0], c = Math.cos(t.psi), n = Math.sin(t.psi), d = 19 /* any nearer and she lies in the quay */; const k = [1, -1].map(k => [t.n + k * d * c, t.e + k * d * n]).sort((a, b) => Math.hypot(a[0] - S.rt.state.n, a[1] - S.rt.state.e) - Math.hypot(b[0] - S.rt.state.n, b[1] - S.rt.state.e))[0] /* the fairway end: the other is in the dock */, to = Math.atan2(t.e - k[1], t.n - k[0]); Object.assign(S.rt.state, { n: k[0], e: k[1], psi: to, u: 0.5, v: 0, r: 0 }); S.cmd.pods.forEach(x => (x.rpm = 0)); S.rt.state.pods.forEach(x => (x.rpm = 0)); });
   await p.waitForFunction(() => /^Struck/.test(document.getElementById('end-name').textContent), null, { timeout: 20000 }); const s = await card(p); ok(/^Struck moored yacht: [345]\d cm\/s/.test(s), s);
   const f = await p.evaluate(() => [...document.querySelectorAll('#alerts-shown .flag:not([hidden])')].map(b => b.textContent).join(' | ')); ok(!/Struck|COLLISION/.test(f), `an alert says it too: ${f}`); await p.click('#end-again'); await p.waitForFunction(() => globalThis.__azb.S.rt.state.t < 3 && !globalThis.__azb.S.rt.contactLog.length); ok(!await card(p), 'still there');
 });
@@ -800,7 +800,7 @@ probe('P4-04', 'the finger touched gently is “Alongside”, never struck; the 
   await q.waitForFunction(() => /Landing in|Predicted contact|Landed/.test(document.getElementById('r-flag').textContent), null, { timeout: 15000 }); const g = await q.textContent('#r-flag'); ok(/Landing in \d+ s|Landed/.test(g), `${g} (side ${away})`);
 });
 probe('P4-04', 'aground: the card, with a way to start again', async open => {
-  const p = await open('?scenario=canal'); await p.evaluate(() => { Object.assign(globalThis.__azb.S.rt.state, { n: 600, e: 112, u: 2 }); }); await p.waitForFunction(() => document.getElementById('end-name').textContent === 'Aground', null, { timeout: 15000 });
+  const p = await open('?scenario=canal'); await p.evaluate(() => { Object.assign(globalThis.__azb.S.rt.state, { n: 600, e: 103, u: 0.5, v: 0.7 }); /* set gently on to the bank: put down in it she capsizes, and is lost */ }); await p.waitForFunction(() => document.getElementById('end-name').textContent === 'Aground', null, { timeout: 15000 });
   const s = await card(p); ok(/^Aground \| She took the ground at \d\.\d kn/.test(s), s); await p.click('#end-again'); await p.waitForFunction(() => !globalThis.__azb.S.rt.aground); await p.waitForTimeout(300); ok(!await card(p), 'still there');
 });
 
