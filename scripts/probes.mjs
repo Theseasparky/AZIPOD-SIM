@@ -534,7 +534,7 @@ probe('P3-03', 'a swipe over the wind slider scrolls the menu and leaves the win
   await p.evaluate(() => { const s = document.getElementById('s-ws'); for (const t of document.querySelectorAll('[role=tab]')) { t.click(); s.closest('details').open = true; if (s.getClientRects().length) break; } s.scrollIntoView({ block: 'center' }); }); await p.waitForTimeout(300);
   const st = () => p.evaluate(() => [document.getElementById('s-ws').value, document.getElementById('sheet').scrollTop, globalThis.__azb.S.env.windKn]), a = await st(), r = await box(p, '#s-ws');
   await f.drag(r.l + r.w * 0.8, r.y, r.l + r.w * 0.8 + 3, r.y - 150); await p.waitForTimeout(400); const b = await st(); ok(b[1] > a[1] + 60, `scrolled ${b[1] - a[1]} px`); ok(b[0] === a[0] && b[2] === a[2], `wind ${a[2]} to ${b[2]}`);
-  const q = await box(p, '#s-ws'); await f.drag(q.l + 10, q.y, q.l + 120, q.y); ok(+(await st())[0] > 5, `along it: ${await st()}`);
+  await p.evaluate(() => document.getElementById('s-ws').scrollIntoView({ block: 'center' })); await p.waitForTimeout(200); const q = await box(p, '#s-ws'); ok(await p.evaluate(([x, y]) => document.elementFromPoint(x, y)?.id, [q.l + 10, q.y]) === 's-ws', `the slider at ${q.y} is under ${await p.evaluate(([x, y]) => document.elementFromPoint(x, y)?.className, [q.l + 10, q.y])}`); await f.drag(q.l + 10, q.y, q.l + 120, q.y); ok(+(await st())[0] > 5, `along it: ${await st()}`);
 });
 
 // ---------------------------------------------------------------- P3-04: small phones, and phones held sideways

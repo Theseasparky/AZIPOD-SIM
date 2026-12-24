@@ -75,7 +75,10 @@ export function refreshLayout() {
   LAY.padL = parseFloat(tcs.paddingLeft); LAY.padR = parseFloat(tcs.paddingRight);
 }
 export function chartCentre() {
-  const bot = LAY.overlayTray ? H : LAY.trayTop;
+/** The lower edge of the chart that can be seen: the console's top, also where it floats over the chart, as its controls
+ *  hide what is under them. All of it when the console is hidden. */
+const chartBottom = () => (LAY.trayTop > H * 0.3 ? LAY.trayTop : H);
+  const bot = chartBottom();
   if (LAY.split === 'top') return [W / 2, (LAY.splitAt + bot) / 2] as const;
   if (LAY.split === 'left') return [(LAY.splitAt + W) / 2, (LAY.chipsBottom + bot) / 2] as const;
   return [W / 2, (LAY.chipsBottom + bot) / 2] as const;
@@ -103,7 +106,7 @@ export function followShip(n: number, e: number) { const [ox, oy] = chartCentre(
 export function keepFollowing(n: number, e: number) {
   const [x, y] = toScr(n, e), [ox, oy] = chartCentre();
   S.view.at = [x - ox, y - oy];
-  return x > 0 && x < W && y > LAY.hudBottom && y < (LAY.overlayTray ? H : LAY.trayTop);
+  return x > 0 && x < W && y > LAY.hudBottom && y < chartBottom();
 }
 const px = (p: number) => p / S.view.scale;
 type Pose = { n: number; e: number; psi: number };
