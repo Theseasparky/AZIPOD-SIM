@@ -664,31 +664,52 @@ export function berthFor(sc: Scenario, B: number, xg: number) {
   // the ship lies parallel to the face, off it by half her beam and the fender standoff; CG offset along the face
   return { n: f.n + off * Math.cos(ps + Math.PI / 2) + xg * Math.cos(ps), e: f.e + off * Math.sin(ps + Math.PI / 2) + xg * Math.sin(ps), psi: f.psi };
 }
+export interface SafeStart {
+  n: number; e: number; psi: number; kn: number;
+  moved: number;          // how far from the scenario's own start [m]
+  floats: boolean;        // is there water for her there? False: nowhere near, this is only the deepest spot
+  room: boolean;          // …and at the scenario's own start, would she at least be clear of every quay and piling?
+}
+const starts = new WeakMap<DepthField, Map<string, SafeStart>>();
 /**
  * Where a ship of this length and draught can start: the scenario's start, or, if the water there is too
  * shallow along her keel (or she would lie in a quay), the nearest spot close by that is deep enough from
  * stem to stern, same heading. A 10.8 m container ship in a 10.3 m patch of a dredged channel slides over
- * to the deeper side of it instead of starting aground.
+ * to the deeper side of it instead of starting aground. Where there is no such spot, `floats` is false.
  */
-export function safeStart(sc: Scenario, L: number, B: number, T: number) {
+export function safeStart(sc: Scenario, L: number, B: number, T: number): SafeStart {
+  const field = depthAt(sc), key = `${L}|${B}|${T}`;
+  let known = starts.get(field); if (!known) starts.set(field, known = new Map());
+  let r = known.get(key); if (!r) known.set(key, r = findStart(sc, L, B, T));
+  return { ...r };
+}
+function findStart(sc: Scenario, L: number, B: number, T: number): SafeStart {
   const { n, e, psi } = sc.start, c = Math.cos(psi * DEG), sn = Math.sin(psi * DEG), need = T + Math.max(0.3, 0.03 * T);
-  const least = footprint(sc, L, B);
-  const ok = (dx: number, dy: number) => least(n + c * dx - sn * dy, e + sn * dx + c * dy, psi) >= need;
-  if (ok(0, 0)) return { ...sc.start, moved: 0 };
+  const least = footprint(sc, L, B), quick = footprint(sc, L, B, { enough: need });
+  // a few points along her first (cheap), then every couple of metres, as for a start the player chooses
+  const ok = (dx: number, dy: number) => {
+    const pn = n + c * dx - sn * dy, pe = e + sn * dx + c * dy;
+    return quick(pn, pe, psi) >= need && startDepthOk(sc, { n: pn, e: pe, psi }, L, B, T).ok;
+  };
+  // at the scenario's own start she may lie with her transom against the pier, or close between pilings, clear of
+  // them by the taper of her bow: a foot less of her at each end there, and only the water looked at closely
+  const here = footprint(sc, L - 0.6, B)(n, e, psi), room = here > -Infinity;
+  if (here >= need && footprint(sc, L, B, { step: Math.min(2, L / 8), enough: need, solids: false })(n, e, psi) >= need) return { ...sc.start, moved: 0, floats: true, room };
   // nearest first: sideways across the channel, then along it
   const tries: [number, number][] = [];
   for (let dy = -300; dy <= 300; dy += 12.5) for (let dx = -600; dx <= 600; dx += 25) tries.push([dx, dy]);
   tries.sort((a, b) => Math.hypot(a[0] / 2, a[1]) - Math.hypot(b[0] / 2, b[1]));
-  const at = ([dx, dy]: [number, number]) => ({ n: n + c * dx - sn * dy, e: e + sn * dx + c * dy, psi, kn: sc.start.kn, moved: Math.hypot(dx, dy) });
-  for (const t of tries) if (ok(t[0], t[1])) return at(t);
+  const at = ([dx, dy]: [number, number], floats: boolean) => ({ n: n + c * dx - sn * dy, e: e + sn * dx + c * dy, psi, kn: sc.start.kn, moved: Math.hypot(dx, dy), floats, room });
+  for (const t of tries) if (ok(t[0], t[1])) return at(t, true);
   // nowhere deep enough: the deepest water nearby, if it is better than where she was
   const lt = ([dx, dy]: [number, number]) => least(n + c * dx - sn * dy, e + sn * dx + c * dy, psi);
   let best: [number, number] = [0, 0], bm = lt([0, 0]);
   for (const t of tries) { const m = lt(t); if (m > bm + 0.2) { bm = m; best = t; } }
-  return at(best);
+  return at(best, false);
 }
-/** Least water anywhere under a hull L × B centred at (n, e) heading psi° (−∞ if any of her lies in a quay). */
-function footprint(sc: Scenario, L: number, B: number, step = Math.max(10, L / 12), pad = 0) {
+/** Least water anywhere under a hull L × B centred at (n, e) heading psi° (−∞ if any of her lies in a quay).
+ *  With `enough`, the search stops at the first point with less than that; without `solids`, only the depth counts. */
+function footprint(sc: Scenario, L: number, B: number, { step = Math.max(10, L / 12), pad = 0, enough = -Infinity, solids = true } = {}) {
   const d = depthAt(sc), idx = indexOf(sc);
   const inSolid = (pn: number, pe: number) => {
     for (const i of idx.obs.query(pn, pe, pn, pe)) {
@@ -702,8 +723,9 @@ function footprint(sc: Scenario, L: number, B: number, step = Math.max(10, L / 1
     let m = Infinity;
     for (let x = -L / 2; x <= L / 2 + 1e-6; x += step) for (const y of [-B / 2 - pad, 0, B / 2 + pad]) {
       const pn = n + c * x - sn * y, pe = e + sn * x + c * y;
-      if (inSolid(pn, pe)) return -Infinity;
       m = Math.min(m, d(pn, pe));
+      if (m < enough) return m;
+      if (solids && inSolid(pn, pe)) return -Infinity;
     }
     return m;
   };
@@ -712,13 +734,23 @@ function footprint(sc: Scenario, L: number, B: number, step = Math.max(10, L / 1
 export function startDepthOk(sc: Scenario, at: { n: number; e: number; psi: number }, L: number, B: number, T: number) {
   // every couple of metres along her and half a metre off her sides: a hull put down across a quay edge would
   // be thrown off it by the contact
-  const least = footprint(sc, L, B, Math.min(2, L / 8), 0.5)(at.n, at.e, at.psi);
+  const least = footprint(sc, L, B, { step: Math.min(2, L / 8), pad: 0.5 })(at.n, at.e, at.psi);
   return { ok: least >= T + Math.max(0.3, 0.03 * T), least };
 }
 function pip(p: Pt[], n: number, e: number) {
   let r = false;
   for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [ni, ei] = p[i], [nj, ej] = p[j]; if ((ni > n) !== (nj > n) && e < (ej - ei) * (n - ni) / (nj - ni) + ei) r = !r; }
   return r;
+}
+/** Can she be here? Where a real chart brings the depths: once it is loaded, is there a start she floats at. In a
+ *  hand-built place: water at the start and the berth. (True while the chart is not here yet: nobody knows.) */
+export function canStart(sc: Scenario, sp: ShipSpec) {
+  if (sc.needsData) return !(sc.depthGrids || sc.depthGrid) || safeStart(sc, sp.LOA, sp.B, sp.T).floats;
+  return fits(sc, sp.T, sc.berthFace ? berthFor(sc, sp.B, 0) : sc.berth, !!sp.towPoints, sp.station === 'dp');
+}
+/** Where a ship is at home: the first place written for her where she can start, else open water. */
+export function homeOf(sp: ShipSpec) {
+  return SCENARIOS.find(s => s.ship === sp.id && canStart(s, sp)) ?? SCENARIOS.find(s => s.id === 'trials')!;
 }
 /** Water at the start (and the berth) deep enough for a ship of draught T? */
 export function fits(sc: Scenario, T: number, berth = sc.berth, tug = true, dp = true) {

@@ -1864,6 +1864,33 @@ import { safeStart, startDepthOk } from '../src/scenarios';
 }
 
 
+console.log('every ship, every place: nobody starts aground');
+import { canStart, homeOf } from '../src/scenarios';
+{
+  // water under her from stem to stern, every 2 m (the hull alone: some scenarios start her between pilings)
+  const least = (sc: Scenario, at: { n: number; e: number; psi: number }, sp: typeof SHIP) => {
+    const d = depthAt(sc), c = Math.cos(at.psi * DEG), s = Math.sin(at.psi * DEG); let m = Infinity;
+    for (let x = -sp.LOA / 2; x <= sp.LOA / 2; x += 2) for (const y of [-sp.B / 2, 0, sp.B / 2]) m = Math.min(m, d(at.n + c * x - s * y, at.e + s * x + c * y));
+    return m;
+  };
+  const fleet = Object.values(SHIPS);
+  test(`${SCENARIOS.length} places × ${fleet.length} ships: she floats at the start, or the app takes her to a place where she does`, () => {
+    let here = 0, elsewhere = 0;
+    for (const sc of SCENARIOS) for (const sp of fleet) {
+      const to = canStart(sc, sp) ? sc : homeOf(sp), at = safeStart(to, sp.LOA, sp.B, sp.T);
+      to === sc ? here++ : elsewhere++;
+      assert.ok(at.floats && least(to, at, sp) >= sp.T + 0.2, `${sp.id} for ${sc.id}, at ${to.id}: ${least(to, at, sp).toFixed(1)} m for ${sp.T} m`);
+    }
+    assert.ok(here > 800 && elsewhere > 300, `${here} at the place itself, ${elsewhere} elsewhere`);
+  });
+  test('each scenario\'s own ship starts exactly where the scenario says', () => {
+    for (const sc of SCENARIOS) {
+      const sp = SHIPS[sc.ship ?? 'becancour'], at = safeStart(sc, sp.LOA, sp.B, sp.T);
+      assert.ok(canStart(sc, sp) && at.moved === 0 && at.n === sc.start.n && at.e === sc.start.e, `${sc.id}: ${sp.id} moved ${at.moved}`);
+    }
+  });
+}
+
 console.log('a state that is not a number');
 {
   const openSea = { obstacles: [], fenders: [], bollards: [], depthAt: () => Infinity };

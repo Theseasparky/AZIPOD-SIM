@@ -24,7 +24,7 @@ import { makeState, wrap } from './physics/sim';
 import { DT, LeverMode, Runtime } from './physics/runtime';
 import { LINE, WinchMode, lineSide } from './physics/mooring';
 import type { Alt, PredictJob, Track } from './physics/predict';
-import { SCENARIOS, OPEN_WATER, safeStart, startDepthOk, Scenario, berthFor, currentField, currentNow, streamFactor, depthAt, fits, navDepthAt, waterOf, type Water } from './scenarios';
+import { SCENARIOS, OPEN_WATER, safeStart, startDepthOk, Scenario, berthFor, currentField, currentNow, streamFactor, depthAt, canStart, homeOf, navDepthAt, waterOf, type Water } from './scenarios';
 import { TIDE_STAGES, type TideStage } from './physics/levels';
 import { ensureScenario } from './scenes/loaders';
 import { AREAS } from './scenes/areas';
@@ -81,8 +81,9 @@ function loadScenario(sc: Scenario, at?: { n: number; e: number; psi: number; kn
       : `Starting where you chose, but ${isFinite(w.least) ? `there is only ${w.least.toFixed(1)} m there for the ${SHIP.name}'s ${SHIP.T} m draught` : 'she lies in a quay there'}.`), 300);
   }
   // a ship that draws too much for the start spot starts on the nearest deep-enough water instead
-  const s0 = at ? { ...at, moved: 0 } : mine ? { ...mine, moved: 0 } : safeStart(sc, SHIP.LOA, SHIP.B, SHIP.T);
-  if (s0.moved > 1) setTimeout(() => toast(`Too shallow for the ${SHIP.name} at the usual start: she starts ${s0.moved.toFixed(0)} m away, in deeper water.`), 300);
+  const s0 = at || mine ? { ...(at ?? mine!), moved: 0, floats: true, room: true } : safeStart(sc, SHIP.LOA, SHIP.B, SHIP.T);
+  if (s0.moved > 1 && s0.floats) setTimeout(() => toast(s0.room ? `Too shallow for the ${SHIP.name} at the usual start: she starts ${s0.moved.toFixed(0)} m away, in deeper water.`
+    : `No room for the ${SHIP.name} at the usual start: she starts ${s0.moved.toFixed(0)} m away.`), 300);
   const st = makeState(SHIP, s0.n, s0.e, s0.psi, s0.kn);
   const kn0 = at ? at.kn : mine ? mine.kn : sc.start.kn, rpm0 = Math.min(1, kn0 / SHIP.vmaxKn);
   st.pods.forEach(p => (p.rpm = rpm0));
@@ -159,35 +160,54 @@ function lineHeights(sc: Scenario, w: Water, sp: ShipSpec) {
 let sheetStarted = false;
 const postedData = new Set<string>();
 let openSeq = 0;
-/** Load a scenario, fetching its chart and depth data first if it has any. */
-async function openScenario(sc: Scenario, at?: { n: number; e: number; psi: number; kn: number }) {
+const tooShallow = (sp: ShipSpec, at: Scenario) => (at.tugsOnly && !sp.towPoints ? `${at.name} needs a tug` : at.dpOnly && sp.station !== 'dp' ? `${at.name} needs a ship with a DP system` : `The ${sp.name} needs ${sp.T} m; ${at.name} is too shallow`);
+/**
+ * Load a scenario, fetching its chart and depth data first if it has any. `ship`: the ship to take (null: the
+ * scenario's own; left out: the one in use). A ship that cannot float there goes to a place of her own instead;
+ * with `keep: 'place'` (the player picked the place) she stays behind and the scenario's own ship is taken.
+ * False when nothing was loaded: the chart did not come, or a later pick took over.
+ */
+async function openScenario(sc: Scenario, { at, ship: shipId = S.shipId, keep = 'ship' }: { at?: { n: number; e: number; psi: number; kn: number }; ship?: string | null; keep?: 'ship' | 'place' } = {}) {
   const seq = ++openSeq;                                  // a later pick wins over a download still in flight
-  // a ship that draws too much for this water: take the scenario's own ship instead
-  const want = SHIPS[S.shipId ?? sc.ship ?? 'becancour'];
-  if (S.shipId && !sc.needsData && !fits(sc, want.T, sc.berthFace ? berthFor(sc, want.B, 0) : sc.berth, !!want.towPoints, want.station === 'dp')) {
-    toast(`${sc.name} ${sc.tugsOnly && !want.towPoints ? 'needs a tug' : `is too shallow for the ${want.name} (draught ${want.T} m)`}. Loaded with ${SHIPS[sc.ship ?? 'becancour'].name}.`);
-    S.shipId = null;
-  }
-  if (sc.needsData || sc.chart) {
-    try {
-      const [data] = await Promise.all([ensureScenario(sc), sc.chart ? loadChart(sc.chart) : null]);
-      // the worker installs the same pack with the berths the main thread settled on (no checking twice)
-      if (data && !postedData.has(data.area)) { pw.postMessage({ kind: 'area', id: data.area, pack: data.pack.slice(0), specs: sc.berthSpecs?.map(({ match: _m, ...b }: BerthSpec & { match?: unknown }) => b) }); postedData.add(data.area); }
-    } catch (err) {
-      if (seq !== openSeq) return;
-      console.error(err); toast(`Could not load the chart for ${sc.name} (${navigator.onLine ? (err as Error)?.message ?? err : 'no connection'}). Check the connection and pick it again.`); if (S.rt) return; sc = SCENARIOS.find(s => !s.needsData)!;
+  let said = '';
+  for (;;) {
+    const sp = SHIPS[shipId ?? sc.ship ?? 'becancour'];
+    // a hand-built place too shallow for her is known before anything is loaded: its own ship instead
+    if (shipId && !sc.needsData && !canStart(sc, sp)) { said = `${tooShallow(sp, sc)}. Loaded with the ${SHIPS[sc.ship ?? 'becancour'].name}.`; shipId = null; continue; }
+    if (sc.needsData || sc.chart) {
+      try {
+        const [data] = await Promise.all([ensureScenario(sc), sc.chart ? loadChart(sc.chart) : null]);
+        // the worker installs the same pack with the berths the main thread settled on (no checking twice)
+        if (data && !postedData.has(data.area)) { pw.postMessage({ kind: 'area', id: data.area, pack: data.pack.slice(0), specs: sc.berthSpecs?.map(({ match: _m, ...b }: BerthSpec & { match?: unknown }) => b) }); postedData.add(data.area); }
+      } catch (err) {
+        if (seq !== openSeq) return false;
+        console.error(err);
+        said = `Could not load the chart for ${sc.name} (${navigator.onLine ? (err as Error)?.message ?? err : 'no connection'}). Check the connection and pick it again.`;
+        toast(said);
+        if (S.rt) return false;
+        sc = SCENARIOS.find(s => !s.needsData && canStart(s, sp)) ?? homeOf(sp);     // nothing on screen yet: somewhere that needs no download
+        break;
+      }
+      if (seq !== openSeq) return false;
     }
-    if (seq !== openSeq) return;
+    // the chart is here: is there water for her?
+    if (at || !shipId || canStart(sc, sp)) break;
+    if (keep === 'place') { said = `${tooShallow(sp, sc)}. Loaded with the ${SHIPS[sc.ship ?? 'becancour'].name}.`; shipId = null; break; }
+    const to = homeOf(sp);
+    said = `${tooShallow(sp, sc)}, so she opens at ${to.name}.`;
+    sc = to;
   }
+  S.shipId = shipId;
   loadScenario(sc, at);
+  if (said) setTimeout(() => toast(said, undefined, 9000), 320);          // after what loading has to say
   countUse(SHIP.id, sc.id);
+  return true;
 }
 /** The training guide starts an exercise: her scenario, her ship, her speed and the weather the exercise asks for. */
 async function startExercise(ex: Exercise) {
   const sc = SCENARIOS.find(s => s.id === ex.scenario)!;
-  S.shipId = ex.ship;
   if (!$('sheet').hidden) $('b-close').click();
-  await openScenario(sc, ex.kn !== undefined ? { n: sc.start.n, e: sc.start.e, psi: sc.start.psi, kn: ex.kn } : undefined);
+  if (!await openScenario(sc, { ship: ex.ship, at: ex.kn !== undefined ? { n: sc.start.n, e: sc.start.e, psi: sc.start.psi, kn: ex.kn } : undefined })) return;
   const w = ex.env;
   if (w) { if (w.windKn !== undefined) S.env.windKn = w.windKn; if (w.windFrom !== undefined) S.env.windFrom = w.windFrom; if (w.curKn !== undefined) S.env.curKn = w.curKn; if (w.curSet !== undefined) S.env.curSet = w.curSet; applyEnv(); }
   S.paused = false; syncButtons();
@@ -1125,7 +1145,6 @@ document.querySelectorAll<HTMLElement>('details.sec:not([data-tab])').forEach(d 
 document.querySelectorAll<HTMLElement>('.tabs [role=tab]').forEach(b => (b.onclick = () => setMenuTab(b.dataset.tab as typeof menu.tab)));
 $<HTMLInputElement>('menu-q').oninput = e => { menu.q = (e.target as HTMLInputElement).value; filterMenu(); };
 
-const fitsHere = (s: Scenario, sp: ShipSpec) => !!s.needsData || fits(s, sp.T, s.berthFace ? berthFor(s, sp.B, 0) : s.berth, !!sp.towPoints, sp.station === 'dp');
 function renderShipList() {
   const box = $('ships'); box.innerHTML = '';
   const def = SHIPS[S.sc.ship ?? 'becancour'];
@@ -1133,14 +1152,12 @@ function renderShipList() {
     const b = document.createElement('button');
     b.className = (S.shipId ?? null) === id ? 'cur' : '';
     const sp = SHIPS[id ?? S.sc.ship ?? 'becancour'];
-    const ok = fitsHere(S.sc, sp);
+    const ok = id === null || canStart(S.sc, sp);
     b.innerHTML = `<b>${name}</b><span>${line}</span>${ok ? '' : `<span class="who">${S.sc.tugsOnly && !sp.towPoints ? 'This place needs a tug' : 'Too deep for this place'}: opens another</span>`}`;
     b.onclick = () => {
-      S.shipId = id;
-      // stay in this scenario if she fits, otherwise go to the first one that does
-      const target = ok ? S.sc : SCENARIOS.find(sc => sc.ship === sp.id) ?? SCENARIOS.find(sc => sc.id === 'trials')!;
-      if (target !== S.sc) toast(`${S.sc.name} ${S.sc.tugsOnly && !sp.towPoints ? 'needs a tug' : `is too shallow for the ${sp.name}`}: switched to ${target.name}.`);
-      openScenario(target).then(() => { renderShipList(); $('b-close').click(); });
+      // stay in this scenario if she fits, otherwise go to one of her own
+      const target = ok ? S.sc : homeOf(sp), why = ok ? '' : `${tooShallow(sp, S.sc)}, so she opens at ${target.name}.`;
+      openScenario(target, { ship: id }).then(done => { if (done && why) setTimeout(() => toast(why, undefined, 9000), 330); renderShipList(); $('b-close').click(); });
     };
     to.appendChild(b);
   };
@@ -1168,10 +1185,10 @@ function renderScenarioList() {
       const b = document.createElement('button');
       b.className = s === S.sc ? 'cur' : '';
       const sp = S.shipId ? SHIPS[S.shipId] : null;
-      const shallow = sp && !fitsHere(s, sp);
+      const shallow = sp && !canStart(s, sp);
       const own = SHIPS[s.ship ?? 'becancour'];
       b.innerHTML = `<b>${s.name}</b><span>${s.brief}</span><span class="who">${shallow ? `${s.tugsOnly && !sp!.towPoints ? 'Needs a tug' : `Too shallow for the ${sp!.name}`} · opens with the ${own.name}` : sp ? `With the ${sp.name}` : own.name}</span>`;
-      b.onclick = () => { openScenario(s).then(() => $('b-close').click()); };
+      b.onclick = () => { openScenario(s, { keep: 'place' }).then(() => $('b-close').click()); };
       body.appendChild(b);
     }
   }
