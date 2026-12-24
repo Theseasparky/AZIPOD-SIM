@@ -22,8 +22,8 @@ const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=sw
 
 /** A page with the app running (`ready: false`: do not wait for it). `store`: what is saved on the device beforehand.
  *  It belongs to the probe that opened it, and closes with it. */
-async function open(mine, q = '', { store = {}, gate = false, ready = true, vp = { width: 1280, height: 800 } } = {}) {
-  const ctx = await browser.newContext({ viewport: vp, serviceWorkers: 'block' });
+async function open(mine, q = '', { store = {}, gate = false, ready = true, vp = { width: 1280, height: 800 }, touch = false } = {}) {
+  const ctx = await browser.newContext({ viewport: vp, serviceWorkers: 'block', hasTouch: touch, isMobile: touch });
   mine.push(ctx);
   await ctx.addInitScript(([s, g]) => {
     if (sessionStorage.getItem('probe')) return;             // once: a reload finds what the app itself left
@@ -472,13 +472,13 @@ const misfits = page => page.evaluate(() => {
 });
 const SIZES = [[1440, 900], [1280, 720], [1024, 768], [768, 1024], [390, 844], [375, 667], [320, 568], [852, 393], [734, 343], [568, 320]];
 for (const ship of ['kcs', 'ulcv', 'ropax', 'my40', 'my50', 'hsc-cat', 'psv', 'asd-tug', 'vsp-tug', 'icebreaker', 'push-convoy', 'panamax-rotor']) probe('P3-01', `${ship}: the whole console is on every screen, and what is not is behind its button`, async open => {
-  const p = await open(`?scenario=trials&ship=${ship}`), bad = [];
-  for (const [width, height] of SIZES) {
+  const bad = [];
+  for (const touch of [false, true]) { const p = await open(`?scenario=trials&ship=${ship}`, { touch }); for (const [width, height] of SIZES) {
     await p.setViewportSize({ width, height }); await p.waitForTimeout(250);
-    const m = await misfits(p); if (m) bad.push(`${width}×${height}: ${m}`);
+    const m = await misfits(p); if (m) bad.push(`${width}×${height}${touch ? ' touch' : ''}: ${m}`);
     const w = await p.evaluate(() => { const v = e => e.getClientRects().length > 0, b = document.querySelector('.cb.more'), behind = document.querySelectorAll('.st-more .cell').length; return { ok: behind ? v(b) : !v(b), lost: [...document.querySelectorAll('.st-main .cell:not([hidden])')].filter(c => !v(c)).length }; });
     if (!w.ok || w.lost) bad.push(`${width}×${height}: a cell is hidden with nothing to show it`);
-  }
+  } }
   ok(!bad.length, bad.join(' | '));
 });
 probe('P3-01', 'the engine room opens above the levers, and they stay where they are', async open => {
@@ -618,6 +618,31 @@ for (const [width, height] of [[375, 667], [852, 393], [1280, 720]]) probe('P3-0
   const under = await p.evaluate(() => { const bs = [...document.querySelectorAll('#ships button')].filter(b => b.getClientRects().length), out = []; for (const b of [...bs].reverse()) { b.focus(); const r = b.getBoundingClientRect(); if (r.top < document.querySelector('.sheet-top').getBoundingClientRect().bottom - 1) out.push(b.textContent.slice(0, 20)); } return out; }); ok(!under.length, `under the heading: ${under.join()}`);
   await p.click('.tabs [data-tab=places]'); ok(await p.evaluate(() => document.getElementById('sheet').scrollTop) === 0, 'another tab starts at its top');
   const line = () => p.isVisible('#shipline'); if (width < 480) { ok(!await line(), 'the particulars are folded'); await p.click('#ship-more'); } ok(await line() && /Lpp 260/.test(await p.textContent('#shipline')), 'the particulars');
+});
+
+/** Controls in sight whose part that a finger can land on is under 44 px either way; what is scrolled half out does not count. */
+const small = (page, within = '#app') => page.evaluate(within => {
+  const out = [];
+  for (const e of document.querySelectorAll(within + ' :is(button, input, select, summary, a[href], [role=button], .tray canvas)')) {
+    const r = e.getBoundingClientRect(), lab = e.closest('label') ?? (e.id ? document.querySelector(`label[for="${e.id}"]`) : null), sc = e.closest('.chiprow, .panel, .sheet')?.getBoundingClientRect(), fade = e.closest('.fade-r') ? 28 : -1, top = e.closest('.sheet') && !e.closest('.sheet-top') ? document.querySelector('.sheet-top').getBoundingClientRect().bottom : sc?.top;
+    const q = e.type === 'checkbox' && lab ? lab.getBoundingClientRect() : r;
+    if (!e.getClientRects().length || e.matches('canvas:not(.dial, .rpm, .tel, .helm, .lever)') || (sc && (r.left < sc.left - 1 || r.right > sc.right - fade || q.top < top || q.bottom + 5 > sc.bottom))) continue;
+    const mine = (x, y) => { const t = document.elementFromPoint(x, y); return !!t && (e.contains(t) || (e.type === 'checkbox' && !!lab?.contains(t))); }, cx = r.x + r.width / 2, cy = r.y + r.height / 2; if (!mine(cx, cy)) continue;
+    const go = (dx, dy) => { let k = 0; while (k < 44 && mine(cx + dx * (k + 0.5), cy + dy * (k + 0.5))) k += 0.5; return k; }, w = go(-1, 0) + go(1, 0), h = go(0, -1) + go(0, 1);
+    if (w < 43.5 || h < 43.5) out.push(`${e.id || e.getAttribute('aria-label') || e.textContent.trim().slice(0, 20)} ${w}×${h}`);
+  }
+  return out;
+}, within);
+probe('P3-04g', 'a touch screen: 44 px for a finger on every control in sight, in the console, the panels and the menu', async open => {
+  const bad = [], look = async (p, what) => { const s = await small(p); if (s.length) bad.push(`${what}: ${s.join(', ')}`); };
+  for (const [width, height] of [[375, 667], [390, 844], [320, 568], [734, 343], [1024, 768]]) {
+    const p = await open('', { vp: { width, height }, touch: true }); await settled(p); ok(await p.evaluate(() => matchMedia('(pointer: coarse)').matches), 'not a touch screen'); await look(p, `${width}×${height}`);
+    for (const id of ['b-lines', 'b-tugs', 'b-anchor']) { await p.evaluate(i => document.getElementById(i).click(), id); await p.waitForTimeout(150); const s = await small(p, '.panel'); if (s.length) bad.push(`${width}×${height} ${id}: ${s.join(', ')}`); await p.evaluate(i => document.getElementById(i).click(), id); }
+    await p.evaluate(() => document.getElementById('b-menu').click()); await p.waitForTimeout(200); await look(p, `${width}×${height} menu`);
+    await p.evaluate(() => { document.querySelector('[role=tab][data-tab=settings]').click(); document.querySelectorAll('details.sec').forEach((d, i) => (d.open = i < 9)); }); for (let y = 0; y < 2400; y += height * 0.6) { await p.evaluate(y => { document.getElementById('sheet').scrollTop = y; }, y); await look(p, `${width}×${height} settings at ${Math.round(y)}`); }
+    await p.context().close();
+  }
+  ok(!bad.length, bad.slice(0, 5).join(' | '));
 });
 
 // ---------------------------------------------------------------- run them, a few pages at a time
