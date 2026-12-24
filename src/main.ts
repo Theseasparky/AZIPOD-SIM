@@ -948,15 +948,16 @@ $('b-anchor').onclick = () => { openPanel('p-anchor'); buildAnchors(); updateAnc
 /** The strip kept clear for one alert, in two lines at most, above a panel that fills the width there is. */
 const STRIP = 54;
 function placePanels() {
-  const strip = innerWidth < 824 && innerHeight > 520 && D.LAY.trayTop - 16 - D.LAY.chipsBottom >= 140 + STRIP ? STRIP : 0;
+  const strip = innerWidth < 824 && innerHeight > 520 && D.LAY.trayTop - 24 - D.LAY.chipsBottom >= 140 + STRIP ? STRIP : 0;
+  const gap = strip ? 16 : 8;                              // on a phone also clear of the console's handle, which stands 15 px out over the chart
   $('app').classList.toggle('strip', !!strip);
   for (const id of ['p-lines', 'p-tugs', 'p-dmg', 'p-lock', 'p-bridge', 'p-coach', 'p-anchor', 'p-replay', 'p-layers']) {
     const el = $(id);
-    el.style.bottom = `${innerHeight - D.LAY.trayTop + 8}px`;
+    el.style.bottom = `${innerHeight - D.LAY.trayTop + gap}px`;
     // A phone on its side has little room between the chips and the controls. The panels stand in the right half there
     // and may go over that end of the chips; MENU and PAUSE are at the other. The guide's panel, which only grows as
     // far as its content, may cover the readouts too rather than hide its buttons.
-    const side = innerHeight <= 520 && innerWidth > innerHeight && innerWidth >= 480, coach = id === 'p-coach', room = D.LAY.trayTop - 16;
+    const side = innerHeight <= 520 && innerWidth > innerHeight && innerWidth >= 480, coach = id === 'p-coach', room = D.LAY.trayTop - 8 - gap;
     el.style.maxHeight = `${Math.max(side && !coach ? Math.min(140, room - D.LAY.hudBottom) : 140, room - (coach && innerHeight <= 520 ? 0 : D.LAY.chipsBottom + strip))}px`;
   }
   beside();

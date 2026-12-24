@@ -907,6 +907,9 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
   .env-grid .chk, .chk { min-height: 44px; display: flex; align-items: center; gap: 10px; }
   .env-grid input[type=checkbox], .chk input[type=checkbox] { width: 24px; height: 24px; flex: none; }
   .lnk { min-height: 44px; vertical-align: middle; }
+  /* the links under Install, Languages and About make room for a finger in their line */
+  :is(#install, #languages, #about) a { display: inline-block; min-width: 46px; padding: 12px 4px; margin-inline: -4px; text-align: center; box-sizing: border-box; }
+  #languages a { margin-inline: 0; }
   .lnk::after { inset: 0 -4px; }
   .env-grid input[type=range], .tugrow input[type=range] { height: 44px; }
   .env-grid .wide { min-height: 44px; }
