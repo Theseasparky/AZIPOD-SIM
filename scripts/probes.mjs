@@ -595,7 +595,7 @@ probe('P3-04d', 'chips: MORE holds four of them under 600 px, the end fades, and
 const chartShare = page => page.evaluate(() => { const L = globalThis.__azb.D.LAY; return (L.trayTop - document.getElementById('hud').getBoundingClientRect().bottom) / innerHeight; });
 probe('P3-04e', 'the chart has 55 % of a small phone and 60 % of a laptop between the readouts and the console', async open => {
   const p = await open('', { vp: { width: 375, height: 667 } }); await p.waitForTimeout(300); const a = await chartShare(p); ok(a >= 0.55, `375×667: ${(a * 100).toFixed(1)} %`);
-  await p.setViewportSize({ width: 1280, height: 720 }); await p.waitForTimeout(300); const b = await chartShare(p); ok(b >= 0.6, `1280×720: ${(b * 100).toFixed(1)} %`);
+  await p.setViewportSize({ width: 1280, height: 720 }); await settled(p); const b = await chartShare(p); ok(b >= 0.6, `1280×720: ${(b * 100).toFixed(1)} %`);
 });
 probe('P3-04e', 'low window: HDG, SOG, ROT and UKC in one row, uncut; the rest at a press, and still there next time', async open => {
   const p = await open('?scenario=trials&ship=spirit', { vp: { width: 320, height: 568 } }), seen = () => p.evaluate(() => [...document.querySelectorAll('.hud .lab, .hud .env span')].filter(e => e.getClientRects().length && e.textContent).map(e => e.textContent.split(' ')[0]).join());
@@ -1336,7 +1336,7 @@ probe('P5-06f', 'less motion asked for: the chart is round at once, the wind and
   await p.emulateMedia({ reducedMotion: 'no-preference' }); await p.evaluate(() => document.getElementById('b-3d').click()); await p.waitForFunction(() => globalThis.__azb.v3?.water, null, { timeout: 30000 }); await p.waitForTimeout(800);
   let a = await clock(); await p.waitForFunction(a => globalThis.__azb.v3.water.u.clock.value > a, a, { timeout: 15000 }); await p.emulateMedia({ reducedMotion: 'reduce' }); await p.waitForTimeout(500);
   a = await clock(); const t = await p.evaluate(() => globalThis.__azb.S.rt.state.t); await p.waitForFunction(t => globalThis.__azb.S.rt.state.t > t + 1, t, { timeout: 15000 }); ok(await clock() === a, `the sea went on: ${a} to ${await clock()}`);
-});
+}, true);
 
 // ---- icons
 probe('P5-07a', 'icons: drawn, one shape for a meaning, none written as a character; a button with one still has its name', async open => {
