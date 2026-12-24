@@ -48,7 +48,7 @@
     <span class="v3d-tag" id="v3d-tag"></span>
   </section>
 
-  <div class="hud" id="hud" role="button" tabindex="0" aria-expanded="false" aria-label="Conning readouts, tap for wind, current, depth and power">
+  <section class="hud" id="hud" aria-label="Conning readouts">
     <div class="hud-row primary">
       <div class="cell"><span class="lab">HDG</span><span class="val" id="r-hdg">000.0</span><span class="unit">°</span></div>
       <div class="cell"><span class="lab">SOG</span><span class="val" id="r-sog">0.0</span><span class="unit">kn</span></div>
@@ -65,9 +65,8 @@
     <div class="hud-row env">
       <span id="r-wind">Wind —</span><span id="r-cur">Current —</span><span id="r-depth">—</span><span id="r-heel"></span><span id="r-pwr">Power —</span><span><span id="r-time">00:00</span><b class="held" id="r-held" hidden>PAUSED</b></span>
     </div>
-    <span class="more" aria-hidden="true"></span>
-    <div class="flag" id="r-flag" hidden></div>
-  </div>
+    <button class="more" id="b-hud" type="button" aria-expanded="false" aria-label="More readouts: wind, current, depth and power"></button>
+  </section>
 
   <nav class="mapbtns" aria-label="Chart and simulation">
     <div class="chiprow">
@@ -100,6 +99,11 @@
     </div>
     <button id="b-more" class="mb" aria-expanded="false" aria-controls="chips-more">MORE</button>
   </nav>
+
+  <div class="alerts" id="alerts-shown" role="group" aria-label="Alerts"><button class="flag n" id="alerts-n" type="button" aria-expanded="false" hidden></button></div>
+  <div class="sr" id="alerts" role="alert" aria-atomic="true"></div>
+  <div class="sr" id="advice" role="status"></div>
+  <div class="sr" id="helm-announce" role="status"></div>
 
   <aside class="legend" id="legend" hidden role="button" tabindex="0" aria-expanded="false"></aside>
 

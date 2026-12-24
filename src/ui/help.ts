@@ -126,7 +126,7 @@ export function openHelp() {
   const keys = `<h3>Keys for the ${esc(SHIP.name)}</h3>${S.disp.keys ? '' : '<p class="hint">Letters, digits and brackets are switched off: Menu, Settings, Single-key shortcuts.</p>'}${table(rows())}<h3>Keys everywhere</h3>${table(everywhere())}`;
   const touch = '<h3>By touch</h3><p>Drag a lever or a wheel by its handle. A double tap takes it back to zero, and ZERO is held for a moment. The small buttons beside a control move it one step.</p>';
   const chips = Object.keys(CHIPS).filter(id => id !== 'b-help' && id !== 'b-more' && !($(id) as HTMLButtonElement).hidden).map(id => [$(id).textContent!.trim(), CHIPS[id][0].replace(/^./, c => c.toUpperCase()) + '.'] as [string, string]);
-  const rest = `<h3>Buttons along the top</h3>${words(chips)}<h3>Readouts and short words</h3>${words(TERMS.map(([t, d]) => [t, d()]))}`;
+  const rest = `<h3>Buttons along the top</h3>${words(chips)}<h3>Alerts</h3><p>They stand under the buttons, two at most and the worst first; the button with a plus sign opens the rest. Press one to put the chart on the cause. FOLLOW brings it back to her.</p><h3>Readouts and short words</h3>${words(TERMS.map(([t, d]) => [t, d()]))}`;
   $('help-body').innerHTML = typing() ? keys + rest : touch + rest + keys;
   pause.add('help'); sheet().showModal(); $('help-body').scrollTop = 0;
 }

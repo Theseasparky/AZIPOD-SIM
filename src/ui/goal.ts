@@ -28,7 +28,7 @@ export function drawGoal() {
   if ($('goal').hidden) return;
   const rt = S.rt, struck = rt.contactLog[0], said = rt.alerts[0];
   if (rt.state.t - since > RUN_ON || rt.aground || struck && struck.t > since || said && said.t > since) { hideGoal(); return; }      // something to see to
-  const under = narrow.matches && !$('r-flag').hidden;
+  const under = narrow.matches && D.LAY.alertsBottom > D.LAY.chipsBottom + 1;
   $('goal').classList.toggle('tight', low.matches || narrow.matches && small.matches || under); $('goal').classList.toggle('under', under);
   const tg = S.berth.target, est = rt.sensors.out.est, dn = tg ? tg.n - est.n : 0, de = tg ? tg.e - est.e : 0;
   const at = tg ? `${D.rangeText(Math.hypot(dn, de))} off, bearing ${D.bearingText(dn, de)}` : '';

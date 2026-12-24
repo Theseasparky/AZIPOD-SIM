@@ -56,15 +56,18 @@ export function resizeCanvas() {
   cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
 }
 /** Layout read once per resize (not per frame): reading layout every frame stalls phones. */
-export const LAY = { hudBottom: 0, chipsBottom: 0, trayTop: 0, padL: 16, padR: 16, overlayTray: false, split: null as null | 'top' | 'left', splitAt: 0 };
+/** `alertsBottom`: how far down the alerts under the chips reach (the chips' own lower edge when there are none). */
+export const LAY = { hudBottom: 0, chipsBottom: 0, alertsBottom: 0, trayTop: 0, padL: 16, padR: 16, overlayTray: false, split: null as null | 'top' | 'left', splitAt: 0 };
 export function refreshLayout() {
   const hud = document.getElementById('hud')!, tray = document.querySelector('.tray') as HTMLElement;
   const chips = document.querySelector('.mapbtns') as HTMLElement;
   LAY.hudBottom = hud.getBoundingClientRect().bottom;
   document.getElementById('app')!.style.setProperty('--hudH', `${LAY.hudBottom}px`);
   document.getElementById('app')!.style.setProperty('--trayH', `${Math.max(0, innerHeight - tray.getBoundingClientRect().top)}px`);
-  LAY.chipsBottom = chips.getBoundingClientRect().bottom;
+  const alerts = Math.max(0, LAY.alertsBottom - LAY.chipsBottom);
+  LAY.chipsBottom = chips.getBoundingClientRect().bottom; LAY.alertsBottom = LAY.chipsBottom + alerts;
   document.getElementById('app')!.style.setProperty('--chipsB', `${LAY.chipsBottom}px`);
+  document.getElementById('app')!.style.setProperty('--alertsB', `${LAY.alertsBottom}px`);
   const tcs = getComputedStyle(tray);
   // the tray floats over the chart when it has no backdrop of its own (phone held sideways); a gradient
   // backdrop leaves background-color transparent, so look at the image too
@@ -156,7 +159,6 @@ const DISCLAIMER = 'NOT FOR NAVIGATION';
 let noteLines = 1;
 /** How far the row of the scale is taken from the right: the north arrow, and the disclaimer where it lies there. */
 export let rowEnd = 26;
-const flag = document.getElementById('r-flag')!;
 /** Where the chart is from, always on screen. Where it does not fit on one line it is broken between its parts, and the
  *  disclaimer has the last line to itself. */
 function drawNote() {
@@ -187,7 +189,7 @@ function drawNote() {
   }
   // a console that leaves only a strip of chart: what would lie under the chips is left out, never the disclaimer, which
   // goes down beside the north arrow when there is no room for it above the scale, or an alarm stands there
-  const alarm = H <= 520 && !flag.hidden ? 44 : 0;
+  const alarm = H <= 520 ? Math.max(0, LAY.alertsBottom - LAY.chipsBottom) : 0;
   const low = y - 13 < LAY.chipsBottom + alarm, fits = Math.max(1, Math.floor((y - LAY.chipsBottom - alarm) / 13));
   if (low) lines.splice(0, lines.length, DISCLAIMER); else lines.splice(0, lines.length - fits);
   noteLines = lines.length; rowEnd = 26 + (low ? w(DISCLAIMER) + 10 : 0);

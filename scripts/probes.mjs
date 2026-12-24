@@ -197,10 +197,11 @@ probe('P0-07', 'Esc during a slow chart download, then Space: the old place stay
 
 // ---------------------------------------------------------------- P0-08: aground is a state
 probe('P0-08', 'aground: the chip and the UKC cell stay, never negative, and RESTART floats her', async open => {
-  const p = await open('?scenario=quai27'); const hud = () => p.evaluate(() => ({ ukc: document.getElementById('r-ukc').textContent, flag: document.getElementById('r-flag').hidden ? '' : document.getElementById('r-flag').textContent, restart: !document.getElementById('b-restart')?.hidden }));
+  const p = await open('?scenario=quai27'); const hud = () => p.evaluate(() => ({ ukc: document.getElementById('r-ukc').textContent, flag: [...document.querySelectorAll('#alerts-shown .flag:not([hidden])')].map(b => b.textContent).join(' | '), restart: !document.getElementById('b-restart')?.hidden }));
   await p.evaluate(() => { const { S } = globalThis.__azb; S.cmd.pods.forEach(q => { q.rpm = 1; q.alpha = -0.3; }); });
   let at = 0; for (; at < 600; at += 20) { await run(p, 20); if ((await state(p)).aground > 0.1) break; }
   ok(at < 600, 'never took the ground');
+  await p.evaluate(() => document.getElementById('end-x').click());      // the card that says the same
   const seen = []; for (let k = 0; k < 4; k++) { await run(p, 20); await p.waitForTimeout(250); seen.push(await hud()); }
   const s = await state(p); ok(s.aground > 0, 'still aground');
   ok(seen.every(h => h.ukc === 'AGROUND' && /^AGROUND · engines to stop/.test(h.flag) && h.restart), JSON.stringify(seen));
@@ -333,7 +334,7 @@ probe('P2-01', 'Space on a focused button presses it, and does not pause; on not
   await p.focus('#b-pred'); await p.keyboard.press(' '); let b = await ui(p); ok(diff(a, b) === 'pred', `button: changed ${diff(a, b)}`);
   await p.evaluate(() => document.activeElement.blur()); await p.keyboard.down(' '); await p.keyboard.down(' '); await p.keyboard.down(' '); await p.keyboard.up(' ');
   const c = await ui(p); ok(diff(b, c) === 'paused' && c.paused, `page: changed ${diff(b, c)}`);
-  for (const k of [' ', 'Enter']) { const was = await p.getAttribute('#hud', 'aria-expanded'); await p.focus('#hud'); await p.keyboard.press(k); ok(await p.getAttribute('#hud', 'aria-expanded') !== was, `"${k}" on the readouts`); }
+  for (const k of [' ', 'Enter']) { const was = await p.getAttribute('#b-hud', 'aria-expanded'); await p.focus('#b-hud'); await p.keyboard.press(k); ok(await p.getAttribute('#b-hud', 'aria-expanded') !== was, `"${k}" on the readouts`); }
   ok((await ui(p)).paused, 'the readouts paused her');
 });
 probe('P2-01', 'arrows on a focused slider step the slider, not the pods', async open => {
@@ -658,7 +659,7 @@ for (const [width, height] of [[667, 375], [844, 390], [568, 320], [375, 667], [
 });
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 for (const [width, height] of [[375, 667], [844, 390], [568, 320]]) probe('P3-04h', `iPhone: the install hint goes by itself, is not seen over the menu, and × means never again (${width}×${height})`, async open => {
-  const p = await open('', { vp: { width, height }, touch: true, ua: IPHONE }), there = () => p.isVisible('#toast'), said = () => p.evaluate(() => localStorage.getItem('azb-ios-hint'));
+  const p = await open('', { vp: { width, height }, touch: true, ua: IPHONE }), there = () => p.evaluate(() => { const r = document.getElementById('toast').getBoundingClientRect(); return r.width > 0 && !!document.elementFromPoint(r.x + r.width / 2, r.y + 6)?.closest('#toast'); }), said = () => p.evaluate(() => localStorage.getItem('azb-ios-hint'));
   ok(await says(p, /Add to Home Screen/), 'no hint'); const t = await box(p, '#toast'), s = await shipAt(p);
   ok(t.w > 100 && t.t > 0, JSON.stringify(t)); if (width > height) ok(s.x < t.l - 40 || s.x > t.r + 40 || s.y < t.t - 20 || s.y > t.b + 20, `over the ship: ${JSON.stringify([t, s])}`);
   await p.evaluate(() => document.getElementById('b-menu').click()); ok(!await there(), 'over the menu'); await p.evaluate(() => document.getElementById('b-close').click());
@@ -781,17 +782,17 @@ probe('P4-04', 'bow-in to the slip: she runs in and stops at the mark, and the c
   await p.evaluate(() => { const { S } = globalThis.__azb, t = S.berth.target, q = t.psi * Math.PI / 180, r = S.rt; S.env.gusts = false; for (let i = 0; i < 20 * 90; i++) { const s = r.state, a = (s.n - t.n) * Math.cos(q) + (s.e - t.e) * Math.sin(q), want = Math.max(-0.2, Math.min(0.5, -a * 0.12)), o = Math.max(-0.4, Math.min(0.3, (want - s.u) * 1.5)); S.cmd.pods.forEach(x => (x.rpm = Math.abs(o) < 0.03 ? 0 : o)); r.step(); if (Math.abs(a) < 0.5 && Math.abs(s.u) < 0.05) break; } S.cmd.pods.forEach(x => (x.rpm = 0)); });
   await p.waitForFunction(() => !document.getElementById('end').hidden, null, { timeout: 15000 }); const s = await card(p);
   ok(/^Berthed at Dock A · slip, port side to the finger \| \d\.\d m off the mark, \d° off heading\. (No contact|Touched|First touch)/.test(s), s); ok(await p.isVisible('#end-next') && await p.isVisible('#end-free'), 'buttons');
-  await p.click('#end-free'); await p.waitForFunction(() => globalThis.__azb.S.sc.id === 'mbm-practice'); ok(!await card(p), 'the card came along');
+  await p.click('#end-free'); await p.waitForFunction(() => globalThis.__azb.S.sc.id === 'mbm-practice'); await p.waitForTimeout(400); ok(!await card(p), 'the card came along');
 });
 probe('P4-04', 'a moored yacht hit at half a metre a second is named, and Restart starts again', async open => {
   const p = await open('?scenario=mbm-bowin'); await p.waitForFunction(() => globalThis.__azb.S.rt.traffic.length);
   await p.evaluate(() => { const { S } = globalThis.__azb, t = S.rt.traffic.map(x => x.st).sort((a, b) => Math.hypot(a.n - S.rt.state.n, a.e - S.rt.state.e) - Math.hypot(b.n - S.rt.state.n, b.e - S.rt.state.e))[0], c = Math.cos(t.psi), n = Math.sin(t.psi), d = 17; const k = [1, -1].map(k => [t.n + k * d * c, t.e + k * d * n]).sort((a, b) => S.rt.harbour.depthAt(...b) - S.rt.harbour.depthAt(...a))[0], to = Math.atan2(t.e - k[1], t.n - k[0]); Object.assign(S.rt.state, { n: k[0], e: k[1], psi: to, u: 0.5, v: 0, r: 0 }); S.cmd.pods.forEach(x => (x.rpm = 0)); S.rt.state.pods.forEach(x => (x.rpm = 0)); });
   await p.waitForFunction(() => /^Struck/.test(document.getElementById('end-name').textContent), null, { timeout: 20000 }); const s = await card(p); ok(/^Struck moored yacht: [345]\d cm\/s/.test(s), s);
-  ok(!await p.isVisible('#r-flag'), 'the flag says it too'); await p.click('#end-again'); await p.waitForFunction(() => globalThis.__azb.S.rt.state.t < 3 && !globalThis.__azb.S.rt.contactLog.length); ok(!await card(p), 'still there');
+  const f = await p.evaluate(() => [...document.querySelectorAll('#alerts-shown .flag:not([hidden])')].map(b => b.textContent).join(' | ')); ok(!/Struck|COLLISION/.test(f), `an alert says it too: ${f}`); await p.click('#end-again'); await p.waitForFunction(() => globalThis.__azb.S.rt.state.t < 3 && !globalThis.__azb.S.rt.contactLog.length); ok(!await card(p), 'still there');
 });
 probe('P4-04', 'the finger touched gently is “Alongside”, never struck; the touch ahead at her own berth is a landing', async open => {
   const p = await open('?scenario=mbm-bowin'); await p.waitForFunction(() => globalThis.__azb.S.berth.target); await offBerth(p, 0, 0, 0); await p.evaluate(() => { globalThis.__azb.S.rt.state.v = -0.05; });
-  await p.waitForFunction(() => globalThis.__azb.S.rt.contactLog.length, null, { timeout: 30000 }).catch(() => {}); await p.waitForTimeout(300); const f = await p.evaluate(() => { const l = globalThis.__azb.S.rt.contactLog; return `${document.getElementById('r-flag').textContent} | ${document.getElementById('end-name').textContent} | ${JSON.stringify(l.map(e => e.hits))}`; });
+  await p.waitForFunction(() => globalThis.__azb.S.rt.contactLog.length, null, { timeout: 30000 }).catch(() => {}); await p.waitForTimeout(300); const f = await p.evaluate(() => { const l = globalThis.__azb.S.rt.contactLog; return `${document.getElementById('advice').textContent} | ${document.getElementById('end-name').textContent} | ${JSON.stringify(l.map(e => e.hits))}`; });
   ok(/^Alongside (finger pier|quay|pontoon): \d cm\/s/.test(f) && !/struck/i.test(f), f);
   const q = await open('?scenario=quai27'); await offBerth(q, 0, 4, 0); const away = await q.evaluate(() => { const { S } = globalThis.__azb, side = S.sc.mooringSide; S.rt.state.v = side * 0.08; S.rt.tugs.forEach(t => (t.order = 0)); return side; });
   await q.waitForFunction(() => /Landing in|Predicted contact|Landed/.test(document.getElementById('r-flag').textContent), null, { timeout: 15000 }); const g = await q.textContent('#r-flag'); ok(/Landing in \d+ s|Landed/.test(g), `${g} (side ${away})`);
@@ -872,8 +873,8 @@ probe('P4-06', 'a console new to the player says its keys once; the three hints 
 });
 probe('P4-06', 'a readout says what it is: at the mouse, and under a finger held on it', async open => {
   const p = await open(); await p.hover('#r-long'); await p.waitForSelector('#gloss:not([hidden])'); ok(/^LONG Fore-and-aft speed, in m\/s/.test(await p.textContent('#gloss')), await p.textContent('#gloss')); await p.keyboard.press('Escape'); ok(!await p.isVisible('#gloss'), 'Esc');
-  const q = await open('', { touch: true, vp: PHONE }), f = await finger(q), b = await q.locator('#r-rot').boundingBox(), was = await q.getAttribute('#hud', 'aria-expanded'); await f.tap(b.x + 8, b.y + 8, 700); await q.waitForSelector('#gloss:not([hidden])'); ok(/^ROT Rate of turn/.test(await q.textContent('#gloss')), 'ROT'); ok(await q.getAttribute('#hud', 'aria-expanded') === was, 'the hold opened the readouts');
-  const tapped = () => q.waitForFunction(was => document.getElementById('hud').getAttribute('aria-expanded') !== was && document.getElementById('gloss').hidden, was, { timeout: 1500 }).then(() => true, () => false);
+  const q = await open('', { touch: true, vp: PHONE }), f = await finger(q), b = await q.locator('#r-rot').boundingBox(), was = await q.getAttribute('#b-hud', 'aria-expanded'); await f.tap(b.x + 8, b.y + 8, 700); await q.waitForSelector('#gloss:not([hidden])'); ok(/^ROT Rate of turn/.test(await q.textContent('#gloss')), 'ROT'); ok(await q.getAttribute('#b-hud', 'aria-expanded') === was, 'the hold opened the readouts');
+  const tapped = () => q.waitForFunction(was => document.getElementById('b-hud').getAttribute('aria-expanded') !== was && document.getElementById('gloss').hidden, was, { timeout: 1500 }).then(() => true, () => false);
   let ok1 = false; for (let i = 0; i < 4 && !ok1; i++) { await f.tap(b.x + 8, b.y + 8, 0); ok1 = await tapped(); }      // on a busy machine a tap can last as long as a hold: again
   ok(ok1, 'a tap');
 });
@@ -1081,6 +1082,33 @@ probe('P5-01', 'what is done in the menu is answered in the menu; a message to t
 });
 probe('P5-01', 'the welcome: a dialog with the focus on the easy practice; once answered the focus is on the chart', async open => {
   const p = await open('', { gate: true }); ok(await p.evaluate(() => document.getElementById('gate').matches(':modal')) && await at(p) === 'gate-easy', await at(p)); await p.uncheck('#gate-paused'); await p.click('#gate-free'); await p.waitForFunction(() => !document.getElementById('gate').open); ok(await at(p) === 'map', await at(p));
+});
+
+const alerts = p => p.evaluate(() => ({ shown: [...document.querySelectorAll('#alerts-shown .flag')].filter(b => b.getClientRects().length).map(b => b.textContent), said: document.getElementById('alerts').textContent, advice: document.getElementById('advice').textContent }));
+probe('P5-02', 'aground: a role=alert says so for as long as she is, and says it once', async open => {
+  const p = await open('?scenario=canal'); await p.evaluate(() => { globalThis.heard = []; new MutationObserver(l => l.forEach(m => heard.push(...[...m.addedNodes].map(n => n.textContent)))).observe(document.getElementById('alerts'), { childList: true, subtree: true, characterData: true }); Object.assign(globalThis.__azb.S.rt.state, { n: 600, e: 112, u: 2 }); });
+  await p.waitForFunction(() => globalThis.__azb.S.rt.aground, null, { timeout: 15000 }); await p.waitForTimeout(4000);
+  const tree = await p.locator('#alerts').ariaSnapshot(); ok(/^- alert: .*AGROUND/m.test(tree) || /alert/.test(tree) && /AGROUND/.test(tree), tree); const n = await p.evaluate(() => heard.filter(t => /AGROUND/.test(t)).length); ok(n === 1, `said ${n} times`);
+  ok(await p.evaluate(() => { const h = document.getElementById('hud'); return h.tagName === 'SECTION' && !h.querySelector('[role=alert], .flag') && !h.closest('[role=button]'); }), 'the readouts');
+});
+probe('P5-02', 'five things at once: two shown and “+N”, the worst first; “+N” shows them all; a press puts the chart on the cause', async open => {
+  const p = await open('?scenario=quai27&ship=spirit'); await p.evaluate(() => { const { S } = globalThis.__azb, r = S.rt; S.paused = true; r.alerts.length = 0; r.alert('Head line ashore', 'good'); r.alert('Stern line 48 t — near breaking', 'heavy'); r.alert('Head line PARTED', 'heavy'); r.anchors[0].state = 'down'; r.anchors[0].pos = [r.state.n + 300, r.state.e + 200]; r.anchors[0].dragV = 0.3; });
+  await p.waitForFunction(() => document.querySelectorAll('#alerts-shown .flag:not([hidden])').length > 2); let a = await alerts(p); ok(a.shown.length === 3 && a.shown[0] === 'PORT BOW ANCHOR DRAGGING' && a.shown[1] === 'Head line PARTED' && /^\+\d$/.test(a.shown[2]), JSON.stringify(a.shown)); ok(/PARTED/.test(a.said) && /DRAGGING/.test(a.said) && /breaking/.test(a.said) && !/ashore/.test(a.said), a.said);
+  await p.click('#r-flag'); ok(await p.evaluate(() => { const { S } = globalThis.__azb, q = S.rt.anchors[0].pos; return Math.hypot(S.view.cN - q[0], S.view.cE - q[1]) < 1 && !S.view.follow; }), 'the chart is not on the anchor');
+  await p.click('#alerts-n'); a = await alerts(p); ok(a.shown.length > 3 && a.shown.at(-1) === 'LESS', JSON.stringify(a.shown)); await p.click('#alerts-n'); ok((await alerts(p)).shown.length === 3, 'LESS');
+});
+probe('P5-02', 'a prediction that comes and goes does not flicker, and is read out in steps; the way to the berth at most once in five seconds', async open => {
+  const p = await open('?scenario=quai27&ship=spirit'); await p.evaluate(() => { const { S } = globalThis.__azb; S.paused = true; globalThis.track = on => { S.pred.tracks = on ? [{ ...globalThis.tk, contactT: null, groundT: 42 }] : [{ ...globalThis.tk, contactT: null, groundT: null }]; }; });
+  await p.waitForFunction(() => globalThis.__azb.S.pred.tracks.length); await p.evaluate(() => { const { S } = globalThis.__azb; globalThis.tk = S.pred.tracks[0]; S.pred.pending = true; const s = S.pred; let t = s.tracks; Object.defineProperty(s, 'tracks', { get: () => t, set: v => { if (v.mine) t = v; }, configurable: true }); globalThis.track = on => { const v = [{ ...globalThis.tk, contactT: null, groundT: on ? 42 : null }]; v.mine = true; s.tracks = v; }; globalThis.seen = []; setInterval(() => seen.push(/grounding/.test(document.getElementById('r-flag').textContent) && !document.getElementById('r-flag').hidden), 50); track(false); });
+  await p.waitForTimeout(1800); await p.evaluate(() => { seen.length = 0; let k = 0; const i = setInterval(() => { track(++k % 2 === 1 || k > 12); if (k > 12) clearInterval(i); }, 400); }); await p.waitForTimeout(6500);
+  const flips = await p.evaluate(() => seen.filter((v, i) => i && v !== seen[i - 1]).length); ok(flips <= 1, `changed ${flips} times`); const a = await alerts(p); ok(/Predicted grounding in 42 s/.test(a.shown[0]) && /Predicted grounding within 45 seconds/.test(a.said), JSON.stringify(a));
+  const q = await open('?scenario=quai27'); await offBerth(q, -60, 12, 0); await q.evaluate(() => { const { S } = globalThis.__azb; S.rt.state.u = 0.6; S.pred.mode = 0; S.rt.alerts.length = 0; S.rt.tugs.forEach(t => (t.order = 0)); globalThis.told = []; new MutationObserver(() => told.push([performance.now(), document.getElementById('advice').textContent])).observe(document.getElementById('advice'), { childList: true, characterData: true, subtree: true }); }); await q.waitForTimeout(12000);
+  const t = (await q.evaluate(() => told)).filter(x => /Quai 27/.test(x[1])), gaps = t.slice(1).map((x, i) => x[0] - t[i][0]); ok(t.length >= 2 && gaps.every(g => g > 4900), JSON.stringify(t));
+});
+probe('P5-02', 'orders given from the keyboard are read out once they have settled; the readouts open at a button', async open => {
+  const p = await open('?scenario=trials&ship=spirit'); await p.keyboard.down('ArrowRight'); await p.waitForTimeout(700); await p.keyboard.up('ArrowRight'); await p.waitForFunction(() => /^Both 0[1-9]\d°, \d+%$/.test(document.getElementById('helm-announce').textContent), null, { timeout: 3000 });
+  const q = await open('?scenario=trials&ship=kcs'); await q.keyboard.press('ArrowUp'); await q.waitForFunction(() => /ahead$/.test(document.getElementById('helm-announce').textContent), null, { timeout: 3000 }); await q.keyboard.press('x'); await q.waitForFunction(() => /^Stop/.test(document.getElementById('helm-announce').textContent), null, { timeout: 3000 });
+  const b = await q.locator('#b-hud').boundingBox(); ok(b.width >= 24 && b.height >= 24, JSON.stringify(b)); ok(/^- button "More readouts/m.test(await q.locator('#hud').ariaSnapshot()) || /button "More readouts/.test(await q.locator('#hud').ariaSnapshot()), await q.locator('#hud').ariaSnapshot());
 });
 
 // ---------------------------------------------------------------- run them, a few pages at a time

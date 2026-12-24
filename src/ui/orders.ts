@@ -65,3 +65,11 @@ export function ordersLine(spec: ShipSpec, cmd: Command, stick: { ahead: number;
   for (const [name, v] of [['BOW', cmd.bt], ['STERN', cmd.sbt ?? 0]] as const) if (Math.round(v * 100)) out.push(`${name} ${side(v, pct(v))}`);
   return out.join(' · ');
 }
+
+/** What is different in the second line of orders, to be read out: "Port 045°, reverse 21%". */
+export function ordersChanged(from: string, to: string) {
+  const was = from.split(' · '), now = to.split(' · '), news = now.length === was.length ? now.filter((x, i) => x !== was[i]) : now;
+  const t = (news.length ? news : now).join(', ').toLowerCase()
+    .replace(/\bstbd\b/g, 'starboard').replace(/° r(?=\d)/g, '°, reverse ').replace(/\bp (?=\d)/g, 'to port ').replace(/\bs (?=\d)/g, 'to starboard ').replace(/\bmid\b/g, 'midships').replace(/° (?=\d)/g, '°, ');
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}

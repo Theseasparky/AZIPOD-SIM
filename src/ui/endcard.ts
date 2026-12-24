@@ -23,6 +23,8 @@ export function initEndCard(h: typeof hooks) {
 }
 /** She has been put back to an earlier moment: judge the run from there. */
 export function resetEnd() { of = null; }
+/** What the card says while it is up. */
+export const endKind = () => kind;
 export function hideEnd() { kind = ''; $('end').hidden = true; }
 
 function show(k: typeof kind, title: string, text: string) {

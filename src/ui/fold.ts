@@ -18,9 +18,13 @@ function fold(f: boolean) {
   if (on) drawFold(); else { $('tray-orders').textContent = ''; b.setAttribute('aria-label', 'Console'); }
   changed();
 }
-export function drawFold() {
+/** What she is ordered to do now. */
+export function ordersNow() {
   const rt = S.rt, hold = rt.dp.posHold ? 'POS HOLD' : rt.dp.hdgHold ? 'HDG HOLD' : undefined;
-  const line = ordersLine(rt.spec, S.cmd, rt.lever === 'joy' ? { ahead: rt.joy.y, stbd: rt.joy.x, hold } : null), el = $('tray-orders');
+  return ordersLine(rt.spec, S.cmd, rt.lever === 'joy' ? { ahead: rt.joy.y, stbd: rt.joy.x, hold } : null);
+}
+export function drawFold() {
+  const line = ordersNow(), el = $('tray-orders');
   if (el.textContent !== line) { el.textContent = line; $('tray-fold').setAttribute('aria-label', `Console folded. Orders: ${line}`); }
 }
 /** `onChange`: the room for the chart and the console has changed. */

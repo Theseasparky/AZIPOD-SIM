@@ -9,13 +9,13 @@ import { Traffic } from './physics/traffic';
 import { TrafficAI, groundVel, makeTraffic } from './physics/aitraffic';
 import { AisMap, computeAis } from './ui/ais';
 import { initChips, restartUpFront } from './ui/chips';
+import { helmKeyed, initAlerts, updateAlerts } from './ui/alerts';
 import { drawFold, folded, initFold } from './ui/fold';
-import { atBerth, initEndCard, resetEnd, updateEnd } from './ui/endcard';
+import { initEndCard, resetEnd, updateEnd } from './ui/endcard';
 import { keepOwn, linkTo, readLink, savedLast, saveLast, shipOf, type Weather } from './link';
 import { askOpen, askPlace } from './ui/suit';
 import { consoleUp, helpOpen, initHelp, nameChip, nameChips, openHelp, tickHints } from './ui/help';
 import { cancelReplay, clearTape, initReplay, openReplay, record, rewind } from './ui/replay';
-import { contactText, landing, touchText, worst, wayTo } from './outcome';
 import { drawGoal, hideGoal, initGoal, showGoal } from './ui/goal';
 import { EASY, setWelcomeSkipped, showWelcome, welcomeOpen, welcomeSkipped } from './ui/welcome';
 import { drawDamagePlan, renderDamage } from './ui/dmgpanel';
@@ -25,10 +25,10 @@ import { addShipFenderAt, clearShipFenders, cycleShipFenderSize, loadShipFenders
 import { SPEEDS_KN, pick as startPick, saveStart, savedStart } from './ui/startpick';
 import { initLockPanel, updateLockPanel } from './ui/lockpanel';
 import { initBridgePanel, updateBridgePanel } from './ui/bridgepanel';
-import { exerciseOn, exerciseOver, initGuide, resetGuide, updateGuide } from './ui/guide';
+import { exerciseOn, initGuide, resetGuide, updateGuide } from './ui/guide';
 import type { Exercise } from './guide/types';
 import { small, takesTugs } from './guide/families';
-import { displacement, nearestBerth, type BerthSpec } from './physics/berths';
+import { displacement, type BerthSpec } from './physics/berths';
 import { IceState } from './physics/ice';
 import { HeelGauge, buildDpStation, buildJetStation, buildStation, buildTugStation, initialOrders, Station, POD_ROWS } from './ui/stations';
 import { buildHull, setHull } from './physics/contact';
@@ -433,42 +433,13 @@ function updateHud() {
   const t = Math.floor(rt.state.t);
   $('r-time').textContent = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')} ${speedText(SPEEDS[S.speedIdx], pace.slow)}`;
   showHeld();
-  updateFlag();
+  updateAlerts();
   if (station) station.update(); else { updateTray(); heelAz.draw(); }
   if (folded()) drawFold();
   updateLegend();
 }
 
 const heelText = (phi: number) => { const a = Math.round(Math.abs(phi / DEG)); return a ? `${a}° to ${phi < 0 ? 'port' : 'starboard'}` : 'nil'; };
-const r_sog = (rt: Runtime) => rt.sensors.out.sog;
-function updateFlag() {
-  const rt = S.rt, st = rt.state, flag = $('r-flag');
-  const show = (text: string, cls: string) => { flag.textContent = text; flag.className = 'flag ' + cls; flag.hidden = false; };
-  const last = rt.contactLog[0];
-  const alert = rt.alerts[0];
-  // on the bottom: that, for as long as it lasts, before anything else there is to say
-  if (rt.aground) { const t = rt.damageOn ? rt.damage.water * 1.025 : 0; return show(`AGROUND · engines to stop${t >= 1 ? ` · ${Math.round(t)} t water in` : ''}`, 'heavy'); }
-  // an exercise that is over: how she landed, not the last nudge against the fenders
-  const ex = exerciseOver(st.t);
-  if (ex !== null) return show(touchText(rt.contactLog, rt.traffic, ex), '');
-  const hit = last && worst(last);
-  if (hit && st.t - hit.t < 20) { const c = contactText(last, rt.traffic, atBerth()); return show(c.text, c.cls); }
-  if (alert && st.t - alert.t < 10) return show(alert.text, alert.cls);
-  const cur = S.pred.tracks.find(t => t.alt === 'current');
-  if (S.pred.mode && cur && !rt.ci.active) {
-    if (cur.contactT !== null && landing(cur, S.berth.target, SHIP)) return show(`Landing in ${cur.contactT.toFixed(0)} s`, '');
-    if (cur.contactT !== null) return show(`Predicted contact in ${cur.contactT.toFixed(0)} s`, cur.contactT < 60 ? 'heavy' : '');
-    if (cur.groundT !== null) return show(`Predicted grounding in ${cur.groundT.toFixed(0)} s`, 'heavy');
-  }
-  const tg = S.berth.target, est = rt.sensors.out.est;
-  if (tg && $('goal').hidden) {                            // the card gives the range while it is open
-    if (Math.hypot(est.n - tg.n, est.e - tg.e) < 400) return show(`${tg.name}: ${wayTo(tg, est)}`, '');
-  }
-  // no berth to make for: name the one she is lying near, and the water there
-  const nb = S.sc.berths?.length && r_sog(rt) < 4 * KN ? nearestBerth(S.sc.berths, est.n, est.e, 2 * SHIP.B) : null;
-  if (nb && !tg) return show(`${nb.berth.name}: ${nb.berth.depth.toFixed(1)} m alongside, ${nb.d.toFixed(0)} m off`, '');
-  flag.hidden = true;
-}
 
 /** While she is held, PAUSED stands beside the clock and on the chart (in the row of the scale, or over the 3D view). */
 function showHeld() {
@@ -1182,10 +1153,10 @@ function syncButtons() {
 $('b-pred').onclick = () => { S.pred.mode = ((S.pred.mode + 1) % 3) as 0 | 1 | 2; S.pred.tracks = []; syncButtons(); };
 // following her somewhere off the middle, after a zoom: the first press brings her back to it
 /** Put the chart on the berth to make for; FOLLOW brings it back to her. */
-function toTarget() {
-  const tg = S.berth.target; if (!tg) return;
-  S.view.follow = false; S.view.at = [0, 0]; S.view.cN = tg.n; S.view.cE = tg.e; syncButtons();
-}
+function toTarget() { const tg = S.berth.target; if (tg) lookAt(tg.n, tg.e); }
+/** Put the chart on a place. */
+function lookAt(n: number, e: number) { S.view.follow = false; S.view.at = [0, 0]; S.view.cN = n; S.view.cE = e; syncButtons(); }
+initAlerts(lookAt);
 $('b-target').onclick = toTarget;
 initEndCard({ restart: () => restart(), rewind: () => rewind(), open: sc => { void openScenario(sc, { keep: 'place' }); } });
 initGoal({ showBerth: toTarget, changed: () => syncButtons() });
@@ -1231,13 +1202,13 @@ function zeroAll() {
   S.rt.joy = { x: 0, y: 0, r: 0 };
 }
 const hudEl = $('hud');
-const showHud = () => hudEl.setAttribute('aria-expanded', String(S.disp.hudOpen));
+const showHud = () => { hudEl.classList.toggle('open', S.disp.hudOpen); $('b-hud').setAttribute('aria-expanded', String(S.disp.hudOpen)); };
 const toggleHud = () => { S.disp.hudOpen = !S.disp.hudOpen; showHud(); requestAnimationFrame(() => { D.refreshLayout(); placePanels(); }); };
 initChips();
 initFold(relayout);
 /** A box that acts as a button: Enter and Space press it, as they would a real one. */
 const pressable = (el: HTMLElement, fn: () => void) => { el.onclick = fn; el.onkeydown = e => { if (e.target === el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (!e.repeat) fn(); } }; };
-pressable(hudEl, toggleHud);
+hudEl.onclick = toggleHud;                                 // anywhere on the readouts, and with a key on their button
 pressable($('legend'), () => { legendOpen = !legendOpen; updateLegend(); });
 const sheet = $<HTMLDialogElement>('sheet');
 $('b-menu').onclick = () => {
@@ -1309,7 +1280,8 @@ addEventListener('keydown', e => {
   if (cls === 'slider' && /^(arrow|page|home|end)/.test(k)) return;
   if (!S.disp.keys && k.length === 1 && k !== ' ') return;                                 // single-key shortcuts switched off
   const shifted = e.shiftKey && (k === 'c' || k === 'f' || k === 'r');                     // camera, follow and restart on a console that has its own C, F or R
-  if (station?.owns(k) && !shifted || !station && HELD.has(k)) hideGoal();                 // she is being handled
+  if (station?.owns(k) && !shifted || !station && HELD.has(k)) { hideGoal(); helmKeyed(); }      // she is being handled
+  else if (k === 'x') helmKeyed();
   if (station?.owns(k) && !shifted) { if (!e.repeat) station.keydown(k); keys.add(k); e.preventDefault(); }
   else if (ONE_SHOT[k]) { if (!e.repeat) ONE_SHOT[k](); e.preventDefault(); }
   else if (!station && HELD.has(k)) { keys.add(k); e.preventDefault(); }
@@ -1324,6 +1296,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) relea
 function keyControl(dt: number) {
   const rt = S.rt;
   if (keys.size && modalOpen()) keys.clear();
+  if (keys.size) helmKeyed();
   if (station) { station.keys(keys, dt); return; }
   if (rt.lever === 'joy') {
     const ax = (a: string, b: string) => (keys.has(b) ? 1 : 0) - (keys.has(a) ? 1 : 0);
@@ -1678,7 +1651,7 @@ function frame(now: number) {
   if (station && !folded()) station.draw();
   else { for (const d of dials) d.draw(); for (const l of levers) l.draw(); }
   slowT -= dtReal;
-  if (slowT <= 0) { slowT = 0.1; updateHud(); updateEnd(); drawGoal(); tickHints(CAPTURE || modalOpen() || !!editMode || exerciseOn() || ff.left > 0); updateLinesPanel(); updateTugsPanel(); updateAnchorPanel(); updateLockPanel(); updateBridgePanel(); updateGuide(); updateDamage(); if (S.rt.traffic.length) computeAis(); }
+  if (slowT <= 0) { slowT = 0.1; updateEnd(); updateHud(); drawGoal(); tickHints(CAPTURE || modalOpen() || !!editMode || exerciseOn() || ff.left > 0); updateLinesPanel(); updateTugsPanel(); updateAnchorPanel(); updateLockPanel(); updateBridgePanel(); updateGuide(); updateDamage(); if (S.rt.traffic.length) computeAis(); }
   if (S.rt.traffic.length && !$('ais').hidden && $('ais-head').getAttribute('aria-expanded') === 'true') aisMap.draw();
   // adaptive resolution: if frames run long for 2 s, render at a lower pixel density
   frameEma += (performance.now() - t0 - frameEma) * 0.05;

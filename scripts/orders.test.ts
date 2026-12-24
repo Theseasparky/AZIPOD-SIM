@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { Command, PodCmd } from '../src/physics/sim';
 import { DEG, SHIPS } from '../src/physics/ship';
 import { leverToJet } from '../src/physics/units/jet';
-import { ordersLine } from '../src/ui/orders';
+import { ordersChanged, ordersLine } from '../src/ui/orders';
 
 let pass = 0;
 const test = (name: string, fn: () => void) => {
@@ -42,5 +42,12 @@ test('every ship has a line, at rest and with everything ordered', () => {
     const s = line(id, { rpm: v, pitch: v, bucket: v, alpha: v }, { bt: v, sbt: v });
     assert.ok(s.length > 3 && !/NaN|undefined|null|−0|-0/.test(s), `${id}: ${s}`);
   }
+});
+test('read out: what changed, in words', () => {
+  assert.equal(ordersChanged('BOTH 000° 0%', 'BOTH 045° R21%'), 'Both 045°, reverse 21%');
+  assert.equal(ordersChanged('STOP · RUDDER MID', 'STOP · RUDDER P 10°'), 'Rudder to port 10°');
+  assert.equal(ordersChanged('PORT 035° 40% · STBD 270° R10%', 'PORT 035° 40% · STBD 270° 20%'), 'Starboard 270°, 20%');
+  assert.equal(ordersChanged('HALF AHEAD · RUDDER S 10° · BOW P 40%', 'HALF AHEAD · RUDDER S 10°'), 'Half ahead, rudder to starboard 10°');
+  assert.equal(ordersChanged('NEUTRAL · RUDDER S 5°', 'NEUTRAL · RUDDER MID'), 'Rudder midships');
 });
 console.log(`${pass} passed`);
