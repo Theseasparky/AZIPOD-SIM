@@ -132,7 +132,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .stbd .tag { color: var(--color-stbd); }
 .center { display: flex; flex-direction: column; gap: var(--space-xs); min-width: 0; }
 .btwrap { display: flex; flex-direction: column; gap: var(--space-3xs); }
-.btwrap .tag { text-align: center; font-size: var(--text-xs); color: var(--color-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.btwrap .tag { display: flex; justify-content: center; font-size: var(--text-xs); color: var(--color-ink); white-space: nowrap; } /* on a phone it runs over both ends of the slider, where there is room above the dials */
 .btwrap .tag.warn { color: var(--color-warn); }
 .btscale { display: flex; justify-content: space-between; font-size: var(--text-2xs); font-weight: 400; color: var(--color-muted); }
 .btscale span { white-space: nowrap; }

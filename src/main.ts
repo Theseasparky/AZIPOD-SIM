@@ -559,9 +559,11 @@ class Dial {
     const w = st.revBlocked[i] ? 'REV BLOCKED' : st.revTaking[i] ? 'TAKING RPM OFF' : st.azLimited[i] ? `LIMIT ${Math.round(AZ_LIMIT.angle / DEG)}°` : st.split[i] ? 'SPLIT 70%' : st.rpmLimit[i] < 0.999 ? 'PWR LIMIT' : '';
     if (w) {
       g.font = `600 ${Math.max(9, R * 0.17).toFixed(0)}px ${D.K.fontLabel}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-      const tw = g.measureText(w).width + 8;
-      g.fillStyle = D.K['panel-solid']; g.fillRect(-tw / 2, R * 0.55 - 8, tw, 16);
-      g.fillStyle = D.K.warn; g.fillText(w, 0, R * 0.55);
+      // on a phone's small dial the longer ones take two lines, to stay clear of the scale
+      const wide = (t: string) => g.measureText(t).width + 8, cut = wide(w) > 1.7 * R ? w.indexOf(' ') : -1;
+      const rows = cut > 0 ? [w.slice(0, cut), w.slice(cut + 1)] : [w], tw = Math.max(...rows.map(wide)), y0 = R * 0.55 - (rows.length - 1) * 5;
+      g.fillStyle = D.K['panel-solid']; g.fillRect(-tw / 2, y0 - 8, tw, 6 + 10 * rows.length);
+      g.fillStyle = D.K.warn; rows.forEach((t, k) => g.fillText(t, 0, y0 + 10 * k));
     }
   }
   /** Dark dial face with a soft top light. */
