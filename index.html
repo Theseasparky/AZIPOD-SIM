@@ -265,6 +265,7 @@
   <div class="toast" id="toast" role="status" aria-live="polite" hidden><span id="toast-text"></span><button id="toast-act2" class="cb" hidden></button><button id="toast-act" class="cb" hidden></button><button id="toast-x" class="x" aria-label="Dismiss">×</button></div>
 
   <div class="gloss" id="gloss" role="tooltip" hidden></div>
+  <div class="dim" id="dim" hidden></div>
   <dialog class="help" id="help" aria-labelledby="help-h">
     <div class="help-head"><h2 id="help-h">Buttons, readouts and keys</h2><button class="x" id="help-x" aria-label="Close">×</button></div>
     <div id="help-body" tabindex="0" role="region" aria-labelledby="help-h"></div>
@@ -407,6 +408,8 @@
         <label class="chk"><input type="checkbox" id="s-latspd" /> Show forward/aft lateral speeds (most cargo ships have no such readout on the wings)</label>
         <span class="lbl">Palette</span>
         <div class="seg" id="seg-pal"><button data-v="auto">Auto</button><button data-v="day">Day</button><button data-v="dusk">Dusk</button><button data-v="night">Night</button></div>
+        <label for="s-bright">Screen brightness <output id="o-bright"></output></label><input type="range" id="s-bright" min="20" max="100" step="5" aria-describedby="n-bright" />
+        <p class="note" id="n-bright">For a dark room: dims the chart, the console and the menu together.</p>
         <span class="lbl">Console on the day chart</span>
         <div class="seg" id="seg-con"><button data-v="dark">Dark</button><button data-v="light">Light</button></div>
         <label class="chk"><input type="checkbox" id="s-truth" /> Show true position (instructor)</label>

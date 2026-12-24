@@ -214,7 +214,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .btscale span:first-child { color: var(--color-port); }
 .btscale span:last-child { color: var(--color-stbd); }
 #bt-val { color: var(--color-ink); }
-input[type=range] { width: 100%; accent-color: var(--color-accent); touch-action: pan-y; }
+input { accent-color: var(--color-accent); }     /* the browser's own is blue, which the night console must not show */
+input[type=range] { width: 100%; touch-action: pan-y; }
 #bt, .btwrap input[type=range] { -webkit-appearance: none; appearance: none; height: 40px; background: transparent; touch-action: none; }
 #bt::-webkit-slider-runnable-track, .btwrap input[type=range]::-webkit-slider-runnable-track {
   height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--color-port), var(--color-paper-4) 50%, var(--color-stbd));
@@ -540,6 +541,10 @@ kbd { font-size: var(--text-xs); font-weight: 400; box-shadow: inset 0 0 0 var(-
 /* the ? sheet, and the words on the readouts */
 .help { z-index: var(--z-sheet); width: min(620px, calc(100vw - 24px)); max-height: min(760px, calc(100dvh - 24px)); padding: 0; border: 0; background: var(--ticks), var(--color-paper-2); color: var(--color-ink); }
 .help[open] { display: flex; flex-direction: column; }
+/* the night dimmer: one dark sheet over everything, whose darkness is --dark. The browser shows a modal dialog over it, so there the
+   dialog that is on top draws the sheet instead, over itself and what lies behind it */
+.dim, :root[data-dim] dialog[open]::after { content: ""; position: fixed; inset: 0; z-index: var(--z-dim); background: #000; opacity: var(--dark, 0); pointer-events: none; }
+:root:has(dialog[open]) .dim, :root:has(.help[open]) .sheet[open]::after { display: none !important; }
 .help::backdrop { background: rgb(0 0 0 / .55); }
 .help-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 16px 8px 20px; }
 .help-head h2 { margin: 0; font-size: var(--text-lg); }

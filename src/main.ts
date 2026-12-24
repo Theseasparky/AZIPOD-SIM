@@ -289,6 +289,11 @@ function timeOfDay(): 'day' | 'dusk' | 'night' {
   if (t) return t === 'dark' ? 'night' : 'day';
   return matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'day';
 }
+/** The night dimmer: how dark the sheet over the screen is. */
+function dimmer() {
+  const b = S.disp.bright, e = document.documentElement; $('dim').hidden = b >= 1;
+  if (b < 1) { e.dataset.dim = ''; e.style.setProperty('--dark', String(+(1 - b).toFixed(2))); } else { delete e.dataset.dim; e.style.removeProperty('--dark'); }
+}
 /** Puts the palette on the page, the console's dress by day with it, and has the canvases read their colours again. */
 function dress() {
   const e = document.documentElement, set = (k: string, v: string | null) => (v ? e.setAttribute(k, v) : e.removeAttribute(k));
@@ -1511,6 +1516,7 @@ const syncers = [
   bindRange('s-cd', () => S.env.curSet, v => (S.env.curSet = v)),
   bindRange('s-gc', () => S.pred.count, v => (S.pred.count = v), syncEnvUI),
   bindRange('s-gi', () => S.pred.intervalIdx, v => (S.pred.intervalIdx = v), syncEnvUI),
+  bindRange('s-bright', () => S.disp.bright * 100, v => { S.disp.bright = v / 100; dimmer(); }, syncEnvUI),
   bindRange('s-vec', () => S.disp.vecMin, v => (S.disp.vecMin = v), syncEnvUI),
 ];
 $('b-link').hidden = location.protocol === 'file:';
@@ -1582,6 +1588,7 @@ function syncEnvUI() {
   ($('s-gu') as HTMLInputElement).checked = S.env.gusts;
   $('o-ws').textContent = `${S.env.windKn} kn (${(S.env.windKn * KN).toFixed(1)} m/s)`;
   $('o-wd').textContent = fmtDeg(S.env.windFrom);
+  $('o-bright').textContent = fmtPct(S.disp.bright);
   $('o-cs').textContent = `${S.env.curKn.toFixed(1)} kn`;
   $('o-cd').textContent = fmtDeg(S.env.curSet);
   // a tidal stream: the sliders set its strongest ebb; the tide selector says where in the tide she is
@@ -1753,7 +1760,7 @@ function applySettings(v: Partial<Settings>) {
   if (v.sens) S.sensMode = v.sens;
   Object.assign(S.layers, v.layers);
   if (v.pred) { const { alts, ...rest } = v.pred; Object.assign(S.pred, rest); if (alts) S.pred.alts = new Set(alts); }
-  dress();
+  dress(); dimmer();
   showReadouts();
 }
 const factorySettings = settingsNow();                    // as the app comes, before anything saved is read

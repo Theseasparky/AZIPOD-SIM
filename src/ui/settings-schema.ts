@@ -29,7 +29,7 @@ const num = (lo: number, hi: number): Check<number> => v => (typeof v === 'numbe
 const int = (lo: number, hi: number): Check<number> => v => { const x = num(lo, hi)(v); return x === undefined ? undefined : Math.round(x); };
 
 const DISP: { [K in keyof Disp]: Check<Disp[K]> } = {
-  vecMin: num(0, 6), unit: oneOf('cm', 'ms', 'kn'), palette: oneOf('auto', 'day', 'dusk', 'night'), dayConsole: oneOf('dark', 'light'), text: oneOf('s', 'm', 'l'), truth: bool,
+  vecMin: num(0, 6), unit: oneOf('cm', 'ms', 'kn'), palette: oneOf('auto', 'day', 'dusk', 'night'), bright: num(0.2, 1), dayConsole: oneOf('dark', 'light'), text: oneOf('s', 'm', 'l'), truth: bool,
   detail: oneOf('clean', 'full'), view: oneOf('2d', 'split', '3d'), sound: bool, vol: num(0, 1), haptics: bool,
   gfx: oneOf('auto', 'low', 'high'), cam: oneOf(...CAM_IDS), damage: oneOf('on', 'off'), latSpd: bool, azLimit: bool, keys: bool, hud: oneOf('trainee', 'standard', 'pro'), hudOpen: bool,
 };

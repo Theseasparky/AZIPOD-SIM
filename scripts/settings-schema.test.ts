@@ -28,7 +28,7 @@ function usable(v: ReturnType<typeof sanitizeSettings>) {
   for (const [k, x] of Object.entries(v.layers ?? {})) assert.ok(k in S.layers && typeof x === 'boolean', `layers.${k}`);
   assert.ok(p.steps === undefined || ['fixed', 'even'].includes(p.steps));
   assert.ok(d.cam === undefined || CAM_IDS.includes(d.cam), `cam ${d.cam}`);
-  assert.ok(inR(d.vol, 0, 1) && inR(d.vecMin, 0, 6));
+  assert.ok(inR(d.vol, 0, 1) && inR(d.bright, 0.2, 1) && inR(d.vecMin, 0, 6));
   for (const k of Object.keys(p)) assert.ok(['mode', 'count', 'steps', 'intervalIdx', 'source', 'staticArc', 'alts'].includes(k), `unknown predictor key ${k}`);
   assert.ok(inR(p.mode, 0, 2) && inR(p.count, 1, 5) && inR(p.intervalIdx, 0, 12));
   for (const x of [p.mode, p.count, p.intervalIdx]) assert.ok(x === undefined || Number.isInteger(x));
@@ -53,7 +53,7 @@ test('settings from before the layers and the ghost steps keep what the player h
   assert.equal(sanitizeSettings({ pred: { mode: 1, count: 2, intervalIdx: 0 } }).pred?.steps, undefined);        // as it came: the new default is hers
 });
 test('what the app saves comes back unchanged', () => {
-  const v = { ship: 'spirit', traffic: 'busy', aisOpen: false, disp: { ...S.disp, cam: 'chase', palette: 'night', vol: 0.3 }, sens: 'ais', layers: { ...S.layers, swept: true, closing: false }, pred: { mode: 2, steps: 'even', count: 4, intervalIdx: 3, source: 'ideal', staticArc: true, alts: ['port', 'coast'] } };
+  const v = { ship: 'spirit', traffic: 'busy', aisOpen: false, disp: { ...S.disp, cam: 'chase', palette: 'night', bright: 0.4, vol: 0.3 }, sens: 'ais', layers: { ...S.layers, swept: true, closing: false }, pred: { mode: 2, steps: 'even', count: 4, intervalIdx: 3, source: 'ideal', staticArc: true, alts: ['port', 'coast'] } };
   assert.deepEqual(sanitizeSettings(JSON.parse(JSON.stringify(v))), v);
 });
 test('500 random objects: nothing unusable gets through', () => {

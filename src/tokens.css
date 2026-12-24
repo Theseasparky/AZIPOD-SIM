@@ -9,8 +9,8 @@
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
   /* What lies over what, from the chart up. The menu, the help, the question and the welcome are modal dialogs, which the browser
-     shows over everything whatever their number; theirs is for one that is not shown as such. The dimmer (still to come) lies over
-     the console, and must not catch a press: pointer-events none. */
+     shows over everything whatever their number; theirs is for one that is not shown as such. The dimmer lies over the
+     console and takes no press; a modal dialog, which lies over it, brings its own (style.css, .dim). */
   --z-chart: 0; --z-3d: 1; --z-chrome: 20; --z-hud: 25; --z-panel: 30; --z-bar: 35; --z-toast: 40; --z-sheet: 50; --z-dim: 55; --z-gate: 60;
 
   --color-paper: oklch(13.5% 0.012 235); --color-paper-2: oklch(17% 0.014 235); --color-paper-3: oklch(21% 0.016 235); --color-paper-4: oklch(25% 0.017 235);
