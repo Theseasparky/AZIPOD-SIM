@@ -26,9 +26,11 @@ $('toast-x').onclick = () => ($('toast').hidden = true);
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
 
+/** Has the first-run card been read on this device? */
+export const gateRead = () => store.get('azb-gate') === '1';
 export function initApp(onGateClosed: () => void) {
   // first run: training-only disclaimer
-  if (store.get('azb-gate') !== '1') {
+  if (!gateRead()) {
     $('gate').hidden = false;
     $('gate-ok').onclick = () => { store.set('azb-gate', '1'); $('gate').hidden = true; onGateClosed(); afterGate(); };
   } else afterGate();

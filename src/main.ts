@@ -1,5 +1,5 @@
 import './style.css';
-import { forget, forgetAll, initApp, persist, toast } from './app';
+import { forget, forgetAll, gateRead, initApp, persist, toast } from './app';
 addEventListener('azb-model-failed', e => toast(`Couldn't download the 3D model of ${(e as CustomEvent<string>).detail}, so it is drawn in plain shapes. Check the connection${location.hostname === 'volartech.github.io' ? ', and open SHIPSHAPE from its new address' : ''}.`,
   location.hostname === 'volartech.github.io' ? { label: 'OPEN', run: () => location.assign('https://shipshape.skipjack.app/') } : undefined, 9000));
 import type { View3D } from './view3d/view';
@@ -1512,9 +1512,10 @@ async function start() {
     toast('Your saved settings could not be read and were reset.');
   }
 }
+if (!gateRead()) pause.add('gate');                       // nothing moves until the first-run card is read
 start().catch(err => console.error(err)).finally(() => {
   if (!CAPTURE) requestAnimationFrame(t => { last = t; frame(t); }); else last = 0;
   if (S.rt && S.disp.view !== '2d') set3d(S.disp.view);
 });
 syncWakeLock();
-initApp(() => { last = performance.now(); });
+initApp(() => { pause.drop('gate'); last = performance.now(); acc = 0; syncButtons(); });
