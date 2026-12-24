@@ -1704,7 +1704,7 @@ for (const el of [$('hud'), document.querySelector('.tray')!, document.querySele
 $('app').addEventListener('contextmenu', e => { if (!(e.target as HTMLElement).closest('.sheet')) e.preventDefault(); });
 document.querySelectorAll('details.sec').forEach(d => d.addEventListener('toggle', () => setTimeout(drawPosterPlots, 20)));
 addEventListener('orientationchange', () => setTimeout(resize, 250));
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', dress);
+for (const q of ['(prefers-color-scheme: dark)', '(prefers-contrast: more)']) matchMedia(q).addEventListener('change', dress);
 new MutationObserver(dress).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { last = performance.now(); suspendAudio(); } else back = true; syncWakeLock(); });
 addEventListener('resize', resize);

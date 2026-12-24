@@ -55,8 +55,16 @@ for (const [name, set, min] of [['dark', base, 10], ['night', charts[2][1], 4.8]
   least(set, `console, ${name}`, ['color-ink'], ['color-paper-4'], 4.5); least(set, `console, ${name}`, ['color-accent-ink'], ['color-accent', 'color-accent-hi'], 4.5);
 }
 amber(charts[2][1], 'console, night', ['color-ink', 'color-ink-2', 'color-muted']);
+// the same with more contrast asked for: 7 to 1 for every text, 3 to 1 for the edge of a control; by night as far as amber goes
+const MORE = '@media (prefers-contrast: more) ', more = (set, ...sels) => ({ ...set, ...block(...sels.map(s => MORE + s)) }), NIGHT3 = '@media (prefers-contrast: more) and (prefers-color-scheme: dark) :root:not([data-theme="light"])';
+const plain = more(base, DAY), night = more(charts[2][1], DAY, NIGHT);
+for (const [name, set, a, b] of [['day', plain, 12, 7], ['dusk', more(charts[1][1], DAY, DUSK), 12, 7], ['night', { ...charts[2][1], ...block(MORE + NIGHT) }, 6, 5.5]]) { least(set, `more contrast, chart, ${name}`, ['ink'], ['water', 'panel-solid'], a); least(set, `more contrast, chart, ${name}`, ['muted'], ['water', 'panel-solid'], b); }
+for (const [name, set, a, b] of [['dark', plain, 12, 7], ['night', night, 6, 5.5], ['light', more({ ...base, ...block(LIGHT) }, DAY, LIGHT), 12, 7]]) {
+  least(set, `more contrast, console, ${name}`, ['color-ink'], WELLS, a); least(set, `more contrast, console, ${name}`, ['color-ink-2', 'color-muted', ...INKS], WELLS, b); least(set, `more contrast, console, ${name}`, ['color-rule-2'], WELLS, 3);
+}
+amber(night, 'more contrast, night', ['ink', 'muted', 'sound-sh', 'color-ink', 'color-ink-2', 'color-muted']);
 // written twice, for the setting and for the device's own light or dark: the two must be the same
-for (const [name, a, b] of [['night', block(NIGHT), block(NIGHT2)], ['day', block(DAY2), base]]) for (const k in a) say(a[k] === b[k], `${name}: --${k} is ${a[k]} in one place and ${b[k]} in the other`);
+for (const [name, a, b] of [['night', block(NIGHT), block(NIGHT2)], ['day', block(DAY2), base], ['night, more contrast', block(MORE + NIGHT), block(NIGHT3)], ['day, more contrast', block(MORE + DAY2), block(MORE + DAY)]]) for (const k in a) say(a[k] === b[k], `${name}: --${k} is ${a[k]} in one place and ${b[k]} in the other`);
 
 if (bad) { console.log(`Contrast: ${bad} below target.`); process.exit(1); }
 console.log('Contrast: every palette on target.');

@@ -123,3 +123,50 @@
   --color-alarm-wash: oklch(82% 0.09 35 / 0.5); --color-halo: oklch(99% 0.004 235 / 0.92);
   --color-card: oklch(97% 0.004 230 / 0.9); --color-card-rule: oklch(23% 0.02 235 / 0.14); --color-land: #d8c993; --color-shoal: #b9d4e2;
 }
+
+/* ================= more contrast, for whoever asks their device for it: the same palettes, further apart =================
+   Night stays amber and under the lightness that spoils the eyes' dark adaptation, so it gains less than the others. */
+@media (prefers-contrast: more) {
+  :root {
+  --ink: #000b12; --muted: #2c3d46; --rule: #566a74; --land-edge: #5e5022; --own: #944000; --port: #a00d22; --stbd: #05602a; --predict: #8a0a5f; --warn: #8f1d08; --ok: #05602a;
+  --alt-crash: #6a4600; --alt-coast: #3a4a54; --guide: #075058; --sound: #14242d; --sound-sh: #000b12; --contour: #47606d; --safety: #000b12;
+  --color-ink: oklch(99% 0.003 230); --color-ink-2: oklch(94% 0.006 230); --color-muted: oklch(87% 0.01 230); --color-rule: oklch(45% 0.014 235); --color-rule-2: oklch(66% 0.016 235);
+  --color-accent: oklch(86% 0.13 66); --color-accent-hi: oklch(90% 0.11 68); --color-focus: oklch(90% 0.11 68);
+  --color-port: oklch(77% 0.14 22); --color-stbd: oklch(83% 0.16 150); --color-warn: oklch(81% 0.13 42); --color-predict: oklch(79% 0.13 340);
+  --color-guide: oklch(86% 0.09 195); --color-current: oklch(86% 0.08 215); --color-coast: oklch(84% 0.02 235); --color-crash: oklch(88% 0.12 85); --color-amber: oklch(85% 0.12 78);
+  }
+}
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+  --ink: oklch(75% 0.1 62); --muted: oklch(72% 0.09 58); --rule: oklch(50% 0.05 50); --sound: oklch(74% 0.08 60); --sound-sh: oklch(75% 0.09 62); --contour: #5f8296; --safety: oklch(74% 0.07 60);
+  --own: #ec9440; --port: #ff7d8c; --stbd: #4fd486; --predict: #ea7ac6; --warn: #ff7f60; --ok: #4fd486; --alt-crash: #eab855; --alt-coast: #aebac3; --guide: #5edbd2;
+  --color-ink: oklch(75% 0.11 62); --color-ink-2: oklch(73% 0.1 58); --color-muted: oklch(71% 0.09 55); --color-rule: oklch(42% 0.04 42); --color-rule-2: oklch(55% 0.06 48);
+  --color-accent: oklch(79% 0.15 64); --color-accent-hi: oklch(83% 0.14 66); --color-focus: oklch(83% 0.14 66);
+  --color-port: oklch(71% 0.17 24); --color-stbd: oklch(74% 0.15 150); --color-warn: oklch(74% 0.16 40); --color-predict: oklch(72% 0.15 340);
+  --color-guide: oklch(74% 0.09 195); --color-current: oklch(74% 0.09 215); --color-coast: oklch(72% 0.03 60); --color-crash: oklch(77% 0.12 80); --color-amber: oklch(76% 0.13 72);
+  }
+}
+@media (prefers-contrast: more) {
+  :root[data-theme="dark"], :root[data-palette="night"] {
+  --ink: oklch(75% 0.1 62); --muted: oklch(72% 0.09 58); --rule: oklch(50% 0.05 50); --sound: oklch(74% 0.08 60); --sound-sh: oklch(75% 0.09 62); --contour: #5f8296; --safety: oklch(74% 0.07 60);
+  --own: #ec9440; --port: #ff7d8c; --stbd: #4fd486; --predict: #ea7ac6; --warn: #ff7f60; --ok: #4fd486; --alt-crash: #eab855; --alt-coast: #aebac3; --guide: #5edbd2;
+  --color-ink: oklch(75% 0.11 62); --color-ink-2: oklch(73% 0.1 58); --color-muted: oklch(71% 0.09 55); --color-rule: oklch(42% 0.04 42); --color-rule-2: oklch(55% 0.06 48);
+  --color-accent: oklch(79% 0.15 64); --color-accent-hi: oklch(83% 0.14 66); --color-focus: oklch(83% 0.14 66);
+  --color-port: oklch(71% 0.17 24); --color-stbd: oklch(74% 0.15 150); --color-warn: oklch(74% 0.16 40); --color-predict: oklch(72% 0.15 340);
+  --color-guide: oklch(74% 0.09 195); --color-current: oklch(74% 0.09 215); --color-coast: oklch(72% 0.03 60); --color-crash: oklch(77% 0.12 80); --color-amber: oklch(76% 0.13 72);
+  }
+  :root[data-palette="day"] {
+  --ink: #000b12; --muted: #2c3d46; --rule: #566a74; --land-edge: #5e5022; --own: #944000; --port: #a00d22; --stbd: #05602a; --predict: #8a0a5f; --warn: #8f1d08; --ok: #05602a;
+  --alt-crash: #6a4600; --alt-coast: #3a4a54; --guide: #075058; --sound: #14242d; --sound-sh: #000b12; --contour: #47606d; --safety: #000b12;
+  }
+  :root[data-palette="dusk"] {
+  --ink: #fbf3dc; --muted: #d0c7ae; --rule: #7a93a5; --land-edge: #b09a5c; --own: #ffb066; --port: #ff96a4; --stbd: #74e39c; --predict: #f39ad3; --warn: #ff9a7d; --ok: #74e39c;
+  --alt-crash: #f3cb75; --alt-coast: #c9d4dc; --guide: #74e3da; --sound: #e2d6b4; --sound-sh: #fbf3dc; --contour: #7f9db0; --safety: #fbf3dc;
+  }
+  :root[data-console="light"] {
+  --color-ink: oklch(12% 0.02 235); --color-ink-2: oklch(26% 0.018 235); --color-muted: oklch(33% 0.018 235); --color-rule: oklch(65% 0.014 235); --color-rule-2: oklch(50% 0.016 235);
+  --color-accent: oklch(39% 0.11 45); --color-accent-hi: oklch(34% 0.1 45); --color-focus: oklch(39% 0.11 45);
+  --color-port: oklch(39% 0.155 25); --color-stbd: oklch(37% 0.1 150); --color-warn: oklch(39% 0.14 32); --color-predict: oklch(38% 0.15 340);
+  --color-guide: oklch(37% 0.065 200); --color-current: oklch(37% 0.08 240); --color-coast: oklch(37% 0.02 235); --color-crash: oklch(38% 0.085 75); --color-amber: oklch(39% 0.09 65);
+  }
+}

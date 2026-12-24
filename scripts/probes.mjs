@@ -1268,6 +1268,20 @@ probe('P5-06b', 'a ship that will pass too close has a "!" on the chart, on the 
   await p.evaluate(() => globalThis.__ink.text.clear()); const m = await mine(); ok(m.length >= 2 && m.every(t => t.startsWith('! ')), m.join(' | ')); await p.waitForFunction(() => /^! /.test(document.querySelector('.ais-info b')?.textContent ?? ''), null, { timeout: 5000 });
 });
 
+probe('P5-06c', 'in forced colours what is on is filled, every button has an edge, and the instruments keep their ground', async open => {
+  const p = await open('?scenario=miami-terminal-v&ship=spirit'), sys = k => p.evaluate(k => { const d = document.createElement('i'); d.style.cssText = `forced-color-adjust:none;color:${k}`; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; }, k);
+  await p.emulateMedia({ forcedColors: 'active' }); await p.click('#b-lines'); await p.waitForTimeout(300); const hi = await sys('Highlight'), on = await sys('HighlightText');
+  const look = () => p.evaluate(() => [...document.querySelectorAll('button')].filter(b => b.getClientRects().length && b.closest('.mapbtns, .tray, .panel, .sheet')).map(b => { const c = getComputedStyle(b); return { t: b.innerText.trim() || b.id, on: b.matches('.mb.on, .cb.on, [aria-pressed=true], .mb[aria-expanded=true], [aria-selected=true]'), bg: c.backgroundColor, ink: c.color, edge: parseFloat(c.borderTopWidth) > 0 && !/^rgba.*, 0\)$/.test(c.borderTopColor), bare: b.matches('.fold, .more, .head, .lnk, [role=tab], .scen button, .mbk') }; }));
+  const check = (l, where) => { const lit = l.filter(b => b.on); ok(lit.length, `${where}: nothing is on`); for (const b of lit) ok(b.bg === hi && b.ink === on, `${where}, ${b.t}: ${b.ink} on ${b.bg}`); ok(!l.some(b => !b.on && b.bg === hi), `${where}: something that is off is filled`); const no = l.filter(b => !b.edge && !b.bare).map(b => b.t); ok(!no.length, `${where}: no edge: ${no.join(', ')}`); };
+  const l = await look(); check(l, 'chart'); for (const n of ['LINES', 'FOLLOW', 'STBD', 'LINKED']) ok(l.some(b => b.t === n && b.on), `${n} is not on`);
+  ok(await p.evaluate(() => [...document.querySelectorAll('.tray canvas')].every(c => !/^rgba.*, 0\)$/.test(getComputedStyle(c).backgroundColor))), 'an instrument has no ground of its own');
+  await p.click('#b-menu'); await p.click('.tabs [data-tab=settings]'); await p.waitForTimeout(200); await p.evaluate(() => document.querySelectorAll('#pane-settings details').forEach(d => { d.open = true; })); check((await look()).filter(b => !/^(MENU|PAUSE)$/.test(b.t)), 'menu');
+});
+probe('P5-06c', 'more contrast on the device: the tokens change, on the canvases too, and back', async open => {
+  const p = await open('?scenario=trials&ship=spirit', { store: { 'azb-settings': JSON.stringify({ disp: { palette: 'day' } }) } }), at = () => p.evaluate(() => [getComputedStyle(document.querySelector('.tray .lab, .tray .tag, .hud .lab')).color, globalThis.__azb.D.K.muted, globalThis.__azb.D.C.muted].join(' | '));
+  const a = await at(); await p.emulateMedia({ contrast: 'more' }); await p.waitForTimeout(200); const b = await at(); a.split(' | ').forEach((c, i) => ok(c !== b.split(' | ')[i], `unchanged: ${c}`)); await p.emulateMedia({ contrast: 'no-preference' }); await p.waitForTimeout(200); ok(await at() === a, `${await at()} after, ${a} before`);
+});
+
 // ---------------------------------------------------------------- run them, a few pages at a time
 const only = process.env.ONLY?.split(','), list = probes.filter(p => !only || only.some(o => p.id.startsWith(o)));
 let failed = 0, next = 0; const lines = [];
