@@ -3,6 +3,7 @@
 // and what the machinery is really doing stand in its value text.
 import { DEG } from '../physics/ship';
 import { uiTick } from './audio';
+import { fmtPct } from './fmt';
 
 export type Size = 'fine' | 'step' | 'page';
 export interface SliderSpec {
@@ -72,7 +73,7 @@ export const turned = (a: number, dir: number, size: Size) => { const b = (Math.
 export const wheeled = (a: number, dir: number, size: Size, max: number) => clamp((Math.round(a / DEG) + dir * (size === 'page' ? 15 : TURN[size])) * DEG, -max, max);
 
 // ---------------------------------------------------------------- words
-const pc = (v: number) => `${Math.round(Math.abs(v) * 100)} %`;
+const pc = (v: number) => fmtPct(Math.abs(v));
 /** "21 % ahead". */
 export const ahead = (v: number, none = 'zero') => (Math.round(v * 100) === 0 ? none : `${pc(v)} ${v > 0 ? 'ahead' : 'astern'}`);
 /** "10° to starboard", "10 % to port". */

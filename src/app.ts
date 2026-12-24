@@ -42,13 +42,13 @@ export function initApp() {
 
   if (__PWA__ && 'serviceWorker' in navigator && location.protocol !== 'file:') {
     const update = registerSW({
-      onNeedRefresh() { toast('A new version is ready.', { label: 'RELOAD', run: () => update(true) }, 0); },
+      onNeedRefresh() { toast('A new version is ready.', { label: 'Reload', run: () => update(true) }, 0); },
       onOfflineReady() { toast('Saved for offline use. It now works without internet.'); },
     });
     // a new version takes over by itself (skipWaiting); say so, and reload only when the player chooses
     const hadController = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (hadController) toast('SHIPSHAPE has been updated.', { label: 'RELOAD', run: () => location.reload() }, 0);
+      if (hadController) toast('SHIPSHAPE has been updated.', { label: 'Reload', run: () => location.reload() }, 0);
     });
   }
 

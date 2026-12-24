@@ -145,7 +145,7 @@ const point = (id: string) => { const b = $(id); b.classList.add('hinted'); setT
 const FIRST: { when(): boolean; show(): void }[] = [
   { when: () => true, show: () => tell('Drag a lever or a wheel by its handle. A double tap takes it back to zero.') },
   { when: () => S.rt.state.t > 15 && S.pred.mode > 0 && S.pred.tracks.length > 0 && S.disp.view !== '3d', show: () => { point('b-pred'); tell('The outlines ahead of her show where she will be if the levers stay as they are.'); } },
-  { when: () => S.rt.state.t > 45, show: () => { point('b-menu'); tell('MENU has more ships and places. ? explains the buttons, the readouts and the keys.', { label: 'SHOW ME', run: openHelp }); } },
+  { when: () => S.rt.state.t > 45, show: () => { point('b-menu'); tell('MENU has more ships and places. ? explains the buttons, the readouts and the keys.', { label: 'Show me', run: openHelp }); } },
 ];
 /** Closed by its ×: no more of them. */
 const tell = (text: string, act?: { label: string; run: () => void }) => toast(text, act, 9000, () => { hinted = FIRST.length; store.set(HINTS, String(hinted)); });
@@ -158,7 +158,7 @@ export function tickHints(busy: boolean) {
   if (consoleNew && typing() && S.disp.keys) {
     consoleNew = false; store.set(KEYS, `${store.get(KEYS) ?? ''} ${layout()}`.trim());
     if (hinted === 0) store.set(HINTS, String(hinted = 1));                    // it does the work of the first hint
-    toast(`Keys for this ship: ${inShort()}.`, { label: 'ALL KEYS', run: openHelp }, 12000);
+    toast(`Keys for this ship: ${inShort()}.`, { label: 'All keys', run: openHelp }, 12000);
   } else if (next?.when()) { hinted++; store.set(HINTS, String(hinted)); next.show(); }
 }
 

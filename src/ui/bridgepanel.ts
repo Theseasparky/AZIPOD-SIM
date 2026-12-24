@@ -2,10 +2,11 @@
 // tender is doing, the clearance under it at this tide against her air draft, its VHF channel and opening rule,
 // and a button to call for an opening.
 import { S } from './state';
+import { fmtPct } from './fmt';
 
 const $ = (id: string) => document.getElementById(id)!;
 const KIND = { fixed: 'Fixed', bascule: 'Bascule', swing: 'Swing' } as const;
-const STATE = { closed: 'down', called: 'opening soon', opening: 'opening', open: 'open', closing: 'closing' } as const;
+const STATE = { closed: 'DOWN', called: 'OPENING SOON', opening: 'OPENING', open: 'OPEN', closing: 'CLOSING' } as const;
 
 /** Show the BRIDGE button where the scenario has bridges. */
 export function initBridgePanel() {
@@ -22,7 +23,7 @@ export function updateBridgePanel(force = false) {
   const near = rt.bridges.map((b, i) => ({ b, i, d: b.distance(st.n, st.e, half) })).sort((x, y) => x.d - y.d).slice(0, 5);
   const rows = near.map(({ b, i, d }) => {
     const c = b.clearance(level), cc = b.closedClearance(level), fits = air <= cc, movable = b.def.kind !== 'fixed';
-    const state = movable ? STATE[b.state] + (b.state === 'opening' || b.state === 'closing' ? ` ${Math.round(b.p * 100)} %` : '') : 'fixed';
+    const state = movable ? STATE[b.state] + (b.state === 'opening' || b.state === 'closing' ? ` ${fmtPct(b.p)}` : '') : 'FIXED';
     const verdict = fits ? 'she fits under it' : movable ? (isFinite(c) ? 'she needs it open' : 'open: she can pass') : 'too low: she cannot pass';
     return `<div class="br-row${!fits && isFinite(c) ? ' hi' : ''}">
       <div class="br-name">${b.def.name} <span class="tag">${KIND[b.def.kind]} · ${d < 1 ? 'here' : d < 1000 ? `${Math.round(d)} m` : `${(d / 1000).toFixed(1)} km`}</span></div>

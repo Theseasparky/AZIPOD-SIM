@@ -891,7 +891,7 @@ probe('P4-07', 'Motor yacht 40 ft at Terminal V: the offer; taken, a marina open
 });
 probe('P4-07', 'a ship of the right size is not asked about; a place picked with the wrong ship offers its own', async open => {
   const p = await open('?scenario=quai27'); ok(await p.isVisible('#b-tugs'), 'TUGS for a big ship'); await pickShip(p, '3600 TEU'); await p.waitForFunction(() => globalThis.__azb.S.rt.spec.id === 'kcs' && document.getElementById('sheet').hidden); ok(!await p.evaluate(() => document.getElementById('suit').open), 'asked');
-  const q = await open('?scenario=trials&ship=my50'); await q.click('#b-menu'); await q.click('.tabs [data-tab=places]'); await q.fill('#menu-q', 'Dredged channel'); await q.locator('#scenarios .row:not([hidden]) > button', { hasText: 'Dredged channel' }).last().click(); await q.waitForFunction(() => document.getElementById('toast-act').textContent === 'TAKE HER' && !document.getElementById('toast').hidden, null, { timeout: 8000 });
+  const q = await open('?scenario=trials&ship=my50'); await q.click('#b-menu'); await q.click('.tabs [data-tab=places]'); await q.fill('#menu-q', 'Dredged channel'); await q.locator('#scenarios .row:not([hidden]) > button', { hasText: 'Dredged channel' }).last().click(); await q.waitForFunction(() => document.getElementById('toast-act').textContent === 'Take her' && !document.getElementById('toast').hidden, null, { timeout: 8000 });
   await q.click('#toast-act'); await q.waitForFunction(() => globalThis.__azb.S.sc.id === 'canal' && globalThis.__azb.S.rt.spec.id === 'spirit');
 });
 
@@ -902,7 +902,7 @@ probe('P4-08', 'a place and a ship picked, then a reload: the same place and shi
   const p = await open(); await goTo(p, 'Dredged channel'); await pickShip(p, 'Lady-class'); await p.waitForFunction(() => globalThis.__azb.S.rt.spec.id === 'lady' && document.getElementById('sheet').hidden); await p.click('#b-speed'); await p.click('#b-speed'); await p.keyboard.press('h');
   ok(await where(p) === 'canal lady 2', await where(p)); ok(new URL(p.url()).search === '?scenario=canal&ship=lady', p.url()); await p.waitForFunction(() => JSON.parse(localStorage.getItem('azb-settings') ?? '{}').headUp === true, null, { timeout: 6000 });
   await p.reload(); await p.waitForFunction(() => globalThis.__azb?.S.rt); ok(await where(p) === 'canal lady 0' && await p.textContent('#b-view') === 'HEAD-UP', `${await where(p)} ${await p.textContent('#b-view')}`);
-  await p.goto(new URL('./', p.url()).href); await p.waitForFunction(() => document.getElementById('toast-act').textContent === 'START FRESH' && !document.getElementById('toast').hidden, null, { timeout: 15000 }); ok(await where(p) === 'canal lady 0', `opened again: ${await where(p)}`); ok(/^Back at Dredged channel/.test(await toastText(p)), await toastText(p));
+  await p.goto(new URL('./', p.url()).href); await p.waitForFunction(() => document.getElementById('toast-act').textContent === 'Start fresh' && !document.getElementById('toast').hidden, null, { timeout: 15000 }); ok(await where(p) === 'canal lady 0', `opened again: ${await where(p)}`); ok(/^Back at Dredged channel/.test(await toastText(p)), await toastText(p));
   await p.click('#toast-act'); await p.waitForFunction(() => globalThis.__azb.S.sc.id === 'miami-terminal-v' && globalThis.__azb.S.rt.spec.id === 'spirit', null, { timeout: 20000 });
 });
 probe('P4-08', 'Dredged channel and then Panamax, which is too deep for it: a reload comes back to where the app took her', async open => {
@@ -1106,7 +1106,7 @@ probe('P5-02', 'a prediction that comes and goes does not flicker, and is read o
   const t = (await q.evaluate(() => told)).filter(x => /Quai 27/.test(x[1])), gaps = t.slice(1).map((x, i) => x[0] - t[i][0]); ok(t.length >= 2 && gaps.every(g => g > 4900), JSON.stringify(t));
 });
 probe('P5-02', 'orders given from the keyboard are read out once they have settled; the readouts open at a button', async open => {
-  const p = await open('?scenario=trials&ship=spirit'); await p.keyboard.down('ArrowRight'); await p.waitForTimeout(700); await p.keyboard.up('ArrowRight'); await p.waitForFunction(() => /^Both 0[1-9]\d°, \d+%$/.test(document.getElementById('helm-announce').textContent), null, { timeout: 3000 });
+  const p = await open('?scenario=trials&ship=spirit'); await p.keyboard.down('ArrowRight'); await p.waitForTimeout(700); await p.keyboard.up('ArrowRight'); await p.waitForFunction(() => /^Both 0[1-9]\d°, \d+ %$/.test(document.getElementById('helm-announce').textContent), null, { timeout: 3000 });
   const q = await open('?scenario=trials&ship=kcs'); await q.keyboard.press('ArrowUp'); await q.waitForFunction(() => /ahead$/.test(document.getElementById('helm-announce').textContent), null, { timeout: 3000 }); await q.keyboard.press('x'); await q.waitForFunction(() => /^Stop/.test(document.getElementById('helm-announce').textContent), null, { timeout: 3000 });
   const b = await q.locator('#b-hud').boundingBox(); ok(b.width >= 24 && b.height >= 24, JSON.stringify(b)); ok(/^- button "More readouts/m.test(await q.locator('#hud').ariaSnapshot()) || /button "More readouts/.test(await q.locator('#hud').ariaSnapshot()), await q.locator('#hud').ariaSnapshot());
 });
@@ -1361,6 +1361,22 @@ probe('P5-07c', 'the small buttons under a pod: a pair to turn it and a pair for
     const p = await open('?scenario=trials&ship=spirit', { vp, touch }), r = await p.evaluate(() => [...document.querySelectorAll('.podnudge')].map(n => { const b = [...n.querySelectorAll('.nb')].map(x => x.getBoundingClientRect()), c = [...n.querySelectorAll('.cap')], mid = (a, z) => (a.left + z.right) / 2; return c.map((x, i) => { const q = x.getBoundingClientRect(); return { t: x.textContent, off: Math.round(mid(q, q) - mid(b[2 * i], b[2 * i + 1])), over: q.bottom <= b[2 * i].top + 1, names: [...n.querySelectorAll('.nb')].slice(2 * i, 2 * i + 2).map(e => e.getAttribute('aria-label')).join(' / ') }; }); }));
     ok(r.length === 2 && r.every(([a, b]) => a.t === 'AZ ±5°' && b.t === 'RPM' && Math.abs(a.off) < 4 && Math.abs(b.off) < 6 && a.over && b.over && /azimuth.*anticlockwise \/ .*azimuth.* clockwise/.test(a.names) && /rpm down \/ .*rpm up/.test(b.names)), `${vp.width}: ${JSON.stringify(r)}`);
     if (!touch) ok(await p.isVisible('.zoom use'), 'no magnifier'); await p.close();
+  }
+});
+
+probe('P5-07d', 'a percentage is written one way everywhere, a state in capitals, and a message and its buttons as a sentence', async open => {
+  const squeezed = p => p.evaluate(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), bad = []; for (let n; (n = w.nextNode());) if (!/^(STYLE|SCRIPT)$/.test(n.parentElement.tagName) && /\d%/.test(n.data)) bad.push(n.data.trim().slice(0, 60)); for (const e of document.querySelectorAll('[aria-label],[title],[aria-valuetext]')) for (const a of ['aria-label', 'title', 'aria-valuetext']) if (/\d%/.test(e.getAttribute(a) ?? '')) bad.push(e.getAttribute(a).slice(0, 60)); return bad; });
+  for (const [sc, ship] of [['quai27', 'spirit'], ['trials', 'ropax'], ['trials', 'rotor-tug'], ['trials', 'vsp-tug'], ['trials', 'hsc-cat'], ['dp', 'psv'], ['ijm-lock-in', 'spirit']]) {
+    const p = await open(`?scenario=${sc}&ship=${ship}`); await p.evaluate(() => { globalThis.wrote = []; const f = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (t, ...a) { wrote.push(String(t)); return f.call(this, t, ...a); }; for (const d of document.querySelectorAll('.bench, details')) { d.classList.add('open'); d.open = true; } });
+    await p.keyboard.press('ArrowUp'); await p.waitForTimeout(700); const c = await p.evaluate(() => [...new Set(wrote)].filter(t => /\d%/.test(t))), t = await squeezed(p); ok(!c.length && !t.length, `${ship}: ${[...c, ...t].join(' | ')}`);
+    if (sc === 'quai27') {
+      await p.click('#b-anchor'); await p.waitForTimeout(200); const st = () => p.textContent('#an-0'); ok(await st() === 'HOME', await st()); await p.evaluate(() => globalThis.__azb.S.rt.anchor(0, 'walk')); await p.waitForFunction(() => /^WALKING OUT, \d+ m$/.test(document.getElementById('an-0').textContent), null, { timeout: 5000 }).catch(() => {}); ok(/^WALKING OUT/.test(await st()), await st());
+      await p.evaluate(() => globalThis.__azb.S.rt.anchor(0, 'heave')); await p.waitForFunction(() => /^(AWEIGH|HOME)/.test(document.getElementById('an-0').textContent), null, { timeout: 5000 }).catch(() => {}); ok(/^(AWEIGH|HOME)/.test(await st()), await st());
+      await p.click('#b-lines'); await p.waitForTimeout(200); const row = await p.locator('#lines .lrow').first().innerText(); ok(/^Rig lines on:\s+PORT\s+STBD\s+BOTH$/.test(row.trim()), row); await p.click('#b-tugs'); await p.waitForTimeout(200); ok(/^(IDLE|REPOS|PUSH|PULL)/.test(await p.textContent('#tt-0')), await p.textContent('#tt-0'));
+      await p.keyboard.press('Escape'); await p.evaluate(() => { globalThis.__azb.S.rt.state.t = 40; }); await p.keyboard.press('r'); await p.waitForFunction(() => !document.getElementById('toast').hidden, null, { timeout: 4000 }); ok(await p.textContent('#toast-act') === 'Restart', await p.textContent('#toast-act'));
+    }
+    if (sc === 'ijm-lock-in') { await p.click('#b-lock'); await p.waitForTimeout(400); ok(/Gates: sea (OPEN|SHUT|\d+ % OPEN) · canal (OPEN|SHUT|\d+ % OPEN)/.test(await p.textContent('#lock-state')), await p.textContent('#lock-state')); }
+    await p.close();
   }
 });
 

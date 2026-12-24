@@ -2,6 +2,7 @@
 // lights at each end, the levels outside, in the chamber and inside, how long the levelling has to go, the
 // surge on the ship in kN and per mil of her weight (PIANC's 1 ‰), the gates and what the lock master said.
 import { S } from './state';
+import { fmtPct } from './fmt';
 import { SHIP } from '../physics/ship';
 import { perMil, type Phase, type Signal } from '../physics/lock';
 
@@ -45,5 +46,5 @@ export function updateLockPanel(force = false) {
     $('lock-log').innerHTML = lock.log.slice(-6).reverse().map(m => `<div class="lk-msg${m.from === SHIP.name ? ' me' : ''}"><span class="t">${fmt(m.t)}</span> ${m.text}</div>`).join('');
   }
 }
-const gate = (p: number, blocked: boolean) => blocked ? 'STOPPED' : p >= 1 ? 'open' : p <= 0 ? 'shut' : `${Math.round(p * 100)} %`;
+const gate = (p: number, blocked: boolean) => blocked ? 'STOPPED' : p >= 1 ? 'OPEN' : p <= 0 ? 'SHUT' : `${fmtPct(p)} OPEN`;
 const fmt = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;

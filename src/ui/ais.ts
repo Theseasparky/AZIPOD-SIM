@@ -2,17 +2,16 @@
 // coastline from the traffic's navigation grid, range rings, and every AIS target as a triangle with its
 // course-and-speed vector. Targets that will pass too close too soon are red, in a ring and with a "!", here and on the chart.
 // Tap a target to select it: its details show under the plot and it is framed on the chart.
-import { pad3 } from './format';
+import { fmtDeg, fmtKn } from './fmt';
 import { S } from './state';
 import * as D from './draw';
-import { DEG, KN, SHIP } from '../physics/ship';
+import { DEG, SHIP } from '../physics/ship';
 import { Traffic } from '../physics/traffic';
 import { NavGrid, TrafficAI, cpa, groundVel, navGridFor } from '../physics/aitraffic';
 
 const NM = 1852;
 /** Closest approach that counts as dangerous: 0.2 nm in open water, never less than the two ships' half lengths plus 100 m. */
 const cpaLimit = (t: Traffic) => Math.max(0.2 * NM, (SHIP.L + t.spec.L) / 2 + 100);
-const p3 = (rad: number) => pad3(rad / DEG);
 
 /** Range, bearing, CPA and TCPA of every target from own ship's sensed position and ground velocity. */
 export function computeAis() {
@@ -143,7 +142,7 @@ export class AisMap {
       const a = t.ais, ai = t instanceof TrafficAI ? t : null, st = statusOf(t);
       const cpaTxt = a.tcpa > 0 && a.tcpa < 3600 ? `CPA ${(a.cpa / NM).toFixed(2)} nm in ${(a.tcpa / 60).toFixed(1)} min` : 'opening';
       html = `<b class="${a.danger ? 'warn' : ''}">${a.danger ? '! ' : ''}${nameOf(t)}</b><span>${ai?.kind ?? 'Vessel'} · ${t.spec.LOA.toFixed(0)} × ${t.spec.B.toFixed(0)} m<span class="xt"> · T ${t.spec.T.toFixed(1)} m${ai ? ` · MMSI ${ai.mmsi}` : ''}</span></span>`
-        + `<span>${(a.range / NM).toFixed(2)} nm ${p3(a.brg)}° · ${st === 'Under way using engine' ? `${(a.sog / KN).toFixed(1)} kn ${p3(a.cog)}°` : st === 'At anchor' ? 'at anchor' : st.toLowerCase()}</span>`
+        + `<span>${(a.range / NM).toFixed(2)} nm ${fmtDeg(a.brg / DEG)} · ${st === 'Under way using engine' ? `${fmtKn(a.sog)} ${fmtDeg(a.cog / DEG)}` : st === 'At anchor' ? 'at anchor' : st.toLowerCase()}</span>`
         + `<span class="${a.danger ? 'warn' : ''}">${cpaTxt}${ai?.dest ? `<span class="xt"> · bound ${ai.dest}</span>` : ''}</span>`;
     } else {
       const close = list.filter(x => x.ais.danger);

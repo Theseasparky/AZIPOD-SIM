@@ -1,9 +1,10 @@
 // The card that says how it went: the place is done, she is aground, or she struck something. It takes the flag's place
 // while it is open, and goes at its ×, by itself (a knock is soon said), or when something new needs saying.
 import { S, pause } from './state';
+import { fmtKn } from './fmt';
 import { DONE, TOUCH, Watch, contactText, fromBerth, touchText, worst } from '../outcome';
 import type { ContactEvent } from '../physics/runtime';
-import { KN, SHIP } from '../physics/ship';
+import { SHIP } from '../physics/ship';
 import { SCENARIOS, type Scenario } from '../scenarios';
 import { exerciseOn } from './guide';
 import { hideGoal } from './goal';
@@ -52,7 +53,7 @@ export function updateEnd() {
   if (rt.damage.lost) { if (kind) hideEnd(); return; }        // the ship is lost: that has its own message, with RESTART
   if (pause.has('replay')) return;                           // looking back: nothing is happening to her
   if (exerciseOn()) return;                                  // the exercise has its own debrief
-  if (rt.aground && !wasAground) show('aground', 'Aground', `She took the ground at ${(Math.hypot(rt.state.u, rt.state.v) / KN).toFixed(1)} kn. Engines to stop.`);
+  if (rt.aground && !wasAground) show('aground', 'Aground', `She took the ground at ${fmtKn(Math.hypot(rt.state.u, rt.state.v))}. Engines to stop.`);
   wasAground = rt.aground;
   const ev: ContactEvent | undefined = rt.contactLog[0], h = ev && worst(ev);
   if (kind !== 'aground' && ev && h && h.t > struckSaid && t - h.t < 2 && (h.with !== 'fender' && h.vn >= TOUCH || ev.maxDefl > 1)) {

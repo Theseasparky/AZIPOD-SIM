@@ -1,6 +1,7 @@
 // How it went, in words: what she touched, whether the touch ahead is the landing she is making for, and when a place is
 // done. The limits here are this simulator's own (what counts as alongside, or as there); they are no port's figures.
 import { approachSpeed, displacement } from './physics/berths';
+import { fmtPct } from './ui/fmt';
 import { DEG, KN } from './physics/consts';
 import type { LockSim } from './physics/lock';
 import type { Track } from './physics/predict';
@@ -31,7 +32,7 @@ export function contactText(ev: ContactEvent, traffic: Runtime['traffic'], home:
     return /^(finger|pontoon)$/.test(h.with) || home && !/^collision/.test(h.with) ? { text: `Alongside ${what}: ${cm}`, cls: 'good', struck: false } : { text: `Touched ${what}: ${cm}`, cls: '', struck: false };
   }
   const word = ev.maxDefl > 1 ? 'Fender overloaded' : v <= 0.1 ? 'Landed gently' : v <= 0.2 ? 'Firm landing' : 'Heavy landing';
-  return { text: `${word}: ${cm}${kj}, fender ${(ev.maxDefl * 100).toFixed(0)} %`, cls: ev.maxDefl > 1 || v > 0.2 ? 'heavy' : v <= 0.1 ? 'good' : '', struck: ev.maxDefl > 1 };
+  return { text: `${word}: ${cm}${kj}, fender ${fmtPct(ev.maxDefl)}`, cls: ev.maxDefl > 1 || v > 0.2 ? 'heavy' : v <= 0.1 ? 'good' : '', struck: ev.maxDefl > 1 };
 }
 
 // ---------------------------------------------------------------- the berth

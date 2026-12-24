@@ -2,7 +2,7 @@ import './style.css';
 import { afterWelcome, answer, answered, forget, forgetAll, initApp, persist, toast } from './app';
 import { tabRow } from './ui/tabs';
 addEventListener('azb-model-failed', e => toast(`Couldn't download the 3D model of ${(e as CustomEvent<string>).detail}, so it is drawn in plain shapes. Check the connection${location.hostname === 'volartech.github.io' ? ', and open SHIPSHAPE from its new address' : ''}.`,
-  location.hostname === 'volartech.github.io' ? { label: 'OPEN', run: () => location.assign('https://shipshape.skipjack.app/') } : undefined, 9000));
+  location.hostname === 'volartech.github.io' ? { label: 'Open', run: () => location.assign('https://shipshape.skipjack.app/') } : undefined, 9000));
 import type { View3D } from './view3d/view';
 import { DEG, KN, SHIP, SHIPS, propulsionKind, propulsionSummary, setShip, type ShipSpec } from './physics/ship';
 import { Traffic } from './physics/traffic';
@@ -46,7 +46,7 @@ import { areaProgress, prefetchArea } from './scenes/areafetch';
 import { AREAS } from './scenes/areas';
 import { loadChart } from './ui/chart';
 import { haptic, suspendAudio, uiTick, unlockAudio, updateAudio } from './ui/audio';
-import { fmtPowerOf, pad3, pad3d, sgn, signed } from './ui/format';
+import { fmtDeg, fmtKn, fmtPct, fmtPowerOf, pad3, pad3d, sgn, signed } from './ui/fmt';
 import { AngleDetent, LinearDetent, detentSlider, dragControl, holdOnTouch, stepBack, nudgeAngle, nudgeLinear, onFeel } from './ui/controls';
 import { icon } from './ui/icons';
 import { caption, nudgeButton, nudgeSlider } from './ui/nudge';
@@ -430,9 +430,9 @@ function updateHud() {
   ukcEl.textContent = rt.aground ? 'AGROUND' : isFinite(ukc) ? Math.max(0, ukc).toFixed(1) : '—';
   ukcEl.className = 'val' + (rt.aground ? ' ground' : !isFinite(ukc) ? ' none' : ukc < 0.5 ? ' port' : '');
   restartUpFront(rt.aground || !!rt.damage.lost);
-  $('r-wind').textContent = r.windTrueSpeed > 0.5 ? `Wind ${pad3(r.windTrueFrom / DEG)}° ${(r.windTrueSpeed / KN).toFixed(0)} kn, rel ${sgn(r.windRelAngle / DEG)}°` : 'Wind calm';
+  $('r-wind').textContent = r.windTrueSpeed > 0.5 ? `Wind ${fmtDeg(r.windTrueFrom / DEG)} ${fmtKn(r.windTrueSpeed, 0)}, rel ${sgn(r.windRelAngle / DEG)}°` : 'Wind calm';
   const cs = Math.hypot(r.curEst[0], r.curEst[1]);
-  $('r-cur').textContent = cs > 0.03 ? `Current est ${pad3(Math.atan2(r.curEst[1], r.curEst[0]) / DEG)}° ${(cs / KN).toFixed(1)} kn` : 'Current est nil';
+  $('r-cur').textContent = cs > 0.03 ? `Current est ${fmtDeg(Math.atan2(r.curEst[1], r.curEst[0]) / DEG)} ${fmtKn(cs)}` : 'Current est nil';
   const d = rt.depthHere;
   $('r-depth').textContent = isFinite(d) ? `Depth ${d.toFixed(1)} m, squat ${rt.sq.toFixed(2)} m` : 'Depth deep';
   $('r-heel').textContent = rt.roll ? `Heel ${heelText(rt.heel)}` : '';
@@ -468,7 +468,7 @@ function updateLegend() {
   if (Math.hypot(rt.wash.X, rt.wash.Y) > 15e3) fx.push(`Wash off the wall ${(Math.hypot(rt.wash.X, rt.wash.Y) / 9.81e3).toFixed(0)} t`);
   if (rt.roll && Math.abs(rt.heel) > 3 * DEG) fx.push(`Heel ${heelText(rt.heel)}`);
   if (rt.sq > 0.15) fx.push(`Squat ${rt.sq.toFixed(2)} m, UKC ${Math.max(0, rt.ukc).toFixed(2)} m`);
-  if (rt.nearCritical) fx.push(`Approaching critical speed for this depth: ${Math.round(rt.fnh * 100)} %`);
+  if (rt.nearCritical) fx.push(`Approaching critical speed for this depth: ${fmtPct(rt.fnh)}`);
   const shown = S.pred.mode ? S.pred.tracks.filter(t => t.alt === 'current' || (S.pred.mode === 2 && S.pred.alts.has(t.alt))) : [];
   const row = (t: Track) => { const o = D.trackOutcome(t); return `<span class="row"><svg class="sw" viewBox="0 0 30 4" aria-hidden="true"><path d="M0 2h30" style="stroke:${D.altColor(t.alt)}" stroke-dasharray="${D.ALT_DASH[t.alt].join(' ')}"/></svg><span class="nm">${D.ALT_SHORT[t.alt]}</span><span class="oc${o.bad ? ' bad' : ''}">${o.text}</span></span>`; };
   if (legendOpen) {
@@ -519,8 +519,8 @@ class Dial {
     asSlider(this.c, {
       label: () => (stick() ? 'Joystick' : joy() ? 'Pods, worked by the joystick' : `${side} pod azimuth${linked()}`), min: -180, max: 180, now: () => (stick() ? S.rt.joy.y * 100 : wrap(c().alpha) / DEG),
       text: () => (stick() ? [ahead(S.rt.joy.y, ''), across(S.rt.joy.x, '%', '')].filter(Boolean).join(', ') || 'centred'
-        : joy() ? S.rt.state.pods.map(p => `${pad3(p.alpha / DEG)}°`).join(' and ')
-        : `${pad3(c().alpha / DEG)}°${Math.cos(c().alpha - ps().alpha) > Math.cos(3 * DEG) ? '' : `, actual ${pad3(Math.round(ps().alpha / DEG / 5) * 5)}°`}, rpm ${ahead(c().rpm)}${actual(c().rpm, ps().rpm)}`),
+        : joy() ? S.rt.state.pods.map(p => fmtDeg(p.alpha / DEG)).join(' and ')
+        : `${fmtDeg(c().alpha / DEG)}${Math.cos(c().alpha - ps().alpha) > Math.cos(3 * DEG) ? '' : `, actual ${fmtDeg(Math.round(ps().alpha / DEG / 5) * 5)}`}, rpm ${ahead(c().rpm)}${actual(c().rpm, ps().rpm)}`),
       off: () => joy() && this.i === 1,
       // the joystick stays where the keys put it for as long as it has the focus
       step: (a, dir, size) => { const j = S.rt.joy; if (!stick()) this.write(turned(c().alpha, dir, size)); else { if (a === 'x') j.x = along(j.x, dir, size); else j.y = along(j.y, dir, size); push(); } },
@@ -593,7 +593,7 @@ class Dial {
     }
     const ae = a0 + span * frac;
     g.fillStyle = D.K.own; g.beginPath(); g.arc(Math.cos(ae) * (R + 12), Math.sin(ae) * (R + 12), 3, 0, Math.PI * 2); g.fill();
-    const w = st.revBlocked[i] ? 'REV BLOCKED' : st.revTaking[i] ? 'TAKING RPM OFF' : st.azLimited[i] ? `LIMIT ${Math.round(AZ_LIMIT.angle / DEG)}°` : st.split[i] ? 'SPLIT 70%' : st.rpmLimit[i] < 0.999 ? 'PWR LIMIT' : '';
+    const w = st.revBlocked[i] ? 'REV BLOCKED' : st.revTaking[i] ? 'TAKING RPM OFF' : st.azLimited[i] ? `LIMIT ${Math.round(AZ_LIMIT.angle / DEG)}°` : st.split[i] ? `SPLIT ${fmtPct(0.7)}` : st.rpmLimit[i] < 0.999 ? 'PWR LIMIT' : '';
     if (w) {
       g.font = `600 ${Math.max(D.smallText(), R * 0.17).toFixed(1)}px ${D.K.fontLabel}`; g.textAlign = 'center'; g.textBaseline = 'middle';
       // on a phone's small dial the longer ones take two lines, to stay clear of the scale
@@ -747,7 +747,7 @@ function updateTray() {
         : `${sgn(rt.joy.y * 100)} ${sgn(rt.joy.x * 100)}`;
     } else {
       $('pt-' + i).textContent = i ? 'STBD' : 'PORT';
-      $('pr-' + i).textContent = `${pad3(p.alpha / DEG)}° ${p.rpm < 0 ? 'R' : ''}${Math.round(Math.abs(p.rpm) * 100)}%`;
+      $('pr-' + i).textContent = `${fmtDeg(p.alpha / DEG)} ${p.rpm < -0.005 ? 'R' : ''}${fmtPct(Math.abs(p.rpm))}`;
     }
     void st;
   }
@@ -834,7 +834,7 @@ function buildLines() {
   linesSig = rt.lines.map(l => l.state + l.mode + l.name).join();
   const rig = rt.linesRigged, fastOn = (sd: -1 | 1) => rt.lines.some(l => l.state === 'fast' && lineSide(l) === sd);
   // side: one side or both; a side with lines fast cannot be given up
-  const sideRow = rt.lines.length ? `<div class="lrow" role="group" aria-labelledby="ln-side"><span class="nm" id="ln-side">SIDE</span><span class="t">${rig === 0 ? 'both sides rigged' : 'rig the lines on'}</span>
+  const sideRow = rt.lines.length ? `<div class="lrow" role="group" aria-labelledby="ln-side"><span class="nm" id="ln-side">Rig lines on:</span><span class="t"></span>
       <div class="btns">${([[-1, 'PORT'], [1, 'STBD'], [0, 'BOTH']] as const).map(([v, lab]) => {
         const blocked = v !== 0 && fastOn(-v as -1 | 1);
         return `<button data-side="${v}" aria-pressed="${rig === v}"${blocked && rig !== v ? ' disabled' : ''}>${lab}</button>`;
@@ -882,7 +882,7 @@ function buildTugs() {
   box.innerHTML = S.rt.tugs.map((t, i) => `
     <div class="tugrow"><span class="tag">${t.name}</span>
       <span class="btslide"><input type="range" id="tg-${i}" min="-100" max="100" step="25" value="0" aria-label="${t.name} order: pull to push" /><i class="btghost" id="tgg-${i}" hidden></i></span>
-      <span class="t" id="tt-${i}">idle</span></div>
+      <span class="t" id="tt-${i}">IDLE</span></div>
     <div class="btscale"><span></span><span>PULL ← → PUSH (${t.side > 0 ? 'toward port' : 'toward stbd'})</span><span></span></div>
     <div class="tugsug" id="tgs-${i}" hidden></div>`).join('');
   S.rt.tugs.forEach((t, i) => { ($('tg-' + i) as HTMLInputElement).oninput = e => (t.order = +(e.target as HTMLInputElement).value / 100); });
@@ -891,7 +891,7 @@ function updateTugsPanel() {
   if ($('p-tugs').hidden) return;
   S.rt.tugs.forEach((t, i) => {
     const el = document.getElementById('tt-' + i); if (!el) return;
-    el.textContent = t.repos > 0 ? `REPOS ${t.repos.toFixed(0)} s` : Math.abs(t.F) < 5e3 ? 'idle' : `${t.F * t.side < 0 ? 'PUSH' : 'PULL'} ${(Math.abs(t.F) / 9.81e3).toFixed(0)} t`;
+    el.textContent = t.repos > 0 ? `REPOS ${t.repos.toFixed(0)} s` : Math.abs(t.F) < 5e3 ? 'IDLE' : `${t.F * t.side < 0 ? 'PUSH' : 'PULL'} ${(Math.abs(t.F) / 9.81e3).toFixed(0)} t`;
   });
 }
 /** The anchor panel: one row per anchor, with the windlass orders. */
@@ -912,9 +912,9 @@ function updateAnchorPanel() {
   rt.anchors.forEach((a, i) => {
     const el = document.getElementById('an-' + i); if (!el) return;
     const sh = (a.out / SHACKLE).toFixed(1), water = Math.max(0, a.depth - ANCHOR.hawseH);
-    el.textContent = a.state === 'lost' ? 'LOST' : a.state === 'stowed' ? 'Home'
-      : !a.pos ? `${a.mode === 'heave' ? 'Heaving in' : 'Running out'}, ${a.out.toFixed(0)} m`
-      : `${sh} shackles (${a.out.toFixed(0)} m) in ${water.toFixed(0)} m, scope ${(a.out / Math.max(1, water)).toFixed(1)}, ${(a.T / 9.81e3).toFixed(0)} t${a.dragV > 0.05 ? `, DRAGGING ${(a.dragV / KN).toFixed(1)} kn` : a.onBottom > 1 ? ', holding' : ', chain off the bottom'}`;
+    el.textContent = a.state === 'lost' ? 'LOST' : a.state === 'stowed' ? 'HOME'
+      : !a.pos ? `${{ heave: 'AWEIGH', letgo: 'RUNNING OUT', walk: 'WALKING OUT', brake: 'HELD' }[a.mode]}, ${a.out.toFixed(0)} m`
+      : `${sh} shackles (${a.out.toFixed(0)} m) in ${water.toFixed(0)} m, scope ${(a.out / Math.max(1, water)).toFixed(1)}, ${(a.T / 9.81e3).toFixed(0)} t${a.dragV > 0.05 ? `, DRAGGING ${fmtKn(a.dragV)}` : a.onBottom > 1 ? ', HOLDING' : ', chain off the bottom'}`;
     el.className = 't' + (a.dragV > 0.05 || a.state === 'lost' || a.T > 0.4 * a.MBL ? ' hi' : '');
   });
   const sig = rt.anchors.map(a => a.state + a.mode).join();
@@ -1048,7 +1048,7 @@ $('st-clear').onclick = normalStart;
 // a run under way is not thrown away for it
 $('b-own').onclick = () => {
   if (S.rt.state.t < 30) { normalStart(); return; }
-  saveStart(S.sc, null); $('b-own').hidden = true; toast('The normal start is back, from the next restart on.', { label: 'RESTART', run: restart });
+  saveStart(S.sc, null); $('b-own').hidden = true; toast('The normal start is back, from the next restart on.', { label: 'Restart', run: restart });
 };
 $('st-cancel').onclick = closeStartPick;
 $('b-startpick').onclick = () => { closeSheet(); openStartPick(); };
@@ -1090,7 +1090,7 @@ function updateDamage() {
   if (!$('p-dmg').hidden) { drawDamagePlan($('dmg-plan') as HTMLCanvasElement); renderDamage($('dmg-stat'), $('dmg-log')); }
   if (d.lost && !lostShown) {
     lostShown = true; pause.add('user'); syncButtons();
-    toast(`Ship lost: ${d.lost === 'capsized' ? 'she capsized' : 'she foundered'}. Damage control has the story.`, { label: 'RESTART', run: restart }, 30000, undefined, { label: 'REWIND 30 s', run: () => rewind() });
+    toast(`Ship lost: ${d.lost === 'capsized' ? 'she capsized' : 'she foundered'}. Damage control has the story.`, { label: 'Restart', run: restart }, 30000, undefined, { label: 'Rewind 30 s', run: () => rewind() });
     $('p-dmg').hidden = false; placePanels();
   }
 }
@@ -1205,7 +1205,7 @@ let askedAt = -Infinity;
 function restartKey() {
   const over = S.rt.aground || !!S.rt.damage.lost || !$('end').hidden || S.rt.state.t < 30;
   if (over || performance.now() - askedAt < 6000) { askedAt = -Infinity; $('toast').hidden = true; restart(); return; }
-  askedAt = performance.now(); toast('Start this place again? Press R once more.', { label: 'RESTART', run: restart });
+  askedAt = performance.now(); toast('Start this place again? Press R once more.', { label: 'Restart', run: restart });
 }
 stepBack($('b-speed'), () => { S.speedIdx = (S.speedIdx + 1) % SPEEDS.length; syncButtons(); }, () => setSpeed(S.speedIdx - 1));
 $('b-mode').onclick = () => setLever(({ twin: 'indep', indep: 'joy', joy: 'twin' } as const)[S.rt.lever]);
@@ -1469,7 +1469,7 @@ function renderScenarioList() {
       chips: [s.level && LEVEL[s.level], s.mins && `About ${s.mins} min`, s.lockDef && 'Lock', s.bridges?.length && 'Bridges', s.ice?.length && 'Ice', s.traffic?.some(t => !t.moored) && 'Traffic'].filter(Boolean) as string[],
       go: () => { openScenario(s, ship ? { ship } : { keep: 'place' }).then(done => {
         if (!done) return; closeSheet();
-        if (!ship && S.shipId && !suits(s, SHIP)) setTimeout(() => toast(writtenFor(s), { label: 'TAKE HER', run: () => { void openScenario(s, { ship: null }); } }, 9000), 330);
+        if (!ship && S.shipId && !suits(s, SHIP)) setTimeout(() => toast(writtenFor(s), { label: 'Take her', run: () => { void openScenario(s, { ship: null }); } }, 9000), 330);
       }); },
     });
   };
@@ -1526,9 +1526,9 @@ const sndIn = $<HTMLInputElement>('s-sound'), volIn = $<HTMLInputElement>('s-vol
 const canVibrate = 'vibrate' in navigator;
 $('l-hap').hidden = !canVibrate; $('hap-note').hidden = canVibrate;
 sndIn.onchange = () => { S.disp.sound = sndIn.checked; if (S.disp.sound) unlockAudio(); };
-volIn.oninput = () => { S.disp.vol = +volIn.value / 100; $('o-vol').textContent = `${volIn.value} %`; };
+volIn.oninput = () => { S.disp.vol = +volIn.value / 100; $('o-vol').textContent = fmtPct(S.disp.vol); };
 hapIn.onchange = () => { S.disp.haptics = hapIn.checked; if (hapIn.checked) haptic(30, 0); };
-const syncSound = () => { sndIn.checked = S.disp.sound; volIn.value = String(Math.round(S.disp.vol * 100)); $('o-vol').textContent = `${volIn.value} %`; hapIn.checked = S.disp.haptics && canVibrate; };
+const syncSound = () => { sndIn.checked = S.disp.sound; volIn.value = String(Math.round(S.disp.vol * 100)); $('o-vol').textContent = fmtPct(S.disp.vol); hapIn.checked = S.disp.haptics && canVibrate; };
 // browsers only start audio from a user gesture
 addEventListener('pointerdown', unlockAudio, { capture: true });
 addEventListener('keydown', unlockAudio, { capture: true });
@@ -1563,9 +1563,9 @@ function syncEnvUI() {
   syncers.forEach(f => f());
   ($('s-gu') as HTMLInputElement).checked = S.env.gusts;
   $('o-ws').textContent = `${S.env.windKn} kn (${(S.env.windKn * KN).toFixed(1)} m/s)`;
-  $('o-wd').textContent = `${pad3(S.env.windFrom)}°`;
+  $('o-wd').textContent = fmtDeg(S.env.windFrom);
   $('o-cs').textContent = `${S.env.curKn.toFixed(1)} kn`;
-  $('o-cd').textContent = `${pad3(S.env.curSet)}°`;
+  $('o-cd').textContent = fmtDeg(S.env.curSet);
   // a tidal stream: the sliders set its strongest ebb; the tide selector says where in the tide she is
   const tidal = !!S.sc.tidalStream;
   $('l-cs').textContent = tidal ? 'Tidal stream at its strongest' : 'Current rate';
@@ -1574,7 +1574,7 @@ function syncEnvUI() {
   if (tidal && S.rt) {
     ($('s-tide') as HTMLSelectElement).value = S.env.tide;
     const c = currentNow(S.sc, S.env.curKn, S.env.curSet, S.rt.state.t), h = S.water?.level('outer') ?? S.sc.tide ?? 0;
-    $('o-tide').textContent = `+${h.toFixed(2)} m · ${c.kn < 0.05 ? 'slack' : `${c.f > 0 ? 'ebb' : 'flood'} ${c.kn.toFixed(1)} kn to ${pad3(Math.round(c.set))}°`}`;
+    $('o-tide').textContent = `+${h.toFixed(2)} m · ${c.kn < 0.05 ? 'slack' : `${c.f > 0 ? 'ebb' : 'flood'} ${c.kn.toFixed(1)} kn to ${fmtDeg(c.set)}`}`;
   }
   $('o-gc').textContent = `${S.pred.count}`;
   $('o-gi').textContent = S.pred.intervalIdx ? `${S.pred.intervalIdx * 10} s` : 'auto (30 / 45 / 60 s by speed)';
@@ -1803,7 +1803,7 @@ async function start() {
     if (came && linkTo(S.sc, SHIP.id) !== linkTo(from, link.ship ?? shipOf(from, null).id)) { const q = new URLSearchParams(location.search); q.set('scenario', S.sc.id); q.set('ship', SHIP.id); address(`?${q}`); }
     if (came && link.t) fastForward(link.t);
     if (came && link.zoom) zoomTo(S.view.scale * link.zoom);
-    if (came && lastTime && welcomeSkipped()) setTimeout(() => toast(`Back at ${asked.name}, with the ${SHIP.name}.`, { label: 'START FRESH', run: () => { void startFresh(); } }, 9000), 400);
+    if (came && lastTime && welcomeSkipped()) setTimeout(() => toast(`Back at ${asked.name}, with the ${SHIP.name}.`, { label: 'Start fresh', run: () => { void startFresh(); } }, 9000), 400);
     syncSettingsUI();
   } catch (err) {
     // whatever it was, it must not come back on every reload: start again as the app comes

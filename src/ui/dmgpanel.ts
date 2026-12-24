@@ -2,6 +2,7 @@
 // compartments filled by flooding, propulsion units and bow thruster by what thrust they have left),
 // then draught, trim, list, stability, water in and the pumps, and the damage log.
 import { S } from './state';
+import { fmtPct } from './fmt';
 import * as D from './draw';
 import { DEG, SHIP } from '../physics/ship';
 import { HULL } from '../physics/contact';
@@ -51,7 +52,7 @@ let statHtml = '', logHtml = '';
 export function renderDamage(stat: HTMLElement, log: HTMLElement) {
   const d = S.rt.damage, s = SHIP, lies = d.lies, tF = s.T + lies.fwd, tA = s.T + lies.aft, m3min = (q: number) => (q * 60).toFixed(q * 60 < 10 ? 1 : 0);
   const state = d.lost ? `LOST · ${d.lost.toUpperCase()}` : d.inflow > d.pumping + 1e-3 ? 'FLOODING' : d.water > 1 ? 'FLOODED · STABLE' : d.any ? 'DAMAGED · WATERTIGHT' : 'INTACT';
-  const units = s.pods.map((p, i) => `${p.label} ${Math.round(d.health[i] * 100)} %`).join(' · ') + (s.bowThruster.Tmax > 0 ? ` · BOW TH ${Math.round(d.btHealth * 100)} %` : '');
+  const units = s.pods.map((p, i) => `${p.label} ${fmtPct(d.health[i])}`).join(' · ') + (s.bowThruster.Tmax > 0 ? ` · BOW TH ${fmtPct(d.btHealth)}` : '');
   const html = `<div class="k">STATE</div><div class="v${d.lost || d.inflow > d.pumping ? ' warn' : ''}">${state}</div>
     <div class="k">DRAUGHT</div><div class="v">fwd ${tF.toFixed(2)} · aft ${tA.toFixed(2)} m</div>
     <div class="k">TRIM · LIST</div><div class="v${Math.abs(d.list) > 5 * DEG ? ' warn' : ''}">${(lies.trim / DEG).toFixed(1)}° ${lies.trim >= 0 ? 'by head' : 'by stern'} · ${(Math.abs(d.list) / DEG).toFixed(1)}° ${d.list >= 0 ? 'stbd' : 'port'}</div>

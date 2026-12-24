@@ -2,7 +2,7 @@
 // beside a reference. There is no score: no authoritative numeric standard exists for these manoeuvres. Where
 // the simulator has a limit of its own, or a published one, the row says how the figure stands against it; the
 // rows without one only report.
-import { sgn } from '../ui/format';
+import { fmtKn, fmtPct, sgn } from '../ui/fmt';
 import { approachSpeed, displacement } from '../physics/berths';
 import { DEG, KN } from '../physics/consts';
 import type { Runtime } from '../physics/runtime';
@@ -94,7 +94,7 @@ export const METRICS: Record<string, (c0: Ctx) => Acc> = {
     let worst = NaN;
     return {
       update: (_c, rt) => { for (const e of rt.contactLog) if (e.t >= c0.t && !(worst >= e.maxDefl)) worst = e.maxDefl; },
-      row: () => ({ label: 'Fender squeeze', you: Number.isNaN(worst) ? '–' : `${(worst * 100).toFixed(0)} % of rated`, ref: 'rated deflection is 100 %', verdict: judge(worst, 1, 'overloaded', 1) }),
+      row: () => ({ label: 'Fender squeeze', you: Number.isNaN(worst) ? '–' : `${fmtPct(worst)} of rated`, ref: 'rated deflection is 100 %', verdict: judge(worst, 1, 'overloaded', 1) }),
     };
   },
   /** The worst closing speed in the last 30 m, against the guideline for that distance. */
@@ -152,7 +152,7 @@ Object.assign(METRICS, {
     let worst = 0, mbl = NaN;
     return {
       update: (c: Ctx) => { if (c.tow) { worst = Math.max(worst, c.tow.T); mbl = c.tow.mbl; } },
-      row: (): Row => ({ label: 'Peak line tension', you: `${(worst / 9.81e3).toFixed(0)} t (${(100 * worst / mbl).toFixed(0)} % of its breaking load)`, verdict: judge(worst / mbl, 0.8, 'too much', 1), ref: 'a line at up to 45° to the ship can put 140 % of the bollard pull on the deck fitting (Robert Allan)' }),
+      row: (): Row => ({ label: 'Peak line tension', you: `${(worst / 9.81e3).toFixed(0)} t (${fmtPct(worst / mbl)} of its breaking load)`, verdict: judge(worst / mbl, 0.8, 'too much', 1), ref: 'a line at up to 45° to the ship can put 140 % of the bollard pull on the deck fitting (Robert Allan)' }),
     };
   },
   /** Whether the line was let go. */
@@ -176,7 +176,7 @@ Object.assign(METRICS, {
     let worst = 0;
     return {
       update: (c: Ctx) => { if (c.tugs.some(t => Math.abs(t.F) > 1e3)) worst = Math.max(worst, Math.abs(c.u)); },
-      row: (): Row => ({ label: 'Fastest with a tug working', you: `${(worst / KN).toFixed(1)} kn`, ref: `5 to 8 kn is accepted for making fast (Milford Haven); the tugs in this model have no grip at ${(TUG_FADE / KN).toFixed(0)} kn` }),
+      row: (): Row => ({ label: 'Fastest with a tug working', you: fmtKn(worst), ref: `5 to 8 kn is accepted for making fast (Milford Haven); the tugs in this model have no grip at ${(TUG_FADE / KN).toFixed(0)} kn` }),
     };
   },
 });
@@ -229,7 +229,7 @@ Object.assign(METRICS, {
   /** The hardest any thruster was worked. */
   dputil: () => {
     let worst = 0;
-    return { update: (c: Ctx) => { if (c.dp?.mode === 'auto') worst = Math.max(worst, c.dp.util); }, row: (): Row => ({ label: 'Thruster use, at most', you: `${(worst * 100).toFixed(0)} %`, ref: 'a class 2 ship is meant to keep enough in hand that losing one unit does not lose her position' }) };
+    return { update: (c: Ctx) => { if (c.dp?.mode === 'auto') worst = Math.max(worst, c.dp.util); }, row: (): Row => ({ label: 'Thruster use, at most', you: fmtPct(worst), ref: 'a class 2 ship is meant to keep enough in hand that losing one unit does not lose her position' }) };
   },
   /** How long the demand was beyond what the thrusters could give. */
   dplimit: () => {

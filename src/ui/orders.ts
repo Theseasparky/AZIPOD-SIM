@@ -2,7 +2,7 @@
 import type { Command, PodCmd } from '../physics/sim';
 import { DEG, type PodSpec, type ShipSpec } from '../physics/ship';
 import { jetToLever } from '../physics/units/jet';
-import { pad3 } from './format';
+import { fmtDeg, fmtPct } from './fmt';
 
 const AHEAD_NAMES = ['DEAD SLOW', 'SLOW', 'HALF', 'FULL', 'NAV FULL'];
 const ASTERN_NAMES = ['DEAD SLOW', 'SLOW', 'HALF', 'FULL', 'EMERG'];
@@ -30,14 +30,14 @@ export function rpmToShift(rpm: number, nMin: number) {
 }
 
 export const sideTag = (p: PodSpec) => (p.y < -0.5 ? 'PORT' : p.y > 0.5 ? 'STBD' : '');
-const pct = (v: number) => `${Math.round(Math.abs(v) * 100)}%`;
+const pct = (v: number) => fmtPct(Math.abs(v));
 const way = (v: number, none = 'STOP') => (Math.round(v * 100) === 0 ? none : `${v > 0 ? 'AHEAD' : 'ASTERN'} ${pct(v)}`);
 const side = (v: number, text: string) => `${v < 0 ? 'P' : 'S'} ${text}`;
 
 /** One propeller, pod or jet: its lever. */
 function unit(p: PodSpec, c: PodCmd, yacht: boolean) {
   if (p.kind === 'waterjet') return way(jetToLever(c.bucket ?? 1, c.rpm, p.jet!.idle));
-  if (p.kind !== 'shaft') return `${pad3(c.alpha / DEG)}° ${c.rpm < 0 && pct(c.rpm) !== '0%' ? 'R' : ''}${pct(c.rpm)}`;
+  if (p.kind !== 'shaft') return `${fmtDeg(c.alpha / DEG)} ${c.rpm <= -0.005 ? 'R' : ''}${pct(c.rpm)}`;
   const { prop, engine, telegraph } = p.shaft!;
   if (prop.cpp) return way(c.pitch ?? 0);
   if (yacht) return way(rpmToShift(c.rpm, engine.nMin), 'NEUTRAL');
@@ -66,7 +66,7 @@ export function ordersLine(spec: ShipSpec, cmd: Command, stick: { ahead: number;
   return out.join(' · ');
 }
 
-/** What is different in the second line of orders, to be read out: "Port 045°, reverse 21%". */
+/** What is different in the second line of orders, to be read out: "Port 045°, reverse 21 %". */
 export function ordersChanged(from: string, to: string) {
   const was = from.split(' · '), now = to.split(' · '), news = now.length === was.length ? now.filter((x, i) => x !== was[i]) : now;
   const t = (news.length ? news : now).join(', ').toLowerCase()

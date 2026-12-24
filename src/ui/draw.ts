@@ -2,7 +2,7 @@
 // docking aids (quay distance lines), mooring lines, tugs.
 import { calm } from './motion';
 import { landing } from '../outcome';
-import { pad3 } from './format';
+import { fmtDeg, fmtKn } from './fmt';
 import { tideAt } from '../physics/levels';
 import { DEG, KN, SHIP } from '../physics/ship';
 import type { PodSpec } from '../physics/ship';
@@ -464,13 +464,12 @@ export function drawEnvGauge() {
   if (ENV.wV > 0.5) { const [x0, y0] = at(ENV.from, Rg + 2), [x1, y1] = at(ENV.from, Rg * 0.3); head(x0, y0, x1, y1, K.ink, 3); }
   // figures
   g.font = `500 ${smallText()}px ${K.fontNum}`; g.textAlign = 'left'; g.textBaseline = 'middle';
-  const p3 = (b: number) => pad3(b / DEG);
   const ty = cy + Rg + 14, tx = cx0 + 10;
   g.fillStyle = K.muted; g.fillText('W', tx, ty); g.fillText('C', tx, ty + 15);
   g.fillStyle = K.ink;
   const kn = ENV.wV / KN, gk = ENV.peak / KN;
-  g.fillText(ENV.wV > 0.5 ? `${p3(ENV.from)}° ${kn.toFixed(0)}${gk > kn + 3 ? ` G${gk.toFixed(0)}` : ' kn'}` : 'calm', tx + 16, ty);
-  g.fillStyle = K.cur; g.fillText(ENV.cV > 0.03 ? `${p3(ENV.set)}° ${(ENV.cV / KN).toFixed(1)} kn` : 'nil', tx + 16, ty + 15);
+  g.fillText(ENV.wV > 0.5 ? `${fmtDeg(ENV.from / DEG)} ${kn.toFixed(0)}${gk > kn + 3 ? ` G${gk.toFixed(0)}` : ' kn'}` : 'calm', tx + 16, ty);
+  g.fillStyle = K.cur; g.fillText(ENV.cV > 0.03 ? `${fmtDeg(ENV.set / DEG)} ${fmtKn(ENV.cV)}` : 'nil', tx + 16, ty + 15);
   g.restore();
 }
 
@@ -677,7 +676,7 @@ export function drawTraffic() {
     if (sel) { ctx.strokeStyle = C.own; ctx.lineWidth = 2; const r = small ? 14 : Math.max(14, tr.spec.L * S.view.scale / 2 + 6); ctx.strokeRect(sx - r, sy - r, 2 * r, 2 * r); }
     ctx.font = `600 ${chartPx()} ${C.fontLabel}`; ctx.fillStyle = col; ctx.textAlign = 'left';
     const name = (a.danger ? '! ' : '') + (ai.name ?? tr.setup.label);
-    ctx.fillText(ai.anchor ? `${name} · at anchor` : `${name} · ${(a.sog / KN).toFixed(0)} kn`, sx + Math.max(12, ring + 4), sy - 8);
+    ctx.fillText(ai.anchor ? `${name} · at anchor` : `${name} · ${fmtKn(a.sog, 0)}`, sx + Math.max(12, ring + 4), sy - 8);
     ctx.restore();
   }
 }
@@ -900,7 +899,7 @@ function drawPivot(est: Pose & { v: number; r: number }, tag: (x: number, y: num
 }
 
 export const rangeText = (m: number) => (m >= 1852 ? `${(m / 1852).toFixed(1)} nm` : `${Math.round(m)} m`);
-export const bearingText = (dn: number, de: number) => `${String(Math.round((Math.atan2(de, dn) / DEG + 360) % 360) % 360).padStart(3, '0')}°`;
+export const bearingText = (dn: number, de: number) => fmtDeg(Math.atan2(de, dn) / DEG);
 /** The berth to make for: its name at the mark, or, while that is off the chart, an arrow at the edge towards it with
  *  the range and true bearing from her. */
 function drawTargetMark() {
@@ -1005,5 +1004,5 @@ export function trackOutcome(t: Track): { text: string; bad: boolean } {
   if (t.groundT !== null) return { text: `aground in ${t.groundT.toFixed(0)} s`, bad: true };
   if (t.stopT !== null) return { text: `stops ${(t.stopDist / SHIP.L).toFixed(1)} L · ${t.stopT.toFixed(0)} s`, bad: false };
   const p = t.poses[t.poses.length - 1];
-  return { text: `clear · ${(Math.hypot(p.u, p.v) / KN).toFixed(1)} kn at ${p.t.toFixed(0)} s`, bad: false };
+  return { text: `clear · ${fmtKn(Math.hypot(p.u, p.v))} at ${p.t.toFixed(0)} s`, bad: false };
 }

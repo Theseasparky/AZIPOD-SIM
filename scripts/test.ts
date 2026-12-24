@@ -1,5 +1,6 @@
 // Sign-convention and behaviour regression tests. Run: npm test
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
 import { SHIP, DEG, KN } from '../src/physics/ship';
 import { buildHull, setHull } from '../src/physics/contact';
 import { Model, makeState, emptyBreakdown, Env, rk4 } from '../src/physics/sim';
@@ -336,7 +337,7 @@ test('Paspaley Pearl tracks straight with her pods centred: < 0.5°/min swing', 
 console.log('control feel');
 import { ANCHOR, SHACKLE, anchorGear, catenary } from '../src/physics/anchor';
 import { comeBack, countUrl, daysBand, gapBand, mayCount } from '../src/stats';
-import { fmtPower, fmtPowerOf, pad3, pad3d, sgn, signed } from '../src/ui/format';
+import { fmtDeg, fmtKn, fmtPct, fmtPower, fmtPowerOf, pad3, pad3d, sgn, signed } from '../src/ui/fmt';
 import { AngleDetent, LinearDetent, TouchDrag, CONTROL, onFeel, nudgeAngle, nudgeLinear, nudgeOrder, type Feel } from '../src/ui/controls';
 {
   const felt: [Feel, boolean][] = [];
@@ -2303,6 +2304,16 @@ console.log('numbers as shown');
   test('signs: none on a zero, or on what rounds to one', () => {
     assert.deepEqual([sgn(0), sgn(-0.4), sgn(-0.6), sgn(12), sgn(-0.004, 2), sgn(0.05, 1), sgn(-3.25, 1)], ['0', '0', '−1', '+12', '0.00', '+0.1', '−3.3']);
     assert.deepEqual([signed(-0.001, '0.00'), signed(-0.31, '0.31'), signed(2, '2.00')], ['0.00', '−0.31', '+2.00']);
+  });
+  test('shares, bearings and speeds, each with its unit', () => {
+    assert.deepEqual([0.214, 0, -0.004, -0.2, 1.4, NaN].map(v => fmtPct(v)), ['21 %', '0 %', '0 %', '−20 %', '140 %', '—']); assert.equal(fmtPct(0.1234, 1), '12.3 %');
+    assert.deepEqual([fmtDeg(7.4), fmtDeg(-90), fmtDeg(359.7)], ['007°', '270°', '000°']);
+    assert.deepEqual([fmtKn(4.1156), fmtKn(-0.2058), fmtKn(-0.01), fmtKn(10.289, 0)], ['8.0 kn', '−0.4 kn', '0.0 kn', '20 kn']);
+  });
+  test('no other file writes a percentage of its own (docs/UI-COPY.md)', () => {
+    const files = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? files(`${d}/${e.name}`) : e.name.endsWith('.ts') ? [`${d}/${e.name}`] : []));
+    const own = [...files('src/ui'), 'src/main.ts', 'src/outcome.ts', 'src/app.ts'].filter(f => !f.endsWith('/fmt.ts')).flatMap(f => readFileSync(f, 'utf8').split('\n').flatMap((l, i) => (/\* 100\)[^`]{0,14}\} ?%(?![;"])/.test(l.replace(/style="[^"]*"/g, '')) ? [`${f}:${i + 1}`] : [])));
+    assert.deepEqual(own, []);
   });
   test('power: kW below 1 MW, MW from there', () => {
     assert.deepEqual([0, 45_400, 999_400, 999_600, 1e6, 17.6e6].map(fmtPower), ['0 kW', '45 kW', '999 kW', '1.0 MW', '1.0 MW', '17.6 MW']);
