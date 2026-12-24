@@ -321,7 +321,72 @@
       </details>
       </div>
       <div class="pane" id="pane-settings" role="tabpanel" aria-labelledby="mt-settings" hidden>
-      <details class="sec"><summary><h2>Environment</h2></summary>
+      <details class="sec"><summary><h2>Display &amp; sensors <span class="sub">chart, readouts, brightness, predictor, sound</span></h2></summary>
+      <section class="part">
+      <h3>Chart and readouts</h3>
+      <div class="env-grid">
+        <span class="lbl">Chart detail</span>
+        <div class="seg" id="seg-detail"><button data-v="clean">Clean</button><button data-v="full">Full</button></div>
+        <span class="lbl" id="l-hud">Readouts</span>
+        <div class="seg" id="seg-hud" role="group" aria-labelledby="l-hud" aria-describedby="n-hud"><button data-v="trainee">Trainee</button><button data-v="standard">Standard</button><button data-v="pro">Pro</button></div>
+        <p class="note" id="n-hud">Trainee: heading, speed, turn rate and the water under her keel, named in full. Standard: one row of readouts. Pro: all of them. A press on the readouts brings out the rest, or puts it away.</p>
+        <span class="lbl">Chart text size</span>
+        <div class="seg" id="seg-text"><button data-v="s">Small</button><button data-v="m">Medium</button><button data-v="l">Large</button></div>
+        <label for="s-vec">Speed vector <output id="o-vec"></output></label><input type="range" id="s-vec" min="1" max="6" step="1" />
+        <span class="lbl">Lateral speed units</span>
+        <div class="seg" id="seg-unit"><button data-v="cm">cm/s</button><button data-v="ms">m/s</button><button data-v="kn">kn</button></div>
+        <label class="chk"><input type="checkbox" id="s-latspd" /> Show forward/aft lateral speeds (most cargo ships have no such readout on the wings)</label>
+      </div>
+      </section>
+      <section class="part">
+      <h3>Light</h3>
+      <div class="env-grid">
+        <span class="lbl">Palette</span>
+        <div class="seg" id="seg-pal"><button data-v="auto">Auto</button><button data-v="day">Day</button><button data-v="dusk">Dusk</button><button data-v="night">Night</button></div>
+        <label for="s-bright">Screen brightness <output id="o-bright"></output></label><input type="range" id="s-bright" min="20" max="100" step="5" aria-describedby="n-bright" />
+        <p class="note" id="n-bright">For a dark room: dims the chart, the console and the menu together.</p>
+        <span class="lbl">Console on the day chart</span>
+        <div class="seg" id="seg-con"><button data-v="dark">Dark</button><button data-v="light">Light</button></div>
+      </div>
+      </section>
+      <section class="part">
+      <h3>Sensors</h3>
+      <div class="env-grid">
+        <span class="lbl">Position source</span>
+        <div class="seg" id="seg-sens"><button data-v="ideal">Perfect</button><button data-v="real">DGNSS</button><button data-v="ais">AIS feed</button></div>
+        <label class="chk"><input type="checkbox" id="s-truth" /> Show true position (instructor)</label>
+      </div>
+      </section>
+      <section class="part">
+      <h3>Predictor</h3>
+      <div class="env-grid">
+        <span class="lbl" id="l-steps">Ghost hulls at</span>
+        <div class="seg" id="seg-steps" role="group" aria-labelledby="l-steps"><button data-v="fixed">30, 60, 120 and 180 s</button><button data-v="even">Even steps</button></div>
+        <label for="s-gc" class="even">How many <output id="o-gc"></output></label><input type="range" id="s-gc" class="even" min="1" max="5" step="1" />
+        <label for="s-gi" class="even">Interval <output id="o-gi"></output></label><input type="range" id="s-gi" class="even" min="0" max="12" step="1" />
+        <span class="lbl">What-if tracks</span>
+        <div class="chips" id="alts"></div>
+        <span class="lbl">Prediction runs on</span>
+        <div class="seg" id="seg-src"><button data-v="ideal">Ideal model</button><button data-v="onboard">Onboard</button></div>
+        <label class="chk"><input type="checkbox" id="s-static" /> Static ROT arc (what most ECDIS and PPUs draw)</label>
+      </div>
+      <p class="note">Clean chart detail (default) shows the predicted bow and stern tracks with ghost hulls and the forward/aft side speeds (turn those off under Chart and readouts); Full adds the shoulder tracks, wash marks and the effects list, and switches the forces on. LAYERS over the chart has a button for each of the ghost hulls, swept path, pivot point, forces and closing speed. Onboard runs the predictor the way a real bridge does: from sensor readings, an estimated current, measured wind and a ship model that is a few percent off. Ideal sees the truth. PRED cycles off, track only, and track plus what-if.</p>
+      </section>
+      <section class="part">
+      <h3>3D view, sound and touch</h3>
+      <div class="env-grid">
+        <span class="lbl">3D quality</span>
+        <div class="seg" id="seg-gfx"><button data-v="auto">Auto</button><button data-v="low">Low</button><button data-v="high">High</button></div>
+        <label class="chk"><input type="checkbox" id="s-sound" /> Sound: pod motors, propellers, thruster, contact, alarms</label>
+        <label for="s-vol">Volume <output id="o-vol"></output></label><input type="range" id="s-vol" min="0" max="100" step="5" />
+        <label class="chk" id="l-hap"><input type="checkbox" id="s-hap" /> Haptics: lever detents, landings, collisions, grounding</label>
+      </div>
+      <p class="note" id="hap-note" hidden>This browser has no vibration support (Safari on iPhone and iPad does not offer it to web apps), so haptics are off here.</p>
+      </section>
+      </details>
+      <details class="sec"><summary><h2>Realism &amp; assists <span class="sub">wind, current and tide, berth, traffic, damage</span></h2></summary>
+      <section class="part">
+      <h3>Wind, current and tide</h3>
       <div class="env-grid">
         <label for="s-ws">Wind speed <output id="o-ws"></output></label><input type="range" id="s-ws" min="0" max="45" step="1" />
         <label for="s-wd">Wind from <output id="o-wd"></output></label><input type="range" id="s-wd" min="0" max="355" step="5" />
@@ -331,8 +396,9 @@
         <label class="chk"><input type="checkbox" id="s-gu" /> Gusts (σ 17 %, 12 s)</label>
         <button class="cb wide" id="b-link">Copy a link to this place, ship and weather</button>
       </div>
-      </details>
-      <details class="sec"><summary><h2>Berth</h2></summary>
+      </section>
+      <section class="part">
+      <h3>Berth</h3>
       <div class="env-grid" id="berth-pick">
         <label for="b-berth">Make for</label>
         <select id="b-berth" class="pick"></select>
@@ -347,8 +413,35 @@
         <div class="seg"><button id="b-editberth">Edit on the chart</button></div>
       </div>
       <p class="note">Every quay, pier and dolphin face is fitted out for the biggest ship that fits it: fenders sized for her berthing energy, bollards all along. Put your own on any of them too: tap near a face to add a bollard on it or a fender on it, or tap one to take it away. Your changes are kept for each scenario on this device; RESET puts the scenario’s own back. + SHIP FENDER hangs a pneumatic fender over her own side instead (tap close to her hull): it goes where she goes, for a berth with no fenders, a pier corner or lying alongside another ship, and stays with that ship on this device.</p>
+      </section>
+      <section class="part">
+      <h3>Traffic</h3>
+      <div class="env-grid">
+        <span class="lbl">Other ships</span>
+        <div class="seg" id="seg-traffic"><button data-v="off">Off</button><button data-v="light">Light</button><button data-v="busy">Busy</button></div>
+        <span class="lbl">Shuffle</span>
+        <div class="seg"><button id="b-retraffic">New traffic</button></div>
+      </div>
+      <p class="note">Ships from the fleet go about their business round you: under way to somewhere of their own, steering and slowing like real ships, stopping and moving on; others lie at anchor and swing to the wind and current, or hold station where it is too deep to anchor. They keep clear of you and of each other as the collision regulations ask, so give way when it is yours to do. The AIS mini map in the corner shows them round you, turning with the chart, with red for any that will pass too close; tap one for its range, bearing, CPA and time to CPA, and to mark it on the chart. Tap the range to change it. Fewer ships come out in narrow water.</p>
+      </section>
+      <section class="part">
+      <h3>Damage</h3>
+      <div class="env-grid">
+        <span class="lbl">Hull and machinery damage</span>
+        <div class="seg" id="seg-dmg"><button data-v="on">Realistic</button><button data-v="off">Off (practice)</button></div>
+      </div>
+      <p class="note">With damage on, hard contact (a quay, a bank, a fender crushed flat, another ship) and running aground cost what they would. A light touch dents the plating; a harder one breaches it and the sea comes in, sinking, trimming and listing her and slowing her down. A hit at the stern or bow can cost a propeller, pod, rudder or the bow thruster. Flood too much and she can capsize or founder. The DAMAGE button opens damage control. Off, she bounces off like a training ship.</p>
+      </section>
+      <section class="part">
+      <h3>Assists</h3>
+      <div class="env-grid">
+        <label class="chk"><input type="checkbox" id="s-azlim" /> Keep Azipods within 35° above 12 kn; a CRASH STOP button lifts the limit</label>
+      </div>
+      </section>
       </details>
-      <details class="sec" id="sec-guide"><summary><h2>Training guide <span class="sub">optional, off by default</span></h2></summary>
+      <details class="sec"><summary><h2>Training &amp; guidance <span class="sub">tips, drills and exercises, controls and keys, pilot card</span></h2></summary>
+      <section class="part" id="sec-guide">
+      <h3>Training guide <span class="sub">optional, off by default</span></h3>
       <div class="env-grid">
         <label class="chk"><input type="checkbox" id="g-on" /> Training guide: tips, steps and suggestions built on published sources</label>
         <label class="chk"><input type="checkbox" id="g-tips" /> Tips: a short hint when the situation calls for one</label>
@@ -362,82 +455,15 @@
       </div>
       <p class="note">A training aid, not a procedure. Every statement says whether it is measured data, published guidance or what this simulator’s model does. There is no single global standard for handling podded or azimuthing propulsion, so the ship’s manual and your company’s procedures always come first. Like the rest of SHIPSHAPE it is not for navigation.</p>
       <div id="guide-ref" class="gref-list"></div>
-      </details>
-      <details class="sec"><summary><h2>Damage</h2></summary>
+      </section>
+      <section class="part">
+      <h3>Controls</h3>
       <div class="env-grid">
-        <span class="lbl">Hull and machinery damage</span>
-        <div class="seg" id="seg-dmg"><button data-v="on">Realistic</button><button data-v="off">Off (practice)</button></div>
+        <label class="chk"><input type="checkbox" id="s-welcome" /> Show the welcome when SHIPSHAPE opens</label>
+        <label class="chk"><input type="checkbox" id="s-keys" /> Single-key shortcuts: letters, digits and brackets work the bridge (Space, Esc and the arrows always do)</label>
       </div>
-      <p class="note">With damage on, hard contact (a quay, a bank, a fender crushed flat, another ship) and running aground cost what they would. A light touch dents the plating; a harder one breaches it and the sea comes in, sinking, trimming and listing her and slowing her down. A hit at the stern or bow can cost a propeller, pod, rudder or the bow thruster. Flood too much and she can capsize or founder. The DAMAGE button opens damage control. Off, she bounces off like a training ship.</p>
-      </details>
-      <details class="sec"><summary><h2>Traffic</h2></summary>
-      <div class="env-grid">
-        <span class="lbl">Other ships</span>
-        <div class="seg" id="seg-traffic"><button data-v="off">Off</button><button data-v="light">Light</button><button data-v="busy">Busy</button></div>
-        <span class="lbl">Shuffle</span>
-        <div class="seg"><button id="b-retraffic">New traffic</button></div>
-      </div>
-      <p class="note">Ships from the fleet go about their business round you: under way to somewhere of their own, steering and slowing like real ships, stopping and moving on; others lie at anchor and swing to the wind and current, or hold station where it is too deep to anchor. They keep clear of you and of each other as the collision regulations ask, so give way when it is yours to do. The AIS mini map in the corner shows them round you, turning with the chart, with red for any that will pass too close; tap one for its range, bearing, CPA and time to CPA, and to mark it on the chart. Tap the range to change it. Fewer ships come out in narrow water.</p>
-      </details>
-      <details class="sec"><summary><h2>Predictor</h2></summary>
-      <div class="env-grid">
-        <span class="lbl" id="l-steps">Ghost hulls at</span>
-        <div class="seg" id="seg-steps" role="group" aria-labelledby="l-steps"><button data-v="fixed">30, 60, 120 and 180 s</button><button data-v="even">Even steps</button></div>
-        <label for="s-gc" class="even">How many <output id="o-gc"></output></label><input type="range" id="s-gc" class="even" min="1" max="5" step="1" />
-        <label for="s-gi" class="even">Interval <output id="o-gi"></output></label><input type="range" id="s-gi" class="even" min="0" max="12" step="1" />
-        <span class="lbl">What-if tracks</span>
-        <div class="chips" id="alts"></div>
-        <span class="lbl">Prediction runs on</span>
-        <div class="seg" id="seg-src"><button data-v="ideal">Ideal model</button><button data-v="onboard">Onboard</button></div>
-        <label class="chk"><input type="checkbox" id="s-static" /> Static ROT arc (what most ECDIS and PPUs draw)</label>
-      </div>
-      <p class="note">Clean chart detail (default) shows the predicted bow and stern tracks with ghost hulls and the forward/aft side speeds (turn those off under Sensors &amp; display); Full adds the shoulder tracks, wash marks and the effects list, and switches the forces on. LAYERS over the chart has a button for each of the ghost hulls, swept path, pivot point, forces and closing speed. Onboard runs the predictor the way a real bridge does: from sensor readings, an estimated current, measured wind and a ship model that is a few percent off. Ideal sees the truth. PRED cycles off, track only, and track plus what-if.</p>
-      </details>
-      <details class="sec"><summary><h2>Sensors &amp; display</h2></summary>
-      <div class="env-grid">
-        <span class="lbl">Chart detail</span>
-        <div class="seg" id="seg-detail"><button data-v="clean">Clean</button><button data-v="full">Full</button></div>
-        <span class="lbl" id="l-hud">Readouts</span>
-        <div class="seg" id="seg-hud" role="group" aria-labelledby="l-hud" aria-describedby="n-hud"><button data-v="trainee">Trainee</button><button data-v="standard">Standard</button><button data-v="pro">Pro</button></div>
-        <p class="note" id="n-hud">Trainee: heading, speed, turn rate and the water under her keel, named in full. Standard: one row of readouts. Pro: all of them. A press on the readouts brings out the rest, or puts it away.</p>
-        <span class="lbl">Chart text size</span>
-        <div class="seg" id="seg-text"><button data-v="s">Small</button><button data-v="m">Medium</button><button data-v="l">Large</button></div>
-        <span class="lbl">Position source</span>
-        <div class="seg" id="seg-sens"><button data-v="ideal">Perfect</button><button data-v="real">DGNSS</button><button data-v="ais">AIS feed</button></div>
-        <label for="s-vec">Speed vector <output id="o-vec"></output></label><input type="range" id="s-vec" min="1" max="6" step="1" />
-        <span class="lbl">Lateral speed units</span>
-        <div class="seg" id="seg-unit"><button data-v="cm">cm/s</button><button data-v="ms">m/s</button><button data-v="kn">kn</button></div>
-        <label class="chk"><input type="checkbox" id="s-latspd" /> Show forward/aft lateral speeds (most cargo ships have no such readout on the wings)</label>
-        <span class="lbl">Palette</span>
-        <div class="seg" id="seg-pal"><button data-v="auto">Auto</button><button data-v="day">Day</button><button data-v="dusk">Dusk</button><button data-v="night">Night</button></div>
-        <label for="s-bright">Screen brightness <output id="o-bright"></output></label><input type="range" id="s-bright" min="20" max="100" step="5" aria-describedby="n-bright" />
-        <p class="note" id="n-bright">For a dark room: dims the chart, the console and the menu together.</p>
-        <span class="lbl">Console on the day chart</span>
-        <div class="seg" id="seg-con"><button data-v="dark">Dark</button><button data-v="light">Light</button></div>
-        <label class="chk"><input type="checkbox" id="s-truth" /> Show true position (instructor)</label>
-        <span class="lbl">3D quality</span>
-        <div class="seg" id="seg-gfx"><button data-v="auto">Auto</button><button data-v="low">Low</button><button data-v="high">High</button></div>
-        <label class="chk"><input type="checkbox" id="s-sound" /> Sound: pod motors, propellers, thruster, contact, alarms</label>
-        <label for="s-vol">Volume <output id="o-vol"></output></label><input type="range" id="s-vol" min="0" max="100" step="5" />
-        <label class="chk" id="l-hap"><input type="checkbox" id="s-hap" /> Haptics: lever detents, landings, collisions, grounding</label>
-        <span class="lbl">This device</span>
-        <div class="seg"><button id="b-forget">Reset all settings</button></div>
-      </div>
-      <p class="note" id="hap-note" hidden>This browser has no vibration support (Safari on iPhone and iPad does not offer it to web apps), so haptics are off here.</p>
-      </details>
-      <details class="sec"><summary><h2>Pilot card · wheelhouse poster <span class="sub">IMO A.601(15), computed from this model</span></h2></summary>
-      <div id="poster"><p class="note">Computing…</p></div>
-      </details>
-      <details class="sec"><summary><h2>Validation <span class="sub">277 m twin-Azipod stopping tests, TransNav</span></h2></summary>
-      <div id="validation"><p class="note">Computing…</p></div>
-      </details>
-      <details class="sec"><summary><h2>Sea trials <span class="sub">IMO MSC.137(76) limits apply to deep water</span></h2></summary>
-      <div class="tw" role="region" tabindex="0" aria-label="Table: sea trials"><table class="trials" id="trials"><tbody><tr><td>Computing…</td></tr></tbody></table></div>
-      </details>
-      <details class="sec"><summary><h2>Controls</h2></summary>
-      <label class="chk"><input type="checkbox" id="s-keys" /> Single-key shortcuts: letters, digits and brackets work the bridge (Space, Esc and the arrows always do)</label>
-      <label class="chk"><input type="checkbox" id="s-welcome" /> Show the welcome when SHIPSHAPE opens</label>
-      <label class="chk"><input type="checkbox" id="s-azlim" /> Keep Azipods within 35° above 12 kn; a CRASH STOP button lifts the limit</label>
+      </section>
+      <details class="part"><summary><h3>How the controls work</h3></summary>
       <div class="keys">
         <p><b>Levers.</b> LINKED drives both pods together: either dial sets both azimuths and either RPM lever sets both rpm. INDEP gives each pod its own dial and RPM lever; with one pod fore-and-aft and the other athwartships, the control system holds the athwartships pod to 70 %. JOY replaces the levers with a joystick for harbour speeds below about 5 kn (left pad: surge and sway; slider: yaw, both spring back to centre) and enables heading and position hold. At neutral stick the pods pull inward against each other so small orders change thrust rather than swing the pods.</p>
         <p><b>Pods.</b> The dial sets azimuth only: drag the handle to where the pod should pull the stern; the coloured needle shows the actual thrust direction and strength. The RPM lever beside each dial sets rpm: ahead up, astern down, with a detent at zero; the handle is the order, the coloured bar the actual rpm, which lags (about 30 s to full rpm, 60 s from full ahead to full astern). Dashed lines mark the astern limit and any power or berthing-split ceiling. Astern rpm reverses the propeller, but the system ignores a reverse order above 28 % rpm, so take the rpm off first or swing the pod instead. Pods and bow thruster share one switchboard. On a touch screen the handle has to be dragged: a tap, or a finger put down anywhere else, changes nothing, and ZERO has to be held for a moment. A double tap brings an RPM lever to 0, a dial to dead ahead, the thruster to 0.</p>
@@ -445,20 +471,44 @@
         <p><b>Keys.</b> The arrows work every console: up and down for power, left and right for the pods, the helm or the joystick. Azipods: port pod <kbd>A</kbd><kbd>D</kbd> azimuth, <kbd>W</kbd><kbd>S</kbd> rpm; stbd pod <kbd>J</kbd><kbd>L</kbd>, <kbd>I</kbd><kbd>K</kbd>; bow thruster or yaw <kbd>Q</kbd><kbd>E</kbd>; <kbd>M</kbd> lever mode. Everywhere: <kbd>X</kbd> zero; <kbd>Space</kbd> pause; <kbd>[</kbd><kbd>]</kbd> time (a right click or a long press on the time button steps back); <kbd>P</kbd> predictor; <kbd>H</kbd> head-up; <kbd>F</kbd> follow; <kbd>V</kbd> chart / split / 3D; <kbd>C</kbd> 3D camera (PODS: underwater view of the Azipods; in CHASE, drag down to go below the surface); <kbd>Esc</kbd> closes what is open. Where the console has its own <kbd>C</kbd> or <kbd>F</kbd> (stern thruster, third tug unit), add <kbd>Shift</kbd> for the camera and follow. A focused button takes <kbd>Space</kbd>, a focused slider takes the arrows.</p>
       </div>
       </details>
-      <details class="sec"><summary><h2>Credits</h2></summary>
-        <div class="keys credits">
-          <p><b>Developed by Kal.M</b>, Captain &amp; Maritime Systems Enthusiast.</p>
-          <p><b>Read more.</b> <a href="about/">About</a> · <a href="ships/">Fleet</a> · <a href="places/">Places</a> · <a href="skills/">Skills</a> · <a href="learn/">Training guide</a> · <a href="faq/">FAQ</a>. Plain pages that work with screen readers and print well, also in Español, Hrvatski, Français, Italiano, Português, Deutsch and Nederlands.</p>
-          <p>Questions, feedback, or collaborations:<br />Instagram: <a href="https://www.instagram.com/snowskyz/" target="_blank" rel="noopener">@snowskyz</a> | WhatsApp: <a href="https://wa.me/15145741719" target="_blank" rel="noopener">+1 (514) 574-1719</a></p>
-          <p><b>Typeface.</b> Geologica, by the Geologica Project Authors, under the SIL Open Font License 1.1.</p>
-          <p><b>Training guide.</b> Its tips, drills and exercises follow published model tests, standards, port towage guidelines and manufacturers' documents; each statement lists its source and how sure it is (Menu → Training guide → Reference). It is a training aid, not a handling standard: the ship’s own manual comes first. Not for navigation.</p>
-        </div>
+      <details class="part"><summary><h3>Pilot card and wheelhouse poster <span class="sub">IMO A.601(15), computed from this model</span></h3></summary>
+      <div id="poster"><p class="note">Computing…</p></div>
       </details>
-      <details class="sec"><summary><h2>Install &amp; offline</h2></summary>
-        <div id="about" class="keys"></div>
+      <details class="part"><summary><h3>Sea trials <span class="sub">IMO MSC.137(76) limits apply to deep water</span></h3></summary>
+      <div class="tw" role="region" tabindex="0" aria-label="Table: sea trials"><table class="trials" id="trials"><tbody><tr><td>Computing…</td></tr></tbody></table></div>
       </details>
-      <details class="sec"><summary><h2>Model</h2></summary>
+      </details>
+      <details class="sec"><summary><h2>Install &amp; offline <span class="sub">on this device, with or without a connection</span></h2></summary>
+      <div id="install" class="keys"></div>
+      </details>
+      <details class="sec"><summary><h2>Privacy <span class="sub">what is counted, and what is kept on this device</span></h2></summary>
+      <div id="privacy" class="keys"></div>
+      <div class="env-grid">
+        <span class="lbl">This device</span>
+        <div class="seg"><button id="b-forget">Reset all settings</button></div>
+      </div>
+      </details>
+      <details class="sec"><summary><h2>About &amp; languages <span class="sub">reading pages, the model, credits, version</span></h2></summary>
+      <section class="part">
+      <h3>Languages</h3>
+      <div id="languages" class="keys"></div>
+      </section>
+      <details class="part"><summary><h3>Model</h3></summary>
       <div class="model" id="model"></div>
+      </details>
+      <details class="part"><summary><h3>Validation <span class="sub">277 m twin-Azipod stopping tests, TransNav</span></h3></summary>
+      <div id="validation"><p class="note">Computing…</p></div>
+      </details>
+      <details class="part"><summary><h3>Credits</h3></summary>
+      <div class="keys credits">
+        <p><b>Developed by Kal.M</b>, Captain &amp; Maritime Systems Enthusiast.</p>
+        <p>Questions, feedback, or collaborations:<br />Instagram: <a href="https://www.instagram.com/snowskyz/" target="_blank" rel="noopener">@snowskyz</a> | WhatsApp: <a href="https://wa.me/15145741719" target="_blank" rel="noopener">+1 (514) 574-1719</a></p>
+        <p><b>Typeface.</b> Geologica, by the Geologica Project Authors, under the SIL Open Font License 1.1.</p>
+        <p><b>Training guide.</b> Its tips, drills and exercises follow published model tests, standards, port towage guidelines and manufacturers' documents; each statement lists its source and how sure it is (Menu → Settings → Training &amp; guidance → Reference). It is a training aid, not a handling standard: the ship’s own manual comes first. Not for navigation.</p>
+        <div id="credits"></div>
+      </div>
+      </details>
+      <div id="about" class="keys"></div>
       </details>
       </div>
     </div>

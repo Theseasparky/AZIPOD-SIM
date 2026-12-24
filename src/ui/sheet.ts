@@ -31,14 +31,14 @@ export function renderPoster(p: Poster) {
   $('poster').innerHTML = `
     <p class="note">${SHIP.name} · LOA ${SHIP.LOA} m · Lpp ${SHIP.L} m · B ${SHIP.B} m · T ${SHIP.T} m ${/aft|trim/i.test(SHIP.load ?? '') ? 'mean' : 'even keel'}${SHIP.load ? ` (${SHIP.load})` : ''} · ${propulsionSummary(SHIP)}${detail}.</p>
     <div class="poster-grid">
-      <div><h3>Turning circles · ${helmWord}</h3><canvas class="pcanvas" id="pc-turn" aria-hidden="true"></canvas>
+      <div><h4>Turning circles · ${helmWord}</h4><canvas class="pcanvas" id="pc-turn" aria-hidden="true"></canvas>
         <div class="tw" role="region" tabindex="0" aria-label="Table: turning circles"><table class="ptable"><tr><th scope="col">Order</th><th scope="col">Advance</th><th scope="col">Transfer</th><th scope="col">Tactical Ø</th><th scope="col">90/180/360°</th></tr>${turn}</table></div></div>
-      <div><h3>Stopping · track reach</h3><canvas class="pcanvas" id="pc-stop" aria-hidden="true"></canvas>
+      <div><h4>Stopping · track reach</h4><canvas class="pcanvas" id="pc-stop" aria-hidden="true"></canvas>
         <div class="tw" role="region" tabindex="0" aria-label="Table: stopping"><table class="ptable"><tr><th scope="col">From</th><th scope="col">Track</th><th scope="col">Head</th><th scope="col">Side</th><th scope="col">Time</th></tr>${stop}</table></div></div>
-      <div><h3>Speed by ${pg ? 'bridge order' : tel ? 'telegraph' : 'lever'}</h3><table class="ptable"><tr><th scope="col">${tel ? 'Order' : sh?.prop.cpp ? 'Pitch' : 'rpm'}</th><th scope="col">Speed, deep</th></tr>${spd}</table>
-        ${thr ? `<h3>Bow thruster vs speed</h3><table class="ptable"><tr><th scope="col">Ahead</th><th scope="col">Effect</th></tr>${thr}</table>` : ''}</div>
-      <div><h3>Squat at h/T 1.2 (Barrass)</h3><table class="ptable"><tr><th scope="col">Speed</th><th scope="col">Open water</th><th scope="col">Confined channel</th></tr>${sq}</table>
-        <h3>Dead-ship drift, beam wind</h3><table class="ptable"><tr><th scope="col">Wind</th><th scope="col">Drift</th></tr>${wind}</table></div>
+      <div><h4>Speed by ${pg ? 'bridge order' : tel ? 'telegraph' : 'lever'}</h4><table class="ptable"><tr><th scope="col">${tel ? 'Order' : sh?.prop.cpp ? 'Pitch' : 'rpm'}</th><th scope="col">Speed, deep</th></tr>${spd}</table>
+        ${thr ? `<h4>Bow thruster vs speed</h4><table class="ptable"><tr><th scope="col">Ahead</th><th scope="col">Effect</th></tr>${thr}</table>` : ''}</div>
+      <div><h4>Squat at h/T 1.2 (Barrass)</h4><table class="ptable"><tr><th scope="col">Speed</th><th scope="col">Open water</th><th scope="col">Confined channel</th></tr>${sq}</table>
+        <h4>Dead-ship drift, beam wind</h4><table class="ptable"><tr><th scope="col">Wind</th><th scope="col">Drift</th></tr>${wind}</table></div>
     </div>
     <p class="note">Performance may differ from these figures in other loading, trim, wind, current and bottom conditions.</p>`;
   drawPosterPlots();
@@ -81,7 +81,7 @@ function plot(id: string, paths: Path[], cols: string[]) {
 export function renderValidation(v: { rows: ValRow[]; serviceKn: number; approachRpm: number; rankOk: boolean }, mmg?: Manoeuvre[] | null) {
   // how far apart, signed; nothing to say where either never got there
   const diff = (r: Manoeuvre) => (Number.isFinite(r.sim - r.ref) ? `<td class="${Math.abs(r.sim - r.ref) <= 0.03 * Math.abs(r.ref) + 0.3 ? 'pass' : 'fail'}">${r.sim >= r.ref ? '+' : ''}${f((r.sim - r.ref) / r.ref * 100, 1)} %</td>` : '<td>—</td>');
-  const src = SHIP.mmg?.source, stop277 = '<h3>Azipod stopping tests (277 m)</h3>';
+  const src = SHIP.mmg?.source, stop277 = '<h4>Azipod stopping tests (277 m)</h4>';
   const mm = mmg ? `<p class="note"><b>${SHIP.name}: this simulator against the published MMG model.</b> Hull coefficients: ${src}. An independent implementation of the MMG standard method (Yasukawa &amp; Yoshimura 2015; no code shared with the simulator) and the simulator run the same manoeuvres from 15.5 kn at constant propeller revolutions, rudder at ${f(SHIP.pods[0].shaft!.rudder!.rate / DEG, 2)} °/s.</p>
     <div class="tw" role="region" tabindex="0" aria-label="Table: the simulator against the published model"><table class="trials"><tr><th scope="col">Manoeuvre</th><th scope="col">MMG</th><th scope="col">Simulator</th><th scope="col">Diff.</th></tr>${mmg.map(r => `<tr><td>${r.label}</td><td>${f(r.ref, 2)} ${r.unit}</td><td>${f(r.sim, 2)} ${r.unit}</td>${diff(r)}</tr>`).join('')}</table></div>
     <p class="note">The rudder normal force in the simulator is capped where a real rudder stalls (about 35° effective angle for this one); the published model has no stall, so the two part only when the inflow angle is very large. Below about 1.5 m/s, at drift beyond about 35° and in very tight turns the simulator hands over from the MMG polynomials to its low-speed cross-flow model, which the MMG coefficients were never measured for.</p>${stop277}`

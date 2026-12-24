@@ -100,7 +100,7 @@ probe('P0-01', '?t=600 runs on to ten minutes, a slice per frame, and then in re
 probe('P0-01', 'Reset all settings forgets everything but the first-run card', async open => {
   const p = await open('', { store: { 'azb-settings': { speedIdx: 3 }, 'azb-start-quai27': { n: 1, e: 1, psi: 0, kn: 0 }, other: 'x' } });
   p.on('dialog', d => d.accept());
-  await p.click('#b-menu'); await p.click('.tabs [data-tab=settings]'); await p.locator('summary', { hasText: 'Sensors' }).click();
+  await p.click('#b-menu'); await p.click('.tabs [data-tab=settings]'); await p.locator('summary', { hasText: 'Privacy' }).click();
   await Promise.all([p.waitForNavigation(), p.click('#b-forget')]);
   await p.waitForFunction(() => globalThis.__azb?.S.rt);
   const left = await p.evaluate(() => ({ ...localStorage })); const s = await state(p);
@@ -795,7 +795,7 @@ probe('P3-04g', 'a touch screen: 44 px for a finger on every control in sight, i
     const p = await open('', { vp: { width, height }, touch: true }); await settled(p); ok(await p.evaluate(() => matchMedia('(pointer: coarse)').matches), 'not a touch screen'); await look(p, `${width}×${height}`);
     for (const id of ['b-lines', 'b-tugs', 'b-anchor']) { await p.evaluate(i => document.getElementById(i).click(), id); await p.waitForTimeout(150); const s = await small(p, '.panel'); if (s.length) bad.push(`${width}×${height} ${id}: ${s.join(', ')}`); await p.evaluate(i => document.getElementById(i).click(), id); }
     await p.evaluate(() => document.getElementById('b-menu').click()); await p.waitForTimeout(200); await look(p, `${width}×${height} menu`);
-    await p.evaluate(() => { document.querySelector('[role=tab][data-tab=settings]').click(); document.querySelectorAll('details.sec').forEach((d, i) => (d.open = i < 9)); }); for (let y = 0; y < 2400; y += height * 0.6) { await p.evaluate(y => { document.getElementById('sheet').scrollTop = y; }, y); await look(p, `${width}×${height} settings at ${Math.round(y)}`); }
+    await p.evaluate(() => { document.querySelector('[role=tab][data-tab=settings]').click(); document.querySelectorAll('#pane-settings details').forEach(d => (d.open = true)); }); for (let y = 0, n = await p.evaluate(() => document.getElementById('sheet').scrollHeight); y < n; y += height * 0.6) { await p.evaluate(y => { document.getElementById('sheet').scrollTop = y; }, y); await look(p, `${width}×${height} settings at ${Math.round(y)}`); }
     await p.context().close();
   }
   ok(!bad.length, bad.slice(0, 5).join(' | '));
@@ -918,6 +918,22 @@ probe('P4-03', 'Start here opens open water with the small yacht; More shows the
 probe('P8-5', 'every ship row has her propulsion, size and displacement, and no power is given as 0.0 MW', async open => {
   const p = await open(); await inMenu(p, 'ships'); const r = await p.evaluate(() => [...document.querySelectorAll('#ships .grp .row')].map(r => ({ t: r.querySelector('button').textContent, line: r.querySelector('span:not(.tags)').textContent, tags: [...r.querySelectorAll('.tags i')].map(i => i.textContent) }))); ok(r.length > 28, `${r.length}`);
   const bad = r.filter(x => !/^LOA [\d.]+ m · B [\d.]+ m · T [\d.]+ m · /.test(x.line) || /(^|[^\d.])0(\.0)? [Mk]W/.test(x.line) || x.tags.length !== 2 || !/^[\d\u00a0]+ t$/.test(x.tags[1])); ok(!bad.length, JSON.stringify(bad.slice(0, 3)));
+});
+const GROUPS = ['Display & sensors', 'Realism & assists', 'Training & guidance', 'Install & offline', 'Privacy', 'About & languages'];
+probe('P8-6', 'the settings stand in six groups, folded at first; each opens on its own controls', async open => {
+  const p = await open(); await inMenu(p, 'settings');
+  const seen = () => p.evaluate(() => [...document.querySelectorAll('#pane-settings :is(button, input, select)')].filter(e => e.getClientRects().length && e.checkVisibility({ visibilityProperty: true, contentVisibilityAuto: true })).map(e => e.id || e.closest('[id]').id));
+  const g = await p.evaluate(() => [...document.querySelectorAll('#pane-settings > details')].map(d => [d.querySelector('h2').firstChild.textContent.trim(), d.open])); ok(g.map(x => x[0]).join() === GROUPS.join() && g.every(x => !x[1]), JSON.stringify(g)); ok(!(await seen()).length, 'folded');
+  const want = { 'Display & sensors': ['seg-detail', 'seg-hud', 's-bright', 'seg-sens', 'seg-steps', 's-sound'], 'Realism & assists': ['s-ws', 'b-berth', 'b-startpick', 'seg-traffic', 'seg-dmg', 's-azlim'], 'Training & guidance': ['g-on', 's-keys', 's-welcome'], 'Install & offline': ['b-areas'], Privacy: ['b-forget'], 'About & languages': [] };
+  for (const [name, ids] of Object.entries(want)) { const sum = p.locator('#pane-settings > details > summary', { hasText: name }); await sum.click(); const s = await seen(); ok(ids.every(i => s.includes(i)), `${name}: ${ids.filter(i => !s.includes(i))}`); await sum.click(); }
+});
+probe('P8-6', 'every link to a reading page leads to one, in the language it names', async open => {
+  const p = await open(); const r = await p.evaluate(async () => Promise.all([...document.querySelectorAll('#languages a')].map(async a => { const x = await fetch(a.href), t = x.ok ? await x.text() : ''; return { t: a.textContent, ok: x.ok, lang: a.lang, page: /<html[^>]*lang="([^"]+)"/.exec(t)?.[1] }; })));
+  ok(r.length === 14 && r.every(x => x.ok && (!x.lang || x.page.startsWith(x.lang))), JSON.stringify(r)); ok(r.slice(0, 8).map(x => x.lang).join() === 'en,es,hr,fr,it,pt,de,nl', 'languages');
+});
+probe('P8-6', 'the guide leads to its reference, whichever tab the menu was left on', async open => {
+  const p = await open('?scenario=quai27&guide=on,nosteps'); await inMenu(p, 'places'); await p.click('#b-close'); await p.click('#b-coach'); await p.locator('#coach-btns [data-a=ref]').first().click(); await p.waitForTimeout(200);
+  const r = await p.evaluate(() => { const b = document.getElementById('sec-guide').getBoundingClientRect(); return { tab: document.getElementById('sheet').dataset.tab, open: document.getElementById('sheet').open, top: Math.round(b.top), h: Math.round(b.height) }; }); ok(r.open && r.tab === 'settings' && r.h > 100 && r.top >= 0 && r.top < 400, JSON.stringify(r));
 });
 probe('P4-03', 'the search counts ships and places, finds words of the brief, and × clears it', async open => {
   const p = await open(); await inMenu(p, 'places'); await p.fill('#menu-q', 'bascule'); ok(await p.textContent('#menu-n') === '0 ships · 1 place', await p.textContent('#menu-n')); ok(await p.locator('#scenarios .row:visible').count() === 1, 'rows');

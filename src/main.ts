@@ -1743,7 +1743,7 @@ const ro = new ResizeObserver(relayout);
 for (const el of [$('hud'), document.querySelector('.tray')!, document.querySelector('.mapbtns')!, $('rpm-0'), $('rpm-1')]) ro.observe(el);
 // no long-press menus or text selection on the controls
 $('app').addEventListener('contextmenu', e => { if (!(e.target as HTMLElement).closest('.sheet')) e.preventDefault(); });
-document.querySelectorAll('details.sec').forEach(d => d.addEventListener('toggle', () => setTimeout(drawPosterPlots, 20)));
+document.querySelectorAll('details.sec, details.part').forEach(d => d.addEventListener('toggle', () => setTimeout(drawPosterPlots, 20)));
 addEventListener('orientationchange', () => setTimeout(resize, 250));
 for (const q of ['(prefers-color-scheme: dark)', '(prefers-contrast: more)']) matchMedia(q).addEventListener('change', dress);
 new MutationObserver(dress).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
@@ -1803,7 +1803,7 @@ if (qGuide) {
 initGuide({
   placePanels,
   closeOthers: () => { openPanel(null); },
-  openMenu: () => { if (sheet.hidden) $('b-menu').click(); },
+  openMenu: () => { setMenuTab('settings'); if (sheet.hidden) $('b-menu').click(); },
   startExercise, runNo, canSee, see: openReplay,
 });
 // nothing asked for in the address: on where she was last time

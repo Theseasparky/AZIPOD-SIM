@@ -1,6 +1,6 @@
 # Training guide: sources, rules and open items
 
-The training guide is an optional layer in SHIPSHAPE (Menu → Training guide, off by default). It offers
+The training guide is an optional layer in SHIPSHAPE (Menu → Settings → Training & guidance; off by default). It offers
 tips, step-by-step procedures and suggested vectors in five parts: getting started (the first four drills,
 for any ship), the Azipod ships, the tugs, the specialised propulsion (two-stroke telegraph ships,
 controllable-pitch and electric twin screws, waterjets, Voith Schneider, DP and thrusters) and motor yachts

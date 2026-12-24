@@ -242,7 +242,7 @@ function onButton(a: string) {
     coach.dismiss(); syncMenu();
     if (tip) closePanel(); else render();
   } else if (a === 'intro') { g.seen.add('intro'); intro = false; syncMenu(); show(coach.current || !g.steps ? 'hints' : 'drills'); }
-  else if (a === 'ref') { hooks.openMenu(); const d = $('sec-guide') as HTMLDetailsElement; d.open = true; d.scrollIntoView({ block: 'start' }); }
+  else if (a === 'ref') { hooks.openMenu(); const d = $('sec-guide'); d.closest('details')!.open = true; d.scrollIntoView({ block: 'start' }); }
   else if (a.startsWith('p:')) startProc(a.slice(2));
   else if (a.startsWith('e:')) void startEx(a.slice(2));
   else if (a === 'next' && session?.kind === 'proc') { const r = session.runner; if (r.current?.check === 'ack') r.ack(); else r.skip(); if (r.finished) finish(session); else render(); }
@@ -272,7 +272,7 @@ export function renderReference() {
   const procs = CONTENT.procedures.filter(p => appliesTo(p, SHIP)), exs = CONTENT.exercises.filter(e => appliesTo(e, SHIP));
   const drill = (p: Procedure) => `<details><summary>${esc(p.title)} · drill${draftChip(p)}</summary><p class="coach-brief">${esc(fill(p.brief, SHIP))}</p><ol class="coach-steps">${p.steps.map(st => `<li>${esc(fill(st.text, SHIP))}</li>`).join('')}</ol>${explainHtml(p)}<p class="hint">Start it from COACH.</p></details>`;
   const exercise = (e: Exercise) => `<details><summary>${esc(e.title)} · exercise${draftChip(e)}</summary><p class="coach-brief">${esc(fill(e.brief, SHIP))}</p><ul class="coach-obj">${e.objectives.map(o => `<li>${esc(fill(o, SHIP))}</li>`).join('')}</ul>${claimsHtml(e.real)}<p class="hint">Start it from COACH.</p></details>`;
-  el.innerHTML = `<h3 class="gref-h">Reference: ${esc(FAM_NAME[fam])}, ${esc(SHIP.name)}</h3>`
+  el.innerHTML = `<h4 class="gref-h">Reference: ${esc(FAM_NAME[fam])}, ${esc(SHIP.name)}</h4>`
     + (cards.length ? cards.map(k => `<details><summary>${esc(k.title)}${draftChip(k)}</summary>${cardHtml(k, 'explain', false)}</details>`).join('')
       : '<p class="note">No reference cards for this ship yet.</p>')
     + procs.map(drill).join('') + exs.map(exercise).join('');

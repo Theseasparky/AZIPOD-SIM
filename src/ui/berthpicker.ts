@@ -1,4 +1,4 @@
-// Berth picker (menu → Berth): make for any berth of the scenario, either side to, and see what it is fitted
+// Berth picker (menu → Settings → Realism and assists): make for any berth of the scenario, either side to, and see what it is fitted
 // with. The pick holds for the scenario until another is chosen; RESET keeps it.
 import { S } from './state';
 import { SHIP, SHIPS } from '../physics/ship';
