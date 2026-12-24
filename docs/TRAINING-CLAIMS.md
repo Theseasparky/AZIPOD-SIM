@@ -95,7 +95,7 @@ Applies to: pod (becancour, lady, spirit, paspaley-pearl) · tip when `power-lim
 - **Why:** The ship's electrical power is not enough to run the pods and the bow thrusters all at full power together.
 - **Real world:**
   - `published` The ship's electrical power is not sufficient to supply both the pods and the bow thrusters operating all together at full power, so the handler has to remember that the pods' whole power is not available while the thrusters run at maximum. — *striga-impa*
-- **In SHIPSHAPE:** She has {avail} MW on the switchboard for pods and thrusters together. The dials read PWR LIMIT when it runs short.
+- **In SHIPSHAPE:** She has {avail} MW on the switchboard for pods and thrusters together. The dials read PWR LIMIT when it runs short, and when a pod reaches its own rated power: at full rpm with little way on, or turned round against the way.
 
 ### `pod-bow-first` · Set the bow first, then the stern · draft
 

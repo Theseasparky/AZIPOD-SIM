@@ -1,7 +1,7 @@
 // Numbers in guide text are {tokens}, so every figure shown is the ship's own particular or a published
 // figure and cannot drift from the model. fill() resolves them for one ship.
 import { DEG, KN } from '../physics/consts';
-import { BT_FLOOR, REV_DELAY, thrusterEff } from '../physics/sim';
+import { BT_FLOOR, REV_DELAY, podBollard, thrusterEff } from '../physics/sim';
 import { AIR_BRAKE_N, LOAD_PROG_N, CAMSHAFT_T } from '../physics/units/shaft';
 import { PUBLISHED } from '../physics/validation';
 import type { ShipSpec } from '../physics/ship';
@@ -31,7 +31,7 @@ const SPEC: Record<string, (s: ShipSpec) => string> = {
   avail: s => num(s.powerAvail / 1e6, 1),
   /** Bollard thrust of the bow thruster and of one pod [t]. */
   btT: s => num(s.bowThruster.Tmax / 9.81e3),
-  podT: s => num(s.pods[0].Tb / 9.81e3),
+  podT: s => num(podBollard(s, s.pods[0]) / 9.81e3),
   /** How far a waterjet's steering nozzle turns the jet either way [°]. */
   nozzle: s => num((s.pods.find(p => p.jet)?.jet?.nozzleMax ?? 0) / DEG),
   /** Direct-reversing engines: the shaft speed an astern start waits for [% of MCR rpm] and the camshaft change-over [s]. */

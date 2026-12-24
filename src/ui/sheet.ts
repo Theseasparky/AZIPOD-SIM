@@ -1,6 +1,7 @@
 // Settings sheet: pilot card / wheelhouse poster, validation, sea trials, model notes.
 import MODELS from '../view3d/models/models.json';
 import { DEG, SHIP, propulsionSummary } from '../physics/ship';
+import { podBollard } from '../physics/sim';
 import type { Manoeuvre } from '../physics/validation-mmg';
 import type { Poster, Path } from '../physics/poster';
 import type { ValRow } from '../physics/validation';
@@ -21,7 +22,7 @@ export function renderPoster(p: Poster) {
   const helmWord = sh ? (sh.rudder ? `rudder ${f((sh.rudder.max * 180 / Math.PI))}°` : 'helm') : 'pods 35°';
   const pods = (SHIP.station ?? 'azipod') === 'azipod';
   const detail = pods
-    ? ` · ${f(SHIP.pods[0].Tb / 9.81e3)} t bollard each · switchboard ${f(SHIP.powerAvail / 1e6, 1)} MW for propulsion · azimuth ${f(SHIP.podSlew / DEG, 1)}°/s · full ahead → full astern ${f(2 * SHIP.podRpmTime)} s · astern max ${f(SHIP.asternMax * 100)} % · reversal blocked above ${f(SHIP.revInterlock * 100)} % rpm`
+    ? ` · ${f(podBollard(SHIP, SHIP.pods[0]) / 9.81e3)} t bollard each · switchboard ${f(SHIP.powerAvail / 1e6, 1)} MW for propulsion · azimuth ${f(SHIP.podSlew / DEG, 1)}°/s · full ahead → full astern ${f(2 * SHIP.podRpmTime)} s · astern max ${f(SHIP.asternMax * 100)} % · reversal blocked above ${f(SHIP.revInterlock * 100)} % rpm`
     : sh ? ` · ${sh.engine.type === 'direct2s' ? `${sh.prop.cpp ? 'two-stroke on a controllable-pitch propeller' : 'direct-reversing'}, ${f(sh.engine.n * 60)} rpm MCR, minimum ${f(sh.engine.nMin * sh.engine.n * 60)} rpm${sh.engine.barred ? `, barred ${f(sh.engine.barred[0] * sh.engine.n * 60)}–${f(sh.engine.barred[1] * sh.engine.n * 60)} rpm` : ''}` : ''}${sh.rudder ? ` · rudder ${f(sh.rudder.A, 1)} m², ±${f(sh.rudder.max * 180 / Math.PI)}° at ${f(sh.rudder.rate * 180 / Math.PI, 1)} °/s` : ''}` : '';
   const sq12 = p.squatTable.filter(s => s.hT === 0), sq15 = p.squatTable.filter(s => s.hT === 1);
   const sq = sq12.map((s, i) => `<tr><td>${s.kn} kn</td><td>${f(s.sq, 2)} m</td><td>${f(sq15[i].sq, 2)} m</td></tr>`).join('');

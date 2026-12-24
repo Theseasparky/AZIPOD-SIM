@@ -183,9 +183,9 @@ const act = (rpm0: number[], alpha0: number[], cmdP: { alpha: number; rpm: numbe
 };
 test('reverse order with the rpm on: held off for 3 s, then the rpm is taken off, then she goes astern', () => {
   const back = [{ alpha: 0, rpm: -1 }, { alpha: 0, rpm: -1 }];
-  const a = act([1, 1], [0, 0], back, 0, 'twin', 2.8), b = act([1, 1], [0, 0], back, 0, 'twin', 10), c = act([1, 1], [0, 0], back, 0, 'twin', 60);
-  assert.ok(a.st.pods[0].rpm === 1 && a.out.revBlocked[0] && !a.out.revTaking[0], `at 2.8 s: ${a.st.pods[0].rpm}`);
-  assert.ok(Math.abs(b.st.pods[0].rpm - (1 - 7 / SHIP.podRpmTime)) < 0.01 && !b.out.revBlocked[0] && b.out.revTaking[0], `at 10 s: ${b.st.pods[0].rpm}`);
+  const a = act([0.9, 0.9], [0, 0], back, 0, 'twin', 2.8), b = act([0.9, 0.9], [0, 0], back, 0, 'twin', 10), c = act([0.9, 0.9], [0, 0], back, 0, 'twin', 60);
+  assert.ok(a.st.pods[0].rpm === 0.9 && a.out.revBlocked[0] && !a.out.revTaking[0], `at 2.8 s: ${a.st.pods[0].rpm}`);
+  assert.ok(Math.abs(b.st.pods[0].rpm - (0.9 - 7 / SHIP.podRpmTime)) < 0.01 && !b.out.revBlocked[0] && b.out.revTaking[0], `at 10 s: ${b.st.pods[0].rpm}`);
   assert.ok(Math.abs(c.st.pods[0].rpm + SHIP.asternMax) < 0.01 && !c.out.revTaking[0], `at 60 s: ${c.st.pods[0].rpm}`);
 });
 test('a slip of the lever: back ahead within the delay, and the rpm never moves', () => {
@@ -219,6 +219,23 @@ test('pod slew is 7.5°/s (stbd unit 5 % faster)', () => {
 test('bow thruster at full limits pod rpm (shared switchboard)', () => {
   const { out } = act([0, 0], [0, 0], [{ alpha: 0, rpm: 1 }, { alpha: 0, rpm: 1 }], 1);
   assert.ok(out.rpmLimit[0] < 0.97 && out.limited);
+});
+test('pods at the bollard, 100 % ordered: the drives hold them to rated power and say so; at service speed they turn at full rpm', () => {
+  for (const id of ['spirit', 'lady', 'becancour'] as const) {
+    const sp = FLEET0[id], go = (kn: number, alpha = 0) => {
+      const st = makeState(sp, 0, 0, 0, kn), out = emptyStatus(2); st.pods.forEach(p => { p.rpm = 0.5; p.alpha = alpha; });
+      for (let t = 0; t < 60; t += 0.05) updateActuators(sp, st, { pods: st.pods.map(() => ({ alpha, rpm: 1 })), bt: 0 }, 0.05, out);
+      return { rpm: st.pods[0].rpm, P: out.podPower[0] / sp.pods[0].P, lim: out.rpmLimit[0], limited: out.limited };
+    };
+    const b = go(0), s = go(sp.vmaxKn), back = go(sp.vmaxKn / 2, Math.PI);
+    assert.ok(b.limited && b.lim < 0.96 && b.lim > 0.93 && Math.abs(b.rpm - b.lim) < 1e-3 && Math.abs(b.P - 1) < 0.01, `${id} bollard ${JSON.stringify(b)}`);
+    assert.ok(!s.limited && s.rpm === 1 && Math.abs(s.P - 1) < 0.01, `${id} at speed ${JSON.stringify(s)}`);
+    assert.ok(back.limited && back.rpm < b.rpm && back.P < 1.01, `${id} pods turned round ${JSON.stringify(back)}`);
+  }
+  // half rpm needs far less than rated power, and the dial does not claim a limit
+  const sp = FLEET0.spirit, st = makeState(sp, 0, 0, 0, 0), out = emptyStatus(2);
+  for (let t = 0; t < 60; t += 0.05) updateActuators(sp, st, { pods: st.pods.map(() => ({ alpha: 0, rpm: 0.5 })), bt: 0 }, 0.05, out);
+  assert.ok(!out.limited && out.rpmLimit[0] === 1 && out.podPower[0] < 0.16 * sp.pods[0].P, `${out.podPower[0]}`);
 });
 test('berthing split: athwartships pod held to 70 % in independent mode', () => {
   const { st, out } = act([0, 0], [0, Math.PI / 2], [{ alpha: 0, rpm: 1 }, { alpha: Math.PI / 2, rpm: 1 }], 0, 'indep', 40);

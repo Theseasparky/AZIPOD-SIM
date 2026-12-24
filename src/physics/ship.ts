@@ -20,11 +20,12 @@ export { RHO, RHO_AIR, NU_W, G, KN, DEG } from './consts';
 export interface PodSpec {
   label: string;
   x: number; y: number;       // position rel. CG [m]
-  Tb: number;                 // bollard thrust ahead [N]
+  Tb: number;                 // thrust ahead at 100 % rpm with no way on [N] (a pod's power may not allow it: podBollard)
   asternFrac: number;         // astern thrust at equal |rpm|, fraction of ahead
   strutArea: number;          // lateral area of strut + pod body [m^2]
   D: number;                  // propeller diameter [m]
   P: number;                  // rated shaft power [W]
+  ratedKn?: number;           // pods: the ship's speed at which 100 % rpm takes rated power [kn] (default: service speed; Z-drives 0)
   // build tolerances: real units are never identical
   slewMul: number; thrustMul: number; alphaOffset: number;
   /** What this unit is (default: a pulling Azipod). Meaning of the unit state by kind:
@@ -137,6 +138,7 @@ export interface ShipSpec {
   btU0?: number;              // …the speed scale it falls away with [m/s] (default BT_U0)…
   btIneffKn?: number;         // …and the speed above which the readout says INEFFECTIVE [kn] (default BT_INEFF_KN)
   powerAvail: number;         // electrical power available for propulsion + thrusters [W]
+  rpmKept?: boolean;          // model tests: the motors keep the ordered rpm whatever the load
   bridgeX: number;            // GNSS antenna / conning position, x rel. CG [m]
   ramK: number;               // propeller cross-flow momentum recovery (calibrated on 277 m stopping tests)
   id: string;

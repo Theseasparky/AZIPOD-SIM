@@ -96,7 +96,7 @@ const CARDS: Card[] = [
     real: [
       { text: 'The ship\'s electrical power is not sufficient to supply both the pods and the bow thrusters operating all together at full power, so the handler has to remember that the pods\' whole power is not available while the thrusters run at maximum.', src: ['striga-impa'], conf: 'published' },
     ],
-    sim: 'She has {avail} MW on the switchboard for pods and thrusters together. The dials read PWR LIMIT when it runs short.',
+    sim: 'She has {avail} MW on the switchboard for pods and thrusters together. The dials read PWR LIMIT when it runs short, and when a pod reaches its own rated power: at full rpm with little way on, or turned round against the way.',
     tip: { when: 'power-limited', hold: 3, cool: 90, prio: 2 },
   },
   {

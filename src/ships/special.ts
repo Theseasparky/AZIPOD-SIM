@@ -11,7 +11,7 @@ const LEVERS = { ahead: [0.2, 0.4, 0.6, 0.8, 1], astern: [0.2, 0.4, 0.6, 0.8, 1]
 /** Polar icebreaker, 110 m: three Azipods, icebreaking bow (Lindqvist level-ice resistance). */
 const IB_XG = -2;
 const pod = (label: string, x: number, y: number, Tb: number, P: number, tol = 0): PodSpec =>
-  ({ label, x, y, Tb, asternFrac: 0.8, strutArea: 18, D: 4.2, P, slewMul: 1 + tol * 0.04, thrustMul: 1 - tol * 0.02, alphaOffset: tol * 0.3 * DEG });
+  ({ label, x, y, Tb, asternFrac: 0.8, strutArea: 18, D: 4.2, P, ratedKn: 0, slewMul: 1 + tol * 0.04, thrustMul: 1 - tol * 0.02, alphaOffset: tol * 0.3 * DEG });
 export const ICEBREAKER: ShipSpec = {
   ...POD_DEFAULTS,
   id: 'icebreaker', name: 'Icebreaker 110 m · 3 Azipods', type: 'icebreaker', station: 'asd', load: 'operating draught',

@@ -2,7 +2,7 @@
 // Weighted minimum-norm allocation with an inward pod bias (pods pull toward the centreline,
 // wash goes outboard and clear of the other pod), so small orders change thrust, not azimuth.
 import { ShipSpec, wrapAngle } from './ship';
-import type { Command, ShipState } from './sim';
+import { type Command, type ShipState, podBollard } from './sim';
 
 export interface JoyInput { x: number; y: number; r: number } // sway (+stbd), surge (+ahead), yaw (+bow to stbd), each −1..1
 export interface DPState {
@@ -12,7 +12,7 @@ export interface DPState {
 export interface Est { n: number; e: number; psi: number; u: number; v: number; r: number }
 
 export function joyLimits(spec: ShipSpec, btEff: number) {
-  const podT = spec.pods.reduce((a, p) => a + p.Tb * (1 - spec.tded), 0);
+  const podT = spec.pods.reduce((a, p) => a + podBollard(spec, p) * (1 - spec.tded), 0);
   const bt = spec.bowThruster.Tmax * btEff;
   const xp = Math.abs(spec.pods[0].x), xb = spec.bowThruster.x;
   return {
@@ -41,7 +41,7 @@ export function dpForces(spec: ShipSpec, m: number, Iz: number, est: Est, dp: DP
 const clamp = (x: number) => Math.max(-1, Math.min(1, x));
 
 /** Allocate normalised stick (−1..1 per axis) to a lever command. With `yawFirst`, sway is cut back until the
- *  bow thruster can still balance the turning moment: under way the thruster loses half its push, and a
+ *  bow thruster can still balance the turning moment: under way the thruster loses most of its push, and a
  *  sideways order it cannot balance swings the bow the wrong way. */
 export function allocate(spec: ShipSpec, st: ShipState, joy: JoyInput, btEff: number, cmd: Command, yawFirst = false) {
   if (yawFirst && Math.abs(joy.x) > 0.01 && btDemand(spec, joy, btEff) > 1) {
