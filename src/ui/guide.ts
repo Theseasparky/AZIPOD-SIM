@@ -76,7 +76,7 @@ const rowsHtml = (rows: Row[]) => `<div class="coach-rows">${rows.map(r =>
   `<div class="coach-row2"><span class="k">${esc(r.label)}</span><b>${esc(r.you)}${r.verdict ? ` ${verdictChip(r.verdict)}` : ''}</b>${r.ref ? `<span class="ref">${esc(r.ref)}</span>` : ''}</div>`).join('')}</div>`;
 
 // ---------------------------------------------------------------- the panel
-const otherPanelOpen = () => ['p-lines', 'p-tugs', 'p-dmg', 'p-lock'].some(id => !$(id).hidden);
+const otherPanelOpen = () => !!document.querySelector('.panel:not([hidden]):not(#p-coach)');
 const panelOpen = () => !$('p-coach').hidden;
 const btn = (a: string, label: string, off = false) => `<button class="cb" data-a="${a}"${off ? ' disabled' : ''}>${label}</button>`;
 
@@ -158,8 +158,10 @@ function closePanel() {
 }
 /** An exercise is being run or debriefed. */
 export const exerciseOn = () => session?.kind === 'ex';
+/** An exercise is measuring: she may not be put back in the middle of it. */
+export const exerciseRunning = () => session?.kind === 'ex' && !session.run.finished;
 /** For 30 s after an exercise is over: when its measuring began; else null. */
-export const exerciseOver = (t: number) => { if (session?.kind !== 'ex' || !session.run.finished) return null; const r = session.run; return t - r.endedAt < 30 ? r.beganAt : null; };
+export const exerciseOver = (t: number) => { if (session?.kind !== 'ex' || !session.run.finished) return null; const r = session.run; return t >= r.endedAt && t - r.endedAt < 30 ? r.beganAt : null; };
 const endSession = () => { session = null; if (view === 'proc' || view === 'ex') view = 'idle'; };
 
 function startProc(id: string) {

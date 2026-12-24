@@ -12,7 +12,7 @@ export type Palette = 'auto' | 'day' | 'dusk' | 'night';
 
 /** What holds the simulator: the PAUSE button, the menu, placing the ship, the first-run card, a chart being fetched.
  *  Each takes its own hold and lets go of its own only, in any order; she runs when nobody holds her. */
-export type PauseReason = 'user' | 'menu' | 'place' | 'gate' | 'load';
+export type PauseReason = 'user' | 'menu' | 'place' | 'gate' | 'load' | 'replay';
 const held = new Set<PauseReason>();
 export const pause = {
   add: (r: PauseReason) => { held.add(r); },

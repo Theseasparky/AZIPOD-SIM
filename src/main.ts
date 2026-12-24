@@ -7,9 +7,10 @@ import { DEG, KN, SHIP, SHIPS, hasShip, propulsionKind, propulsionSummary, setSh
 import { Traffic } from './physics/traffic';
 import { TrafficAI, groundVel, makeTraffic } from './physics/aitraffic';
 import { AisMap, computeAis } from './ui/ais';
-import { initChips } from './ui/chips';
+import { initChips, restartUpFront } from './ui/chips';
 import { drawFold, folded, initFold } from './ui/fold';
-import { atBerth, initEndCard, updateEnd } from './ui/endcard';
+import { atBerth, initEndCard, resetEnd, updateEnd } from './ui/endcard';
+import { cancelReplay, clearTape, initReplay, openReplay, record, rewind } from './ui/replay';
 import { contactText, landing, touchText, worst } from './outcome';
 import { drawGoal, hideGoal, initGoal, showGoal } from './ui/goal';
 import { EASY, setWelcomeSkipped, showWelcome, welcomeOpen, welcomeSkipped } from './ui/welcome';
@@ -67,6 +68,7 @@ function applyEnv() {
 
 /** Load a scenario: at its start, or (practice off a berth) at a given pose. */
 function loadScenario(sc: Scenario, at?: { n: number; e: number; psi: number; kn: number }) {
+  clearTape();
   S.sc = sc; ff.left = 0;
   loadBerth();                                            // this device's own fenders and bollards, if any
   postHarbour();                                          // …and the predictor worker sees the same ones
@@ -131,7 +133,7 @@ function loadScenario(sc: Scenario, at?: { n: number; e: number; psi: number; kn
   S.pred.tracks = [];
   S.quay.forEach(q => { q.d = Infinity; q.rate = 0; });
   $('b-lines').hidden = !S.rt.lines.length; $('b-tugs').hidden = !S.rt.tugs.length;     // a tug as own ship does not call tugs
-  $('p-lines').hidden = $('p-bridge').hidden = $('p-tugs').hidden = $('p-dmg').hidden = true;
+  onlyPanel(null);
   initLockPanel(); initBridgePanel();
   resetGuide();
   ($('bt') as HTMLInputElement).value = '0';
@@ -386,7 +388,7 @@ function updateHud() {
   const ukcEl = $('r-ukc');
   ukcEl.textContent = rt.aground ? 'AGROUND' : isFinite(ukc) ? Math.max(0, ukc).toFixed(1) : '—';
   ukcEl.className = 'val' + (rt.aground ? ' ground' : isFinite(ukc) && ukc < 0.5 ? ' port' : '');
-  ($('b-restart') as HTMLButtonElement).hidden = !rt.aground && !rt.damage.lost;
+  restartUpFront(rt.aground || !!rt.damage.lost);
   $('r-wind').textContent = r.windTrueSpeed > 0.5 ? `Wind ${pad3(r.windTrueFrom / DEG)}° ${(r.windTrueSpeed / KN).toFixed(0)} kn, rel ${sgn(r.windRelAngle / DEG)}°` : 'Wind calm';
   const cs = Math.hypot(r.curEst[0], r.curEst[1]);
   $('r-cur').textContent = cs > 0.03 ? `Current est ${pad3(Math.atan2(r.curEst[1], r.curEst[0]) / DEG)}° ${(cs / KN).toFixed(1)} kn` : 'Current est nil';
@@ -748,7 +750,12 @@ function setLever(m: LeverMode) {
     pods[1].alpha = pods[0].alpha;
   }
   if (stopped) { pods.forEach(p => (p.rpm = 0)); toast('Levers taken over: rpm 0'); }
-  const joy = m === 'joy';
+  if (m !== 'joy') S.cmd.bt = 0;
+  showLever();
+}
+/** The console as the lever mode and the orders have it. */
+function showLever() {
+  const m = S.rt.lever, joy = m === 'joy';
   $('b-mode').textContent = { twin: 'LINKED', indep: 'INDEP', joy: 'JOY' }[m];
   $('b-mode').setAttribute('aria-pressed', String(m === 'twin'));
   document.querySelectorAll<HTMLElement>('.joyonly').forEach(b => (b.hidden = !joy));
@@ -756,10 +763,24 @@ function setLever(m: LeverMode) {
   document.querySelectorAll<HTMLButtonElement>('.st-az .nb').forEach(b => { b.disabled = joy; b.setAttribute('aria-disabled', String(joy)); });
   (document.querySelector('.tray') as HTMLElement).dataset.lever = m;
   btSay = ''; sayBt();
-  btIn.value = '0';
-  if (!joy) S.cmd.bt = 0;
+  btIn.value = joy ? '0' : String(Math.round(S.cmd.bt * 100));
   syncButtons();
 }
+/** She has been put back to an earlier moment: everything on the screen that keeps something of its own follows. */
+function onRewound(kept: unknown) {
+  const rt = S.rt;
+  rt.sensors.mode = S.sensMode; rt.damageOn = S.disp.damage === 'on';      // the player's settings are not part of the run
+  crashStop = S.disp.azLimit && !S.cmd.azLimit; setAzLimit();
+  showLever(); station?.load?.(kept);
+  if (lostShown && !rt.damage.lost) { lostShown = false; pause.drop('user'); $('toast').hidden = true; }
+  S.pred.tracks = []; S.quay.forEach(q => { q.d = Infinity; q.rate = 0; });
+  buildLines(); buildTugs(); anchorSig = ''; if (!$('p-anchor').hidden) buildAnchors();
+  const fleet = rt.traffic.map(t => t.setup.label).join(); if (fleet !== fleetDrawn) { fleetDrawn = fleet; v3?.build(); }
+  if (S.traffic.sel && !rt.traffic.includes(S.traffic.sel)) S.traffic.sel = null;
+  syncAis(); syncEnvUI(); uiSyncs.forEach(f => f());
+  resetEnd(); updateHud();
+}
+let fleetDrawn = '';
 const btIn = $('bt') as HTMLInputElement;
 // bow thruster (or yaw, on the joystick): zero deadband and stop; the yaw twist springs back to centre
 detentSlider(btIn, v => { if (S.rt.lever === 'joy') S.rt.joy.r = v; else S.cmd.bt = v; }, () => (S.rt.lever === 'joy' ? S.rt.joy.r : S.cmd.bt));
@@ -858,9 +879,9 @@ function updateAnchorPanel() {
     $('anchors').querySelectorAll<HTMLButtonElement>('button').forEach(b => { const a = rt.anchors[+b.dataset.a!]; b.setAttribute('aria-pressed', String(a.state === 'down' && a.mode === b.dataset.m)); });
   }
 }
-$('b-anchor').onclick = () => { const p = $('p-anchor'); p.hidden = !p.hidden; $('p-lines').hidden = $('p-bridge').hidden = $('p-tugs').hidden = $('p-dmg').hidden = $('p-lock').hidden = $('p-coach').hidden = true; buildAnchors(); placePanels(); updateAnchorPanel(); };
+$('b-anchor').onclick = () => { onlyPanel('p-anchor'); buildAnchors(); updateAnchorPanel(); };
 function placePanels() {
-  for (const id of ['p-lines', 'p-tugs', 'p-dmg', 'p-lock', 'p-bridge', 'p-coach', 'p-anchor']) {
+  for (const id of ['p-lines', 'p-tugs', 'p-dmg', 'p-lock', 'p-bridge', 'p-coach', 'p-anchor', 'p-replay']) {
     const el = $(id);
     el.style.bottom = `${innerHeight - D.LAY.trayTop + 8}px`;
     // A phone on its side has little room between the chips and the controls. The panels stand in the right half there
@@ -870,10 +891,16 @@ function placePanels() {
     el.style.maxHeight = `${Math.max(side && !coach ? Math.min(140, room - D.LAY.hudBottom) : 140, room - (coach && innerHeight <= 520 ? 0 : D.LAY.chipsBottom))}px`;
   }
 }
+/** One panel at a time: shows this one, or shuts it if it is the one open; null shuts whatever is. */
+function onlyPanel(id: string | null) {
+  if (id !== 'p-replay') cancelReplay();
+  for (const p of document.querySelectorAll<HTMLElement>('.panel')) p.hidden = p.id !== id || !p.hidden;
+  placePanels();
+}
 document.querySelectorAll<HTMLButtonElement>('[data-close]').forEach(b => (b.onclick = () => ($(b.dataset.close!).hidden = true)));
-$('b-lines').onclick = () => { const p = $('p-lines'); p.hidden = !p.hidden; $('p-tugs').hidden = $('p-dmg').hidden = $('p-lock').hidden = $('p-coach').hidden = $('p-anchor').hidden = true; buildLines(); placePanels(); };
-$('b-bridge').onclick = () => { const p = $('p-bridge'); p.hidden = !p.hidden; $('p-lines').hidden = $('p-tugs').hidden = $('p-dmg').hidden = $('p-lock').hidden = $('p-coach').hidden = $('p-anchor').hidden = true; placePanels(); updateBridgePanel(true); };
-$('b-lock').onclick = () => { const p = $('p-lock'); p.hidden = !p.hidden; $('p-lines').hidden = $('p-bridge').hidden = $('p-tugs').hidden = $('p-dmg').hidden = $('p-coach').hidden = $('p-anchor').hidden = true; placePanels(); updateLockPanel(true); };
+$('b-lines').onclick = () => { onlyPanel('p-lines'); buildLines(); };
+$('b-bridge').onclick = () => { onlyPanel('p-bridge'); updateBridgePanel(true); };
+$('b-lock').onclick = () => { onlyPanel('p-lock'); updateLockPanel(true); };
 // ---------------------------------------------------------------- random traffic and the AIS card
 /** (Re)draw the random traffic for this scenario round own ship; scripted scenario traffic stays. */
 function setRandomTraffic(rebuild3d = true) {
@@ -882,6 +909,7 @@ function setRandomTraffic(rebuild3d = true) {
   if (S.traffic.level !== 'off')
     rt.traffic.push(...makeTraffic(S.sc.id, { obstacles: S.sc.obstacles, depthAt: navDepthAt(S.sc) }, { n: st.n, e: st.e, vn: g.vn, ve: g.ve, spec: SHIP }, S.traffic.level, S.traffic.seed));
   if (S.traffic.sel && !rt.traffic.includes(S.traffic.sel)) S.traffic.sel = null;
+  fleetDrawn = rt.traffic.map(t => t.setup.label).join();
   syncAis();
   if (rebuild3d) v3?.build();
 }
@@ -909,12 +937,12 @@ let editMode: AnyEdit | null = null;
 function setEdit(m: AnyEdit | null) {
   if (m) closeStartPick();
   const was = editMode; editMode = m; D.setEditing(!!m);
-  if (m) $('p-lines').hidden = $('p-bridge').hidden = $('p-tugs').hidden = $('p-dmg').hidden = $('p-lock').hidden = $('p-coach').hidden = $('p-anchor').hidden = true;   // the chart clear to tap on
+  if (m) onlyPanel(null);   // the chart clear to tap on
   $('edit-bar').hidden = !m;
   document.querySelectorAll<HTMLButtonElement>('[data-em]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.em === m)));
   if (m) $('edit-hint').textContent = m === 'remove' ? 'Tap a bollard or fender (on the quay or on her side) to take it away.'
     : m === 'shipfender' ? `Tap close to her side to hang a fender there (${shipFenderCount()} on board).` : `Tap near a quay edge to put a ${m} there.`;
-  if (was && !m) { v3?.harbourChanged(); S.rt.reindex(); postHarbour(); }
+  if (was && !m) { v3?.harbourChanged(); S.rt.reindex(); postHarbour(); clearTape(); }
 }
 document.querySelectorAll<HTMLButtonElement>('[data-em]').forEach(b => (b.onclick = () => setEdit(b.dataset.em as AnyEdit)));
 $('edit-fsize').onclick = () => { $('edit-fsize').textContent = cycleShipFenderSize(); setEdit('shipfender'); };
@@ -944,7 +972,7 @@ function openStartPick() {
   $('start-bar').hidden = false;
   if (S.disp.view === '3d') set3d('split');               // the chart, to tap on
   pause.add('place'); S.view.follow = false; syncButtons();
-  $('p-lines').hidden = $('p-bridge').hidden = $('p-tugs').hidden = $('p-dmg').hidden = $('p-lock').hidden = $('p-coach').hidden = $('p-anchor').hidden = true;
+  onlyPanel(null);
   startHint();
 }
 function closeStartPick() {
@@ -1012,7 +1040,7 @@ initBerthPicker({
 
 // ---------------------------------------------------------------- damage control
 let lostShown = false;
-$('b-dmg').onclick = () => { const p = $('p-dmg'); p.hidden = !p.hidden; $('p-lines').hidden = $('p-bridge').hidden = $('p-tugs').hidden = $('p-lock').hidden = $('p-coach').hidden = $('p-anchor').hidden = true; placePanels(); updateDamage(); };
+$('b-dmg').onclick = () => { onlyPanel('p-dmg'); updateDamage(); };
 function updateDamage() {
   const d = S.rt.damage;
   $('b-dmg').hidden = !S.rt.damageOn || !d.any;
@@ -1020,11 +1048,11 @@ function updateDamage() {
   if (!$('p-dmg').hidden) { drawDamagePlan($('dmg-plan') as HTMLCanvasElement); renderDamage($('dmg-stat'), $('dmg-log')); }
   if (d.lost && !lostShown) {
     lostShown = true; pause.add('user'); syncButtons();
-    toast(`Ship lost: ${d.lost === 'capsized' ? 'she capsized' : 'she foundered'}. Damage control has the story.`, { label: 'RESTART', run: () => { openScenario(S.sc); } }, 30000);
+    toast(`Ship lost: ${d.lost === 'capsized' ? 'she capsized' : 'she foundered'}. Damage control has the story.`, { label: 'RESTART', run: restart }, 30000, undefined, { label: 'REWIND 30 s', run: () => rewind() });
     $('p-dmg').hidden = false; placePanels();
   }
 }
-$('b-tugs').onclick = () => { const p = $('p-tugs'); p.hidden = !p.hidden; $('p-lines').hidden = $('p-bridge').hidden = $('p-dmg').hidden = $('p-lock').hidden = $('p-coach').hidden = $('p-anchor').hidden = true; placePanels(); };
+$('b-tugs').onclick = () => { onlyPanel('p-tugs'); };
 
 // ---------------------------------------------------------------- map gestures
 const ptrs = new Map<number, { x: number; y: number }>();
@@ -1092,8 +1120,8 @@ function syncButtons() {
   $('b-cam').hidden = S.disp.view === '2d';
   $('b-cam').textContent = CAMS.find(c => c[0] === S.disp.cam)?.[1] ?? 'BRIDGE';
   // the button is the player's own hold; while she is being placed there is nothing for it to do
-  $('b-pause').textContent = pause.has('user') || pause.has('place') ? 'RUN' : 'PAUSE';
-  ($('b-pause') as HTMLButtonElement).disabled = pause.has('place');
+  $('b-pause').textContent = pause.has('user') || pause.has('place') || pause.has('replay') ? 'RUN' : 'PAUSE';
+  ($('b-pause') as HTMLButtonElement).disabled = pause.has('place') || pause.has('replay'); tog('b-rewind', pause.has('replay'));
   showSpeed();
   $('b-hdg').setAttribute('aria-pressed', String(S.rt?.dp.hdgHold ?? false));
   $('b-pos').setAttribute('aria-pressed', String(S.rt?.dp.posHold ?? false));
@@ -1106,16 +1134,26 @@ function toTarget() {
   S.view.follow = false; S.view.at = [0, 0]; S.view.cN = tg.n; S.view.cE = tg.e; syncButtons();
 }
 $('b-target').onclick = toTarget;
-initEndCard({ restart: () => { void openScenario(S.sc); }, open: sc => { void openScenario(sc, { keep: 'place' }); } });
+initEndCard({ restart: () => restart(), rewind: () => rewind(), open: sc => { void openScenario(sc, { keep: 'place' }); } });
 initGoal({ showBerth: toTarget, changed: () => syncButtons() });
 $('b-follow').onclick = () => { S.view.follow = !S.view.follow || Math.hypot(...S.view.at) > 40; S.view.at = [0, 0]; syncButtons(); };
 $('b-view').onclick = () => { S.view.headUp = !S.view.headUp; syncButtons(); };
 $('b-3d').onclick = () => set3d(({ '2d': 'split', split: '3d', '3d': '2d' } as const)[S.disp.view]);
 $('b-zin').onclick = () => zoomTo(S.view.scale * 1.4);
 $('b-zout').onclick = () => zoomTo(S.view.scale / 1.4);
-const togglePause = () => { if (pause.has('place')) return; if (pause.has('user')) pause.drop('user'); else pause.add('user'); syncButtons(); };
+const togglePause = () => { if (pause.has('place') || pause.has('replay')) return; if (pause.has('user')) pause.drop('user'); else pause.add('user'); syncButtons(); };
 $('b-pause').onclick = togglePause;
-$('b-restart').onclick = () => { openScenario(S.sc); };
+const restart = () => { void openScenario(S.sc); };
+$('b-restart').onclick = restart;
+$('b-rewind').onclick = openReplay;
+initReplay({ console: () => station?.save?.() ?? null, restored: onRewound, opened: () => { onlyPanel(null); syncButtons(); }, closed: syncButtons });
+let askedAt = -Infinity;
+/** The key sits among the keys that steer: with a run worth keeping behind her, a slip only asks. */
+function restartKey() {
+  const over = S.rt.aground || !!S.rt.damage.lost || !$('end').hidden || S.rt.state.t < 30;
+  if (over || performance.now() - askedAt < 6000) { askedAt = -Infinity; $('toast').hidden = true; restart(); return; }
+  askedAt = performance.now(); toast('Start this place again? Press R once more.', { label: 'RESTART', run: restart });
+}
 stepBack($('b-speed'), () => { S.speedIdx = (S.speedIdx + 1) % SPEEDS.length; syncButtons(); }, () => setSpeed(S.speedIdx - 1));
 $('b-mode').onclick = () => setLever(({ twin: 'indep', indep: 'joy', joy: 'twin' } as const)[S.rt.lever]);
 $('b-hdg').onclick = () => { S.rt.setHdgHold(!S.rt.dp.hdgHold); syncButtons(); };
@@ -1192,7 +1230,7 @@ const ONE_SHOT: Record<string, () => void> = {
   ' ': togglePause, x: zeroAll, m: () => { if (!station) $('b-mode').click(); },
   p: () => $('b-pred').click(), h: () => $('b-view').click(), v: () => $('b-3d').click(), f: () => $('b-follow').click(),
   c: () => { if (S.disp.view !== '2d') $('b-cam').click(); },
-  '[': () => setSpeed(S.speedIdx - 1), ']': () => setSpeed(S.speedIdx + 1),
+  r: restartKey, '[': () => setSpeed(S.speedIdx - 1), ']': () => setSpeed(S.speedIdx + 1),
 };
 /** Keys that work the Azipod levers for as long as they are held; the other consoles have their own. */
 const HELD = new Set(['w', 'a', 's', 'd', 'i', 'j', 'k', 'l', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']);
@@ -1205,7 +1243,7 @@ addEventListener('keydown', e => {
   if (cls === 'activator' && (k === ' ' || k === 'enter')) return;
   if (cls === 'slider' && /^(arrow|page|home|end)/.test(k)) return;
   if (!S.disp.keys && k.length === 1 && k !== ' ') return;                                 // single-key shortcuts switched off
-  const shifted = e.shiftKey && (k === 'c' || k === 'f');                                  // camera and follow on a console that has its own C or F
+  const shifted = e.shiftKey && (k === 'c' || k === 'f' || k === 'r');                     // camera, follow and restart on a console that has its own C, F or R
   if (station?.owns(k) && !shifted || !station && HELD.has(k)) hideGoal();                 // she is being handled
   if (station?.owns(k) && !shifted) { if (!e.repeat) station.keydown(k); keys.add(k); e.preventDefault(); }
   else if (ONE_SHOT[k]) { if (!e.repeat) ONE_SHOT[k](); e.preventDefault(); }
@@ -1487,10 +1525,10 @@ let back = false;                                         // the first frame sin
 const mmss = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 function fastForward(seconds: number) {
   ff.left = ff.total = Math.round(seconds / DT);
-  if (CAPTURE) while (ff.left > 0) { S.rt.step(DT); ff.left--; }      // a recorder drives the clock itself: there first, then the frames
+  if (CAPTURE) while (ff.left > 0) { S.rt.step(DT); record(); ff.left--; }      // a recorder drives the clock itself: there first, then the frames
 }
 function stepFastForward() {
-  for (let i = 0; i < 200 && ff.left > 0; i++) { S.rt.step(DT); ff.left--; }
+  for (let i = 0; i < 200 && ff.left > 0; i++) { S.rt.step(DT); record(); ff.left--; }
   if (ff.left > 0) toast(`Fast-forwarding ${mmss((ff.total - ff.left) * DT)} / ${mmss(ff.total * DT)}`, undefined, 0);
   else { $('toast').hidden = true; acc = 0; }
 }
@@ -1505,7 +1543,7 @@ function frame(now: number) {
   else if (!S.paused) {
     acc += dtReal * SPEEDS[S.speedIdx];
     let n = 0;
-    while (acc >= DT && n < 200) { S.rt.step(DT); acc -= DT; n++; }
+    while (acc >= DT && n < 200) { S.rt.step(DT); record(); acc -= DT; n++; }
     if (n >= 200) acc = 0;
     if (measured && pace.step(wall, n * DT, SPEEDS[S.speedIdx])) showSpeed();
   }
@@ -1630,7 +1668,7 @@ if (qGuide) {
 }
 initGuide({
   placePanels,
-  closeOthers: () => { $('p-lines').hidden = $('p-bridge').hidden = $('p-tugs').hidden = $('p-dmg').hidden = $('p-lock').hidden = true; },
+  closeOthers: () => { onlyPanel(null); },
   openMenu: () => { if ($('sheet').hidden) $('b-menu').click(); },
   startExercise,
 });

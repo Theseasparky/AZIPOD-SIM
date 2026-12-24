@@ -27,6 +27,9 @@ export interface Station {
   keydown(k: string): void;
   resize(): void;
   zero(): void;
+  /** What she keeps to herself beside the orders, for a rewind; and her sliders and that, set to the orders put back. */
+  save?(): unknown;
+  load?(kept: unknown): void;
 }
 
 /** The arrows stand in for W, A, S and D on every console. */
@@ -407,6 +410,7 @@ export function buildStation(host: HTMLElement): Station {
     },
     resize() { bench.fit(); for (const c of canvases) c.resize(); },
     zero() { zeroEng(); mid(); for (const t of thr) { t.el.value = '0'; S.cmd[t.key] = 0; } },
+    load() { for (const t of thr) t.el.value = String(Math.round((S.cmd[t.key] ?? 0) * 100)); },
   };
 }
 
@@ -827,11 +831,14 @@ export function buildJetStation(host: HTMLElement): Station {
   const helm = new Helm(all, SHIP.pods[all[0]].jet!.nozzleMax); hc.appendChild(nudged(helm.c, 'ends', 'Nozzles 5°', () => helm.nudge(-5 * DEG), () => helm.nudge(5 * DEG), ['◀', '▶'], ['to port', 'to starboard'])); canvases.push(helm);
   const joy = new JetJoy(); joy.c.hidden = true; hc.appendChild(joy.c); canvases.push(joy);
   const modeB = hc.querySelector('b')!; modeB.style.cursor = 'pointer';
-  const setMode = (m: typeof mode) => {
+  const showMode = (m: typeof mode) => {
     mode = m; modeB.textContent = m === 'joy' ? 'JOYSTICK' : 'TRANSIT'; hc.querySelector('span')!.textContent = m === 'joy' ? 'Joystick' : 'Helm';
     helm.c.hidden = m === 'joy'; joy.c.hidden = m !== 'joy';
-    if (m === 'joy') { joy.fx = joy.fy = joy.nz = 0; } else { for (const l of levers) l.set(0); S.cmd.bt = 0; helm.set(0); }
     requestAnimationFrame(() => { helm.resize(); joy.resize(); });
+  };
+  const setMode = (m: typeof mode) => {
+    showMode(m);
+    if (m === 'joy') { joy.fx = joy.fy = joy.nz = 0; } else { for (const l of levers) l.set(0); S.cmd.bt = 0; helm.set(0); }
     uiTick('detent');
   };
   modeB.onclick = () => setMode(mode === 'joy' ? 'transit' : 'joy');
@@ -890,6 +897,12 @@ export function buildJetStation(host: HTMLElement): Station {
     },
     resize() { bench.fit(); for (const c of canvases) c.resize(); },
     zero() { zero(); mid(); S.cmd.bt = 0; if (btEl) btEl.value = '0'; },
+    save: () => ({ mode, x: joy.fx, y: joy.fy, z: joy.nz }),
+    load(k) {
+      const s = k as { mode: typeof mode; x: number; y: number; z: number } | null;
+      if (s) { showMode(s.mode); joy.fx = s.x; joy.fy = s.y; joy.nz = s.z; }
+      if (btEl) btEl.value = String(Math.round(S.cmd.bt * 100));
+    },
   };
 }
 

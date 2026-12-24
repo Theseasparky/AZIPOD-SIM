@@ -13,11 +13,12 @@ const store = {
 
 let toastTimer = 0;
 /** `closed` runs when the user takes the message away with its × (not when it goes by itself). */
-export function toast(text: string, action?: { label: string; run: () => void }, ms = 6000, closed?: () => void) {
+export function toast(text: string, action?: { label: string; run: () => void }, ms = 6000, closed?: () => void, second?: { label: string; run: () => void }) {
   $('toast-text').textContent = text;
-  const act = $('toast-act') as HTMLButtonElement;
-  act.hidden = !action;
-  if (action) { act.textContent = action.label; act.onclick = () => { $('toast').hidden = true; action.run(); }; }
+  for (const [id, a] of [['toast-act', action], ['toast-act2', second]] as const) {
+    const b = $(id); b.hidden = !a;
+    if (a) { b.textContent = a.label; b.onclick = () => { $('toast').hidden = true; a.run(); }; }
+  }
   $('toast-x').onclick = () => { $('toast').hidden = true; closed?.(); };
   $('toast').hidden = false; delete $('toast').dataset.on;
   clearTimeout(toastTimer);

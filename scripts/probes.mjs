@@ -582,7 +582,7 @@ probe('P3-04d', 'chips: MORE holds four of them under 600 px, the end fades, and
   await p.evaluate(() => { document.querySelector('.chiprow').scrollLeft = 0; document.getElementById('b-3d').click(); }); await p.waitForTimeout(400); ok(await cover('b-cam'), 'the camera chip is out of sight');
   await p.evaluate(() => { document.querySelector('.chiprow').scrollLeft = 1e4; }); await p.waitForTimeout(150); ok(/fade-l/.test(await cls()) && !/fade-r/.test(await cls()), `at the end: ${await cls()}`);
   await p.setViewportSize({ width: 1280, height: 720 }); await p.waitForTimeout(250); ok(await seen() === 4 && !await p.isVisible('#b-more') && !/fade/.test(await cls()), `wide: ${await seen()} ${await cls()}`);
-  ok(await p.evaluate(() => [...document.querySelectorAll('.mapbtns .mb')].filter(b => b.getClientRects().length).map(b => b.id).join().includes('b-follow,b-target,b-lines,b-tugs,b-anchor,b-place')), 'the order on a wide screen');
+  ok(await p.evaluate(() => [...document.querySelectorAll('.mapbtns .mb')].filter(b => b.getClientRects().length).map(b => b.id).join().includes('b-follow,b-target,b-lines,b-tugs,b-anchor,b-place,b-rewind,b-restart')), 'the order on a wide screen');
 });
 
 const chartShare = page => page.evaluate(() => { const L = globalThis.__azb.D.LAY; return (L.trayTop - document.getElementById('hud').getBoundingClientRect().bottom) / innerHeight; });
@@ -795,6 +795,45 @@ probe('P4-04', 'the finger touched gently is “Alongside”, never struck; the 
 probe('P4-04', 'aground: the card, with a way to start again', async open => {
   const p = await open('?scenario=canal'); await p.evaluate(() => { Object.assign(globalThis.__azb.S.rt.state, { n: 600, e: 112, u: 2 }); }); await p.waitForFunction(() => document.getElementById('end-name').textContent === 'Aground', null, { timeout: 15000 });
   const s = await card(p); ok(/^Aground \| She took the ground at \d\.\d kn/.test(s), s); await p.click('#end-again'); await p.waitForFunction(() => !globalThis.__azb.S.rt.aground); await p.waitForTimeout(300); ok(!await card(p), 'still there');
+});
+
+// ---------------------------------------------------------------- P4-05: restart and rewind
+const pose = p => p.evaluate(() => { const s = globalThis.__azb.S.rt.state; return { t: s.t, n: s.n, e: s.e, psi: s.psi, u: s.u }; });
+const stopped = (p, on = true) => p.evaluate(on => { if (globalThis.__azb.S.paused !== on) document.getElementById('b-pause').click(); }, on);
+/** Run on by the simulator itself, as fast as it goes, and by its own loop, so that what is on the tape is what the app put there. */
+const runBy = async (p, s) => { const t = (await pose(p)).t + s; await p.evaluate(() => { globalThis.__azb.S.speedIdx = 3; }); await p.waitForFunction(t => { const { S } = globalThis.__azb; if (S.rt.state.t < t) return false; S.paused = true; return true; }, t, { timeout: 60000, polling: 10 }); };
+probe('P4-05', 'thirty seconds back, the same orders: the same place within half a metre', async open => {
+  const p = await open('?scenario=quai27'); await p.evaluate(() => { const { S } = globalThis.__azb; S.cmd.pods.forEach((x, i) => { x.rpm = 0.5; x.alpha = i ? 0.4 : -0.3; }); S.cmd.bt = 0.6; });
+  await runBy(p, 45); await p.evaluate(() => { globalThis.at = JSON.stringify(globalThis.__azb.S.cmd); }); const end = await pose(p);
+  await p.evaluate(() => { const { S } = globalThis.__azb; S.cmd.pods.forEach(x => (x.rpm = -0.2)); S.cmd.bt = 0; });       // other orders since: those of then come back
+  await p.click('#b-rewind'); await p.waitForSelector('#p-replay:not([hidden])'); const back = await pose(p); ok(Math.abs(end.t - 30 - back.t) < 0.6, `${end.t} → ${back.t}`); ok(await p.evaluate(() => JSON.stringify(globalThis.__azb.S.cmd) === globalThis.at), 'orders'); ok(+(await p.inputValue('#bt')) === 60, 'the thruster slider');
+  ok(/^30 s back, 00:\d\d$/.test(await p.textContent('#rw-at')), await p.textContent('#rw-at')); await p.click('#rw-go'); ok(!(await state(p)).paused, 'still held'); ok(!await p.isVisible('#p-replay'), 'panel');
+  await p.evaluate(t => { const { S } = globalThis.__azb; S.paused = true; while (S.rt.state.t < t - 0.001) S.rt.step(); }, end.t); const again = await pose(p); const d = Math.hypot(again.n - end.n, again.e - end.e); ok(d < 0.5, `${d} m`); ok(Math.abs(again.psi - end.psi) < 1e-3, 'heading');
+});
+probe('P4-05', 'the slider shows any moment; × and Escape put her back where she was', async open => {
+  const p = await open('?scenario=quai27'); await runBy(p, 40); const end = await pose(p); await p.click('#b-rewind'); const min = +(await p.getAttribute('#rw', 'min')); ok(min <= -38 && min >= -46, `reach ${min}`);
+  for (const v of [-10, -35, -1]) { await p.fill('#rw', String(v)); const q = await pose(p); ok(Math.abs(q.t - end.t - v) < 0.6, `${v}: ${q.t - end.t}`); } ok(await p.isDisabled('#b-pause'), 'PAUSE'); await p.click('#rw-x'); let q = await pose(p); ok(diff(q, end) === '', diff(q, end)); ok((await state(p)).paused, 'she was stopped');
+  await p.click('#b-rewind'); ok((await pose(p)).t < end.t - 20, 'not back'); await p.keyboard.press('Escape'); q = await pose(p); ok(diff(q, end) === '', 'Escape'); await p.click('#b-rewind'); await p.click('#b-lines'); ok(await p.isVisible('#p-lines') && !await p.isVisible('#p-replay'), 'one panel'); q = await pose(p); ok(diff(q, end) === '', 'another panel');
+});
+probe('P4-05', 'RESTART, the chip and the key: the clock at 0 and the start pose', async open => {
+  const p = await open('?scenario=quai27'); await stopped(p); await p.evaluate(() => { const s = globalThis.__azb.S.rt.state; globalThis.p0 = [globalThis.__azb.S.sc.start.n, globalThis.__azb.S.sc.start.e]; void s; });
+  const fresh = () => p.waitForFunction(() => { const s = globalThis.__azb.S.rt.state; return s.t < 2 && Math.hypot(s.n - globalThis.p0[0], s.e - globalThis.p0[1]) < 5; }, null, { timeout: 10000 });
+  await run(p, 60); await p.click('#b-restart'); await fresh(); await run(p, 20); await p.keyboard.press('r'); await fresh(); await stopped(p); await run(p, 60);
+  await p.keyboard.press('r'); await p.waitForTimeout(200); ok((await pose(p)).t > 50, 'a slip of the finger'); ok(/Press R once more/.test(await toastText(p)), await toastText(p)); await p.keyboard.press('r'); await fresh();
+});
+probe('P4-05', 'R is hers on a console that has it; Shift+R restarts', async open => {
+  const p = await open('?scenario=ice'); const own = await p.evaluate(() => globalThis.__azb.S.rt.spec.pods.length); await stopped(p); await run(p, 10); const a = await pose(p); await p.keyboard.press('r'); await p.waitForTimeout(300); const b = await pose(p); if (own > 2) ok(b.t >= a.t, 'restarted'); else ok(b.t < 3, 'did not');
+  const q = await open('?scenario=quai27'); await stopped(q); await run(q, 10); await q.keyboard.press('Shift+R'); await q.waitForFunction(() => globalThis.__azb.S.rt.state.t < 3);
+});
+probe('P4-05', 'every card on trouble offers both ways back; Rewind 30 s takes her off the bank', async open => {
+  const p = await open('?scenario=canal'); await runBy(p, 35); await p.evaluate(() => { Object.assign(globalThis.__azb.S.rt.state, { n: 600, e: 112, u: 1 }); globalThis.__azb.S.paused = false; }); await p.waitForFunction(() => document.getElementById('end-name').textContent === 'Aground' && !document.getElementById('end').hidden, null, { timeout: 15000 });
+  ok(await p.isVisible('#end-back') && await p.isVisible('#end-again') && !await p.isVisible('#end-next'), 'buttons'); ok(await p.evaluate(() => document.getElementById('b-pause').nextElementSibling.id === 'b-restart'), 'RESTART up front'); await p.click('#end-back');
+  await p.waitForFunction(() => !globalThis.__azb.S.rt.aground && document.getElementById('end').hidden, null, { timeout: 5000 }); await p.waitForFunction(() => document.getElementById('b-pause').nextElementSibling.id !== 'b-restart'); ok(/s back/.test(await toastText(p)), 'toast');
+});
+probe('P4-05', 'at every size the rewind panel is whole and clear of the controls', async open => {
+  const p = await open('?scenario=quai27'); await runBy(p, 40); await p.evaluate(() => document.getElementById('b-rewind').click()); await p.waitForSelector('#p-replay:not([hidden])');
+  for (const [width, height] of SIZES) { await p.setViewportSize({ width, height }); await p.waitForTimeout(300); const b = await p.evaluate(() => { const r = document.getElementById('p-replay').getBoundingClientRect(), t = document.querySelector('.tray').getBoundingClientRect(), g = document.getElementById('rw-go').getBoundingClientRect(); return { r: [r.left, r.top, r.right, r.bottom].map(Math.round), h: document.getElementById('p-replay').hidden, sh: document.getElementById('p-replay').scrollHeight - document.getElementById('p-replay').clientHeight, go: Math.round(g.bottom), top: Math.round(t.top), w: innerWidth, H: innerHeight }; });
+    ok(!b.h && b.r[0] >= 0 && b.r[2] <= b.w && b.r[1] >= 0 && b.sh <= 1 && b.go <= b.r[3] + 1, `${width}×${height}: ${JSON.stringify(b)}`); }
 });
 
 // ---------------------------------------------------------------- run them, a few pages at a time

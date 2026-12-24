@@ -20,3 +20,11 @@ export function initChips() {
   const ro = new ResizeObserver(fade); for (const e of [row, ...row.children]) ro.observe(e);     // a chip that comes or goes changes its own size
   place();
 }
+
+/** RESTART comes out of the row's end, beside PAUSE and lit, while she is aground or lost. */
+let front = false;
+export function restartUpFront(on: boolean) {
+  if (on === front) return; front = on;
+  const b = $('b-restart'); b.classList.toggle('on', on);
+  if (on) $('b-pause').after(b); else $('b-rewind').after(b);
+}
