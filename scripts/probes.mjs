@@ -842,6 +842,11 @@ probe('P4-05', 'at every size the rewind panel is whole and clear of the control
     ok(fine(b), `${width}×${height}: ${JSON.stringify(b)}`); }
 });
 
+probe('P4-05', 'the message about a lost ship, with two things to do, is whole at every size', async open => {
+  const p = await open('?scenario=quai27'); await p.evaluate(() => { globalThis.__azb.S.rt.damage.lost = 'capsized'; }); await p.waitForFunction(() => !document.getElementById('toast').hidden && !document.getElementById('toast-act2').hidden, null, { timeout: 15000 });
+  for (const [width, height] of SIZES) { await p.setViewportSize({ width, height }); let b; for (let k = 0; k < 12; k++) { await p.waitForTimeout(250); b = await p.evaluate(() => { const r = id => document.getElementById(id).getBoundingClientRect(), t = r('toast'); return { out: ['toast-text', 'toast-act', 'toast-act2', 'toast-x'].filter(i => { const q = r(i); return q.left < t.left || q.right > t.right || q.top < t.top || q.bottom > t.bottom; }), on: t.left >= 0 && t.right <= innerWidth && t.top >= 0 && t.bottom <= innerHeight, lines: Math.round(r('toast-text').height / 20), hidden: document.getElementById('toast').hidden }; }); if (!b.out.length && b.on) break; } ok(!b.out.length && b.on && b.lines <= 3 && !b.hidden, `${width}×${height}: ${JSON.stringify(b)}`); }
+});
+
 // ---------------------------------------------------------------- P4-06: help inside the simulator
 const sheetKeys = p => p.evaluate(() => [...document.querySelectorAll('#help-body h3')].find(h => /^Keys for the/.test(h.textContent)).nextElementSibling.textContent);
 probe('P4-06', 'every chip says what it does and its key, to the eye and to the ear alike', async open => {
