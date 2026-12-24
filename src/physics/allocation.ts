@@ -65,6 +65,32 @@ export function allocate(spec: ShipSpec, st: ShipState, joy: JoyInput, btEff: nu
   void st;
 }
 
+/** What the joystick's control loops see of a noisy state estimate: speed, heading and rate of turn through a low-pass
+ *  filter of T seconds, and no rate of turn at all below what the rate gyro's noise makes of a ship lying still. */
+export function calmEst(prev: Est | null, est: Est, dt: number, T: number): Est {
+  if (!prev) return { ...est };
+  const k = Math.min(1, dt / T), f = (a: number, b: number) => a + (b - a) * k;
+  return { ...est, u: f(prev.u, est.u), v: f(prev.v, est.v), r: f(prev.r, est.r), psi: wrapAngle(prev.psi + wrapAngle(est.psi - prev.psi) * k) };
+}
+/** Filter time [s]: 2 s, less on a short ship, whose heading loop is quick and would start to swing her. */
+export const joyFilterT = (L: number) => Math.min(2, L / 130);
+/** Rate of turn the filtered rate gyro cannot tell from none [rad/s], about 1.4 °/min. */
+export const JOY_RATE_DEAD = 0.0004;
+export const deadzone = (x: number, w: number) => Math.sign(x) * Math.max(0, Math.abs(x) - w);
+
+const AZ_HOLD = 10 * Math.PI / 180, BT_DEAD = 0.03, BT_RATE = 0.5;
+/** Keep the joystick's orders from following noise: a pod keeps its azimuth until the wanted one is 10° away (or
+ *  while it has next to nothing to do, when the direction means nothing) and gives the part of the thrust that
+ *  lies along it; the bow thruster is left alone for less than 3 % of its thrust, and its order moves at 50 % a second. */
+export function steadyOrders(prev: Command, cmd: Command, dt: number) {
+  cmd.pods.forEach((c, i) => {
+    const d = wrapAngle(c.alpha - prev.pods[i].alpha), T = c.rpm * c.rpm;
+    if (Math.abs(d) < AZ_HOLD || T < 0.03) { c.alpha = prev.pods[i].alpha; c.rpm = Math.sqrt(Math.max(0, T * Math.cos(d))); }
+  });
+  const want = cmd.bt * cmd.bt < BT_DEAD ? 0 : cmd.bt, mx = BT_RATE * dt;
+  cmd.bt = prev.bt + Math.max(-mx, Math.min(mx, want - prev.bt));
+}
+
 /** Weighted minimum-norm forces for a stick order: [Fx1, Fy1, Fx2, Fy2, Fbow]. */
 function solveForces(spec: ShipSpec, joy: JoyInput, btEff: number) {
   const lim = joyLimits(spec, btEff);

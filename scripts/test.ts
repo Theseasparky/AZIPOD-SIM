@@ -1892,6 +1892,38 @@ console.log('lines on both sides');
   });
 }
 
+console.log('joystick on noisy sensors');
+{
+  const hold = (id: string, x: number, mode: 'real' | 'ideal') => {
+    setShip(id); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
+    const st = makeState(ACTIVE, 0, 0, 0, 0), cmd: Cmd = { pods: ACTIVE.pods.map(() => ({ alpha: 0, rpm: 0 })), bt: 0 };
+    const rt = new Runtime(ACTIVE, st, cmd, calm, { obstacles: [], fenders: [], bollards: [], depthAt: () => Infinity });
+    rt.sensors.mode = mode; rt.setLever('joy'); rt.joy = { x, y: 0, r: 0 };
+    const far = st.pods.map(p => p.alpha), dir = st.pods.map(() => 0), turns = st.pods.map(() => 0);
+    let signs = 0, last = 0, travel = 0, was = 0;
+    for (let i = 0; i < 100 * 20; i++) {
+      rt.step();
+      st.pods.forEach((p, k) => {                                // a reversal: more than 3° back from the farthest point
+        const d = Math.atan2(Math.sin(p.alpha - far[k]), Math.cos(p.alpha - far[k]));
+        if (Math.sign(d) === dir[k] || (!dir[k] && Math.abs(d) > 3 * DEG)) { dir[k] = Math.sign(d); far[k] = p.alpha; }
+        else if (dir[k] && Math.abs(d) > 3 * DEG) { turns[k]++; dir[k] = Math.sign(d); far[k] = p.alpha; }
+      });
+      travel += Math.abs(cmd.bt - was); was = cmd.bt;
+      const g = Math.sign(cmd.bt); if (g && last && g !== last) signs++; if (g) last = g;
+    }
+    return { turns, signs, travel, v: st.v / KN, psi: st.psi / DEG };
+  };
+  for (const id of ['spirit', 'lady', 'becancour']) test(`${id}: stick hard to starboard for 100 s: the pods do not hunt and the bow thruster never changes side`, () => {
+    const a = hold(id, 1, 'real'), b = hold(id, 1, 'ideal');
+    assert.ok(a.turns.every(n => n <= 2) && a.signs === 0, JSON.stringify(a));
+    assert.ok(Math.abs(a.v - b.v) < 0.1 && Math.abs(a.psi - b.psi) < 1, `moves as with ideal sensors: ${JSON.stringify([a, b])}`);
+  });
+  test('stick centred in auto heading: the thruster is not worked by sensor noise', () => {
+    const a = hold('spirit', 0, 'real');
+    assert.ok(a.travel < 4 && a.signs <= 2 && Math.abs(a.psi) < 0.5, JSON.stringify(a));
+  });
+}
+
 console.log('ship fenders and a start chosen on the chart');
 import { hullPointNear, SHIP_FENDER_SIZES } from '../src/physics/contact';
 import { safeStart, startDepthOk } from '../src/scenarios';

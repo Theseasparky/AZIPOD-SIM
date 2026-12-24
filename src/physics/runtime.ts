@@ -8,7 +8,7 @@ import { Damage, Hit } from './damage';
 import type { WinchMode } from './mooring';
 import { MooringLine, Tug, LINE, lineSide, makeLines, makeTugs, passLine, tugEngaged, tugForces, updateTugs, updateWinches } from './mooring';
 import { type Anchor, type Seabed, type WindlassMode, anchorGear, orderAnchor, stepAnchor } from './anchor';
-import { DPState, JoyInput, allocate, dpForces, joyLimits } from './allocation';
+import { DPState, Est, JOY_RATE_DEAD, JoyInput, allocate, calmEst, deadzone, dpForces, joyFilterT, joyLimits, steadyOrders } from './allocation';
 import { Sensors } from './sensors';
 import { isPod } from './units/kinds';
 import { Escort, EscortSetup } from './escort';
@@ -73,6 +73,7 @@ export class Runtime {
   lever: LeverMode = 'twin';
   joy: JoyInput = { x: 0, y: 0, r: 0 };
   private hdgLatched = false;                     // auto heading: the heading to keep has been taken
+  private joyEst: Est | null = null;              // the state estimate the joystick's loops work on, filtered
   dp: DPState = { hdgHold: false, posHold: false, psiRef: 0, nRef: 0, eRef: 0 };
   bank = { X: 0, Y: 0, N: 0, side: 0, clear: Infinity };
   wash: ReturnType<typeof washReflection> = { X: 0, Y: 0, N: 0, hits: [] };
@@ -327,7 +328,11 @@ export class Runtime {
       const uc = Math.cos(st.psi) * cur[0] + Math.sin(st.psi) * cur[1];
       const btEff = thrusterEff(st.u - uc);
       const lim = joyLimits(spec, btEff);
-      const d = dpForces(spec, this.model.h.M[0], this.model.h.M[8], this.sensors.out.est, { ...this.dp, hdgHold: false }, lim);   // position; heading below
+      // sensor noise is filtered out of the loops and out of the orders; ideal sensors have none
+      const noisy = this.sensors.mode !== 'ideal';
+      const est = this.joyEst = noisy ? calmEst(this.joyEst, this.sensors.out.est, dt, joyFilterT(spec.L)) : this.sensors.out.est;
+      const was: Command | null = noisy ? { pods: this.cmd.pods.map(p => ({ alpha: p.alpha, rpm: p.rpm })), bt: this.cmd.bt } : null;
+      const d = dpForces(spec, this.model.h.M[0], this.model.h.M[8], est, { ...this.dp, hdgHold: false }, lim);   // position; heading below
       const j = this.joy;
       // touching the stick moves the DP reference: the operator is in charge
       if (this.dp.posHold && (Math.abs(j.x) > 0.05 || Math.abs(j.y) > 0.05)) this.setPosHold(true);
@@ -337,18 +342,18 @@ export class Runtime {
       // Off, the stick is a plain force order and she swings as the hull and thrusters dictate.
       let yaw = j.r;
       if (this.dp.hdgHold) {
-        const est = this.sensors.out.est;
         if (Math.abs(j.r) > 0.05) this.hdgLatched = false;
         else {
           if (!this.hdgLatched && Math.abs(est.r) < 0.2 * DEG) { this.dp.psiRef = est.psi; this.hdgLatched = true; }
           const k = JOY_RATE_GAIN / spec.L, dPsi = this.hdgLatched ? wrapAngle(est.psi - this.dp.psiRef) : 0;
-          yaw = -this.model.h.M[8] * (k * est.r + JOY_HDG_W * JOY_HDG_W * dPsi) / lim.N;
+          yaw = -this.model.h.M[8] * (k * (noisy ? deadzone(est.r, JOY_RATE_DEAD) : est.r) + JOY_HDG_W * JOY_HDG_W * dPsi) / lim.N;
         }
       }
       // in auto heading, heading comes before sway: the sideways push gives way when the bow thruster cannot balance it
       allocate(spec, st, { x: c(j.x + d.Y), y: c(j.y + d.X), r: c(yaw) }, btEff, this.cmd, this.dp.hdgHold);
+      if (was) steadyOrders(was, this.cmd, dt);
       this.cmd.mode = 'twin';
-    } else this.cmd.mode = this.lever === 'joy' ? 'twin' : this.lever;
+    } else { this.joyEst = null; this.cmd.mode = this.lever === 'joy' ? 'twin' : this.lever; }
     if (this.dps) {
       const uc = Math.cos(st.psi) * cur[0] + Math.sin(st.psi) * cur[1];
       const btEff = thrusterEff(st.u - uc);
