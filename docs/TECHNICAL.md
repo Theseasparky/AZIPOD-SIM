@@ -251,6 +251,8 @@ npm run golden       # Azipod ships bit-identical to the reference
 npm run trials       # IMO-style sea trials in the terminal
 npm run validate     # 277 m stopping-test comparison
 npm run build:all    # dist/ = PWA + shipshape-offline.html (also kept at the old name, azipod-bridge-offline.html)
+npm run a11y         # accessibility check of the built app and pages, in a browser
+npm run probes       # the built app in a browser: saved settings, keys, pausing, grounding (after a build)
 npm run guide:dossier  # rewrite docs/TRAINING-CLAIMS.md after changing a training-guide card
 ```
 
