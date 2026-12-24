@@ -133,6 +133,7 @@ function loadScenario(sc: Scenario, at?: { n: number; e: number; psi: number; kn
       tugSide: !takesTugs(SHIP) || !sc.tugSide ? undefined : S.berth.pick?.sc === sc.id ? (-S.berth.pick.side as -1 | 1) : sc.tugSide });
   if (sc.linesBoth) S.rt.setMooringSide(0);
   if (sc.moored && !at && !mine && s0.moved < 1) S.rt.moor();
+  if (sc.thrusters === false && SHIP.station === 'yacht') S.rt.thrusters = false;
   S.rt.sensors.mode = S.sensMode;
   loadShipFenders();                                      // the fenders this device hangs over her side
   if (sc.escort) S.rt.attachEscort(sc.escort, SHIPS[sc.escort.ship]);

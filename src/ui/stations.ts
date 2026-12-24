@@ -393,10 +393,19 @@ export function buildStation(host: HTMLElement): Station {
   // buttons
   const bc = cell('', '', 'btns');
   const programme = units.some(([p]) => p.shaft!.prop.cpp?.program);
-  bc.innerHTML = `<button class="cb warn" data-a="stop">${cpp ? 'ZERO PITCH' : 'STOP'}</button><button class="cb" data-a="mid">MIDSHIPS</button>${cpp && !programme ? '<button class="cb" data-a="comb">CONST RPM</button>' : ''}${telegraph ? '<button class="cb" data-a="limits" aria-pressed="false" title="Lifts the engine load programme: above 80 % rpm she then answers an ahead order in seconds, not minutes">CANCEL LIMITS</button>' : ''}${SHIP.rotors ? '<button class="cb on" data-a="rotor">ROTORS ON</button>' : ''}`;
+  bc.innerHTML = `<button class="cb warn" data-a="stop">${cpp ? 'ZERO PITCH' : 'STOP'}</button><button class="cb" data-a="mid">MIDSHIPS</button>${cpp && !programme ? '<button class="cb" data-a="comb">CONST RPM</button>' : ''}${telegraph ? '<button class="cb" data-a="limits" aria-pressed="false" title="Lifts the engine load programme: above 80 % rpm she then answers an ahead order in seconds, not minutes">CANCEL LIMITS</button>' : ''}${SHIP.rotors ? '<button class="cb on" data-a="rotor">ROTORS ON</button>' : ''}${shift && thr.length ? '<button class="cb" data-a="thr"></button>' : ''}`;
   bc.append(bench.button);
   const rotB = bc.querySelector('[data-a=rotor]') as HTMLButtonElement | null;
   if (rotB) rotB.onclick = () => { const m = S.rt.model; m.rotorsOn = !m.rotorsOn; rotB.textContent = m.rotorsOn ? 'ROTORS ON' : 'ROTORS OFF'; rotB.classList.toggle('on', m.rotorsOn); uiTick('detent'); };
+  // the thrusters' power switch: off, their sliders and keys are dead, and look it
+  const thrB = bc.querySelector('[data-a=thr]') as HTMLButtonElement | null;
+  let powered: boolean | null = null;
+  const showPower = () => {
+    if (!thrB || powered === S.rt.thrusters) return;
+    powered = S.rt.thrusters; thrB.textContent = `THRUSTERS ${powered ? 'ON' : 'OFF'}`; thrB.setAttribute('aria-pressed', String(powered)); thrB.classList.toggle('on', powered);
+    for (const t of thr) { if (!powered) t.el.value = '0'; t.el.closest('.btwrap')!.querySelectorAll<HTMLInputElement | HTMLButtonElement>('input, button').forEach(e => (e.disabled = !powered)); }
+  };
+  if (thrB) thrB.onclick = () => { S.rt.thrusters = !S.rt.thrusters; showPower(); uiTick('detent'); };
   const combB = bc.querySelector('[data-a=comb]') as HTMLButtonElement | null;
   if (combB) {
     combinator = false;
@@ -422,6 +431,7 @@ export function buildStation(host: HTMLElement): Station {
     root: host,
     draw() { for (const c of canvases) c.draw(); },
     update() {
+      showPower();
       if (limB) { const on = lifted(); if (limB.classList.contains('on') !== on) { limB.classList.toggle('on', on); limB.setAttribute('aria-pressed', String(on)); } }
       const rows: string[] = [];
       for (const [p, i] of units) {
@@ -449,7 +459,7 @@ export function buildStation(host: HTMLElement): Station {
       if (helm) { if (held(keys, 'a')) helm.nudge(-20 * DEG * dt); if (held(keys, 'd')) helm.nudge(20 * DEG * dt); }
       for (const t of thr) {
         const [l, r] = t.key === 'bt' ? ['q', 'e'] : ['z', 'c'];
-        if (keys.has(l) || keys.has(r)) { S.cmd[t.key] = Math.max(-1, Math.min(1, (S.cmd[t.key] ?? 0) + (keys.has(r) ? 1 : -1) * 0.8 * dt)); t.el.value = String(Math.round((S.cmd[t.key] ?? 0) * 100)); }
+        if (S.rt.thrusters && (keys.has(l) || keys.has(r))) { S.cmd[t.key] = Math.max(-1, Math.min(1, (S.cmd[t.key] ?? 0) + (keys.has(r) ? 1 : -1) * 0.8 * dt)); t.el.value = String(Math.round((S.cmd[t.key] ?? 0) * 100)); }
       }
       if (!telegraph && (held(keys, 'w') || held(keys, 's'))) for (const l of levers) {
         const lv = l as PitchLever;

@@ -339,9 +339,13 @@ export class Runtime {
     this.alert('Simulation reset: invalid state', 'heavy');
   }
 
+  /** Bow and stern thruster have their power (a boat's switch): without it their orders go nowhere. */
+  thrusters = true;
+
   step(dt = DT) {
     const st = this.state, spec = this.spec;
     if (!finiteState(st)) this.restore();
+    if (!this.thrusters) { this.cmd.bt = 0; if (this.cmd.sbt) this.cmd.sbt = 0; }
     const cur = this.env.current(st.n, st.e);
     const wind = this.wind();
     this.sensors.step(st, dt, cur, wind);

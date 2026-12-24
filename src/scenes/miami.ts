@@ -13,7 +13,7 @@ export const MIAMI = {
   landHeight: 2.5, zoom: 0.45,
   chart: 'miami', area: 'miami', tide: 0.3,
   // Terminal V (Virgin Voyages): Berth H(V), starboard side to, bow to the turning basin
-  berthRef: { match: /H\(V\)/, side: 1 as const, along: 146 },     // stern just inside the dredged pocket, bow over the basin
+  berthRef: { match: /H\(V\)/, side: 1 as const, along: 141 },     // the charted face is 225 m: her stern just inside the dredged pocket, her bow out over the basin, and her head line still reaches
   needsData: true,
 };
 

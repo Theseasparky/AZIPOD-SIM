@@ -103,6 +103,7 @@ export interface Scenario {
   berthName?: string;                             // what the berth is called (a marina slot is no charted face)
   linesBoth?: boolean;                            // rig lines from both sides (Mediterranean moor, a slip between pilings)
   moored?: boolean;                               // she starts with her lines fast
+  thrusters?: false;                              // a boat's thrusters are switched off at the start
 }
 
 // Hull-on-structure: stiff while loading, little stored energy returned (plating crush) → e ≈ 0.2

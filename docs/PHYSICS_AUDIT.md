@@ -85,35 +85,41 @@ Reported: on the Paspaley Pearl the joystick seemed to work backwards, and she w
 
 ## Fleet trials after the audit
 
-Deep, calm water, from full speed. Turning at hard over (35°; 45° for the Voith tractor), crash stop full astern (pods swung outward on pod ships).
+Deep, calm water, from full speed. Turning at hard over (35°; 45° for the Voith tractor), crash stop full astern (pods swung outward on pod ships). Written by `npm run fleet-table` from the ships and the trials as they are now; `npm test` fails if they no longer agree. The boats of 40 to 90 ft are far outside what the IMO criteria are for: their figures are here so a change in them is seen.
 
+<!-- fleet: npm run fleet-table -->
 | Ship | L (m) | Speed | Advance | Tactical diam. | 10/10 1st overshoot | Crash stop (track reach) | Pivot point (from bow) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| MV Bécancour | 130 | 16.6 kn | 2.85 L | 3.52 L | 1.9° | 2.56 L | 0.11 L |
-| Lady-class 278 m | 250 | 22.4 kn | 2.24 L | 2.22 L | 2.6° | 2.24 L | 0.05 L (pivot) |
-| Spirit-class 293 m | 260.6 | 23.6 kn | 2.63 L | 3.38 L | 1.5° | 2.15 L | 0.12 L |
-| VLCC · KVLCC2 hull | 320 | 15.8 kn | 3.60 L | 3.71 L | 5.8° | 14.37 L | 0.11 L |
-| VLCC · KVLCC2 hull, ballast | 320 | 17.2 kn | 3.81 L | 4.32 L | 2.1° | 13.20 L | −0.03 L |
-| Container 3600 TEU · KCS hull | 230 | 25.0 kn | 3.62 L | 4.07 L | 3.6° | 12.45 L | 0.17 L |
-| Panamax bulk carrier | 222 | 15.7 kn | 4.01 L | 4.47 L | 3.5° | 16.08 L | 0.14 L |
-| Container 24 000 TEU | 383 | 22.8 kn | 3.81 L | 4.37 L | 3.0° | 14.80 L | 0.13 L |
-| LNG carrier 174 000 m³ | 285 | 18.6 kn | 3.27 L | 3.56 L | 2.9° | 14.66 L | 0.07 L |
+| MV Bécancour | 130 | 16.6 kn | 2.86 L | 3.54 L | 1.9° | 2.79 L | 0.11 L |
+| Lady-class 278 m | 250 | 22.4 kn | 2.25 L | 2.24 L | 2.6° | 2.44 L | 0.04 L |
+| Spirit-class 293 m | 260.6 | 23.6 kn | 2.64 L | 3.40 L | 1.5° | 2.35 L | 0.12 L |
+| VLCC · KVLCC2 hull | 320 | 15.4 kn | 3.44 L | 3.56 L | 5.5° | 10.37 L | 0.11 L |
+| VLCC · KVLCC2 hull, ballast | 320 | 17.2 kn | 3.31 L | 3.64 L | 2.4° | 9.90 L | 0.23 L |
+| Container 3600 TEU · KCS hull | 230 | 25.0 kn | 3.62 L | 4.07 L | 3.6° | 9.24 L | 0.17 L |
+| Panamax bulk carrier | 222 | 15.7 kn | 4.01 L | 4.47 L | 3.5° | 11.64 L | 0.14 L |
+| Container 24 000 TEU | 383 | 22.8 kn | 3.81 L | 4.37 L | 3.0° | 11.21 L | 0.13 L |
+| LNG carrier 174 000 m³ · twin skeg | 285 | 18.6 kn | 3.27 L | 3.56 L | 2.9° | 11.21 L | 0.07 L |
 | Ro-Pax ferry · twin CPP | 186 | 23.6 kn | 2.77 L | 3.09 L | 2.8° | 2.89 L | 0.11 L |
 | Cruise ship · twin screw | 233 | 21.5 kn | 3.03 L | 3.36 L | 2.9° | 4.58 L | 0.11 L |
-| ASD tug | 29 | 13.8 kn | 2.33 L | 1.72 L | 6.6° | 1.45 L | 0.10 L |
-| Voith tractor tug | 29.5 | 11.8 kn | 7.67 L | 14.64 L | 0.6° | 1.00 L | 0.93 L |
-| Rotor tug | 30 | 13.4 kn | 2.37 L | 2.29 L | 4.6° | 1.39 L | 0.29 L |
-| Fast ferry (nozzles 30°) | 63 | 36.9 kn | 4.20 L | 5.17 L | 2.4° | 1.89 L | – |
-| Platform supply vessel | 81 | 13.7 kn | 2.48 L | 2.51 L | 5.1° | 2.95 L | 0.21 L |
-| Anchor-handling tug supply | 72 | 16.3 kn | 2.33 L | 2.22 L | 7.1° | 2.54 L | 0.14 L |
-| Icebreaker · 3 Azipods | 96 | 16.7 kn | 2.32 L | 2.42 L | 4.1° | 1.76 L | 0.17 L |
-| Push convoy | 190 | 7.0 kn | 1.49 L | 1.49 L | 2.8° | 1.35 L | 0.69 L (transfer) |
-| Frigate · DTMB 5415 hull | 142 | 28.8 kn | 1.97 L | 2.20 L | 6.0° | 2.28 L | 0.96 L (transfer) |
-| Superyacht | 80 | 20.4 kn | 2.57 L | 2.60 L | 4.7° | 4.29 L | 0.17 L |
-| Bulk carrier · rotor sails | 222 | 15.7 kn | 4.01 L | 4.47 L | 3.5° | 16.08 L | 0.14 L |
-| Paspaley Pearl | 47 | 12.6 kn | 2.41 L | 2.73 L | 2.9° | 1.89 L | 0.18 L |
-| CB Baltic, laden | 177.4 | 13.5 kn | 3.63 L | 3.80 L | 3.4° | 8.84 L | 0.11 L |
-| CB Baltic, ballast | 177.4 | 13.9 kn | 3.51 L | 3.49 L | 3.2° | 5.72 L | 0.08 L |
+| ASD tug 32 m · 80 t | 29 | 13.8 kn | 2.33 L | 1.72 L | 6.6° | 1.45 L | 0.10 L |
+| Voith tractor tug 31 m · 70 t | 29.5 | 11.8 kn | 2.59 L | 3.40 L | 3.5° | 1.00 L | 0.65 L |
+| Rotor tug 32 m · 80 t | 30 | 13.4 kn | 2.37 L | 2.29 L | 4.6° | 1.40 L | 0.29 L |
+| Fast ferry 70 m · 36 kn | 63 | 36.9 kn | 4.20 L | 5.17 L | 2.4° | 1.89 L | – |
+| Platform supply vessel 88 m · DP2 | 81 | 13.7 kn | 2.48 L | 2.51 L | 5.1° | 3.00 L | 0.21 L |
+| Anchor-handling tug supply 80 m · DP2 | 72 | 16.3 kn | 2.33 L | 2.22 L | 7.1° | 2.54 L | 0.14 L |
+| Icebreaker 110 m · 3 Azipods | 96 | 16.7 kn | 2.32 L | 2.42 L | 4.1° | 1.77 L | 0.17 L |
+| Push convoy · 4 barges, 193 m | 190 | 7.0 kn | 2.07 L | 1.49 L | 2.8° | 1.35 L | 0.36 L |
+| Frigate · DTMB 5415 hull | 142 | 28.8 kn | 1.97 L | 2.20 L | 6.0° | 2.28 L | 0.33 L |
+| Superyacht 90 m · twin screw | 80 | 20.4 kn | 2.57 L | 2.60 L | 4.7° | 4.29 L | 0.17 L |
+| Bulk carrier · 4 rotor sails | 222 | 15.7 kn | 4.01 L | 4.47 L | 3.5° | 11.64 L | 0.14 L |
+| Paspaley Pearl · 53.5 m expedition yacht | 47 | 12.6 kn | 2.40 L | 2.72 L | 3.1° | 2.41 L | 0.18 L |
+| CB Baltic · 38 000 dwt tanker | 177.43 | 13.5 kn | 3.63 L | 3.80 L | 3.4° | 8.84 L | 0.11 L |
+| CB Baltic · ballast | 177.43 | 13.9 kn | 3.51 L | 3.49 L | 3.2° | 5.72 L | 0.08 L |
+| Motor yacht 40 ft · twin shaft | 10.6 | 20.8 kn | 3.71 L | 2.25 L | 24.6° | 6.30 L | 0.14 L |
+| Motor yacht 50 ft · twin shaft | 13.2 | 22.7 kn | 3.53 L | 2.18 L | 21.8° | 6.36 L | 0.15 L |
+| Motor yacht 90 ft · twin shaft | 23.5 | 29.2 kn | 3.32 L | 2.41 L | 17.2° | 6.90 L | 0.18 L |
+| Trawler 42 ft · twin shaft | 11.6 | 18.7 kn | 3.79 L | 2.08 L | 28.9° | 7.25 L | 0.13 L |
+<!-- /fleet -->
 
 IMO MSC.137(76) limits, where they apply: advance < 4.5 L, tactical diameter < 5 L, 10/10 first overshoot 10–20° depending on L/V, crash stop < 15 L.
 

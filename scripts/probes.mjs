@@ -1578,7 +1578,7 @@ probe('P6-07', 'another wind set from the menu is on the readouts at once, while
   await p.keyboard.press('Space'); await p.waitForTimeout(300); await set(25); await p.waitForTimeout(500); t = await says(); ok(/^Wind \d{3}° 2[456] kn, rel/.test(t), `held: ${t}`);
 });
 
-// ---------------------------------------------------------------- P7-01: the places
+// ---------------------------------------------------------------- P7-01, P7-02: the places
 probe('P7-01', 'the marina places open quietly: no contact called out in the first ten seconds, the levers in neutral where she starts stopped', async open => {
   for (const id of ['mbm-practice', 'dk-pile', 'aci-pier', 'aci-sternto']) {
     const p = await open(`?scenario=${id}`); await p.waitForFunction(i => globalThis.__azb.S.sc.id === i, id); let t = 0; const heard = new Set();
@@ -1596,6 +1596,25 @@ probe('P7-01', 'Dinner Key: she starts on her lines and stays there; let go, she
   const p = await open('?scenario=dk-shift'); await p.waitForFunction(() => globalThis.__azb.S.sc.id === 'dk-shift'); const fast = () => p.evaluate(() => globalThis.__azb.S.rt.lines.filter(l => l.state === 'fast').length), n = await fast(); ok(n >= 4, `${n} lines fast`);
   const at = () => p.evaluate(() => { const s = globalThis.__azb.S.rt.state; return [s.n, s.e]; }), a = await at(); await run(p, 40); const b = await at(); ok(Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.3, `moved ${Math.hypot(b[0] - a[0], b[1] - a[1])} m`); ok(await p.evaluate(() => !globalThis.__azb.S.rt.contactLog.length), 'touched');
   ok(/on her lines/.test(await p.evaluate(() => globalThis.__azb.S.sc.brief)), 'the brief'); await p.evaluate(() => { const r = globalThis.__azb.S.rt; r.lines.forEach((l, i) => l.state === 'fast' && r.letGo(i)); }); ok(await fast() === 0, 'still fast');
+});
+probe('P7-02', 'back into a slip: the thrusters are off, and look it; the switch gives them back', async open => {
+  const p = await open('?scenario=mbm-sternin'); await p.waitForFunction(() => globalThis.__azb.S.sc.id === 'mbm-sternin'); const b = p.locator('[data-a=thr]'), dead = () => p.evaluate(() => [...document.querySelectorAll('.st-gen .btwrap input, .st-gen .btwrap button')].map(e => e.disabled)), bt = () => p.evaluate(() => globalThis.__azb.S.cmd.bt);
+  await p.waitForFunction(() => /OFF/.test(document.querySelector('[data-a=thr]')?.textContent)); ok(await b.getAttribute('aria-pressed') === 'false', 'aria-pressed'); let d = await dead(); ok(d.length > 1 && d.every(Boolean), `alive: ${d}`);
+  await p.keyboard.down('e'); await p.waitForTimeout(500); await p.keyboard.up('e'); ok(await bt() === 0, `E gave ${await bt()}`); await p.evaluate(() => (globalThis.__azb.S.cmd.bt = 1)); await run(p, 2); ok(await p.evaluate(() => globalThis.__azb.S.rt.state.bt === 0), 'the thruster turns');
+  await b.click(); await p.waitForTimeout(200); ok(/ON/.test(await b.textContent()) && await b.getAttribute('aria-pressed') === 'true', await b.textContent()); d = await dead(); ok(d.every(x => !x), `dead: ${d}`); await p.keyboard.down('e'); await p.waitForTimeout(500); await p.keyboard.up('e'); ok(await bt() > 0.1, `E gives ${await bt()}`);
+  await b.click(); await p.waitForTimeout(200); ok(await bt() === 0 && (await dead()).every(Boolean), 'off again'); await p.keyboard.press('r'); await p.waitForTimeout(500); ok(/OFF/.test(await b.textContent()), 'after RESET');
+  const q = await open('?scenario=mbm-bowin'); await q.waitForFunction(() => globalThis.__azb.S.sc.id === 'mbm-bowin'); await q.waitForTimeout(300); ok(/ON/.test(await q.textContent('[data-a=thr]')) && /to starboard/.test(await q.evaluate(() => globalThis.__azb.S.sc.brief)), 'bow in'); const s = await open('?scenario=quai27'); ok(!await s.$('[data-a=thr]'), 'a switch on a ship');
+});
+for (const vp of [{ width: 1280, height: 720 }, { width: 390, height: 844 }, { width: 734, height: 343 }]) probe('P7-02', `the thruster switch fits the console: ${vp.width}×${vp.height}`, async open => {
+  const p = await open('?scenario=mbm-sternin', { vp, touch: vp.width < 1000 }); await p.waitForFunction(() => /OFF/.test(document.querySelector('[data-a=thr]')?.textContent)); await settled(p);
+  const r = await p.evaluate(() => { const b = document.querySelector('[data-a=thr]'), q = b.getBoundingClientRect(), all = [...b.parentElement.children].filter(e => e.offsetParent).map(e => e.getBoundingClientRect()); return { seen: !!b.offsetParent, w: q.width, h: q.height, cut: b.scrollWidth > b.clientWidth + 1, out: q.right > innerWidth + 1 || q.bottom > innerHeight + 1, over: all.some((a, i) => all.some((c, j) => j > i && a.left < c.right - 1 && c.left < a.right - 1 && a.top < c.bottom - 1 && c.top < a.bottom - 1)) }; });
+  ok(r.seen && !r.cut && !r.out && !r.over && r.h >= 30, JSON.stringify(r));
+});
+probe('P7-02', 'a place’s own berth is not called too short for its own ship', async open => {
+  for (const [id, name] of [['miami-terminal-v', /Berth H/], ['split-cruise', /Berth 26/]]) {
+    const p = await open(`?scenario=${id}`); await p.waitForFunction(i => globalThis.__azb.S.sc.id === i && globalThis.__azb.S.berth.target, id); await inMenu(p, 'settings'); const l = await p.evaluate(() => [...document.querySelectorAll('option')].map(o => o.textContent).filter(t => /the scenario’s berth/.test(t)));
+    ok(l.length === 1 && name.test(l[0]) && !/too short/.test(l[0]), `${id}: ${l}`); await p.context().close();
+  }
 });
 
 // ---------------------------------------------------------------- run them, a few pages at a time

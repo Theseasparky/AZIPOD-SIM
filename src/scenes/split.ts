@@ -24,7 +24,7 @@ export const SPLIT_CRUISE = {
   start: { n: -1050, e: -900, psi: 50, kn: 5 },
   windKn: 15, windFrom: 135, gusts: true, currentKn: 0.3, currentSet: 300,
   mooringSide: -1 as const, tugSide: 1 as const, zoom: 0.22,
-  berthRef: { match: /Breakwater · Berth 26$/, side: -1 as const },
+  berthRef: { match: /Breakwater · Berth 26$/, side: -1 as const, along: 162 },   // clear of the quay corner at the root end; she stands past the other
 };
 export const SPLIT_FAST = {
   ...area,

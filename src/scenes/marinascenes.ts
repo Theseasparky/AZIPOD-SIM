@@ -61,7 +61,7 @@ const MBM_IN = at(MBM.A.at(-22, 37), MBM.A.psi(1, 0), 1.5);           // off the
 export const MBM_BOWIN = {
   ...miami,
   id: 'mbm-bowin', name: 'Miami Beach Marina · bow-in to a slip',
-  brief: 'Real chart: NOAA ENC. Two boats to a double slip, each tied to a finger pier: the North American way. Bring the 50 ft yacht in between the docks, turn to port and go in bow first to the empty half of the slip, port side to the finger, 1 m short of the dock. The ebb begins at high water and builds to 0.4 kn across the fairway and the 12 kn trade wind blows from the south-east: hold up to the finger with the stern thruster, spring line on the midships cleat first. About 12 ft (3.7 m) dockside.',
+  brief: 'Real chart: NOAA ENC. Two boats to a double slip, each tied to a finger pier: the North American way. Bring the 50 ft yacht in between the docks, turn to starboard and go in bow first to the empty half of the slip, port side to the finger, 1 m short of the dock. The ebb begins at high water and builds to 0.4 kn across the fairway and the 12 kn trade wind blows from the south-east: hold up to the finger with the stern thruster, spring line on the midships cleat first. About 12 ft (3.7 m) dockside.',
   ship: 'my50', berthName: 'Dock A · slip, port side to the finger',
   pose: (sp: typeof MY50) => mbmPose.bowIn(sp),
   start: MBM_IN, windKn: 12, windFrom: 130, gusts: true, currentKn: 0.4, currentSet: 150,
@@ -71,11 +71,11 @@ export const MBM_BOWIN = {
 export const MBM_STERNIN = {
   ...miami,
   id: 'mbm-sternin', name: 'Miami Beach Marina · back into a slip',
-  brief: 'Real chart: NOAA ENC. Backing in, the way a sport-fisherman or convertible lies so her cockpit is at the dock. Go up between the docks past the slip, stop, and back her in to the empty half on dock B, port side to the finger: twin screws only, no thrusters (switch them off in your head), the prop walk astern helping or fighting you. 12 kn south-easterly, the ebb building to 0.4 kn across the fairway.',
+  brief: 'Real chart: NOAA ENC. Backing in, the way a sport-fisherman or convertible lies so her cockpit is at the dock. Go up between the docks past the slip, stop, and back her in to the empty half on dock B, port side to the finger: twin screws only, the prop walk astern helping or fighting you. The thrusters are switched off; THRUSTERS on the console puts them back on. 12 kn south-easterly, the ebb building to 0.4 kn across the fairway.',
   ship: 'my50', berthName: 'Dock B · slip, stern-in',
   pose: (sp: typeof MY50) => mbmPose.sternIn(sp),
   start: MBM_IN, windKn: 12, windFrom: 130, gusts: true, currentKn: 0.4, currentSet: 150,
-  mooringSide: -1 as const, zoom: 10,
+  mooringSide: -1 as const, zoom: 10, thrusters: false as const,
   traffic: mbmMoored({ b: [MBM_TARGET.b, 1] }),
 };
 export const MBM_THEAD = {
