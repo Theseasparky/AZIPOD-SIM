@@ -18,9 +18,9 @@ import { initGuide, resetGuide, updateGuide } from './ui/guide';
 import type { Exercise } from './guide/types';
 import { nearestBerth, type BerthSpec } from './physics/berths';
 import { IceState } from './physics/ice';
-import { buildDpStation, buildJetStation, buildStation, buildTugStation, initialOrders, Station } from './ui/stations';
+import { HeelGauge, buildDpStation, buildJetStation, buildStation, buildTugStation, initialOrders, Station } from './ui/stations';
 import { buildHull, setHull } from './physics/contact';
-import { makeState, thrusterWeak, wrap } from './physics/sim';
+import { AZ_LIMIT, makeState, thrusterWeak, wrap } from './physics/sim';
 import { DT, LeverMode, Runtime } from './physics/runtime';
 import { WinchMode, lineMBL, linePull, lineSide } from './physics/mooring';
 import type { Alt, PredictJob, Track } from './physics/predict';
@@ -131,7 +131,7 @@ function loadScenario(sc: Scenario, at?: { n: number; e: number; psi: number; kn
   resetGuide();
   ($('bt') as HTMLInputElement).value = '0';
   setLever('twin');
-  mountStation();
+  mountStation(); crashStop = false; setAzLimit();
   buildLines(); buildTugs(); renderBerthPicker();
   D.initParticles();
   if (shipChanged) renderModel(S.rt.model.h);
@@ -339,7 +339,7 @@ function requestPrediction(now: number) {
   const job: PredictJob = {
     id: ++S.pred.jobId, shipId: SHIP.id, onboard,
     state: { ...base, pods: rt.state.pods.map(p => ({ ...p })) },
-    cmd: { pods: rt.cmd.pods.map(p => ({ ...p })), bt: rt.cmd.bt, mode: rt.cmd.mode },
+    cmd: { pods: rt.cmd.pods.map(p => ({ ...p })), bt: rt.cmd.bt, mode: rt.cmd.mode, azLimit: rt.cmd.azLimit },
     wind: onboard ? { V: r.windTrueSpeed, from: r.windTrueFrom } : { V: rt.env.windSpeed, from: rt.env.windFrom },
     current: onboard ? r.curEst : null,
     scenarioId: S.sc.id, ...(() => { const c = currentNow(S.sc, S.env.curKn, S.env.curSet, rt.state.t); return { curKn: c.kn, curSet: c.set }; })(),
@@ -384,6 +384,7 @@ function updateHud() {
   $('r-cur').textContent = cs > 0.03 ? `Current est ${pad3(Math.atan2(r.curEst[1], r.curEst[0]) / DEG)}° ${(cs / KN).toFixed(1)} kn` : 'Current est nil';
   const d = rt.depthHere;
   $('r-depth').textContent = isFinite(d) ? `Depth ${d.toFixed(1)} m, squat ${rt.sq.toFixed(2)} m` : 'Depth deep';
+  $('r-heel').textContent = rt.roll ? `Heel ${heelText(rt.heel)}` : '';
   const st = rt.status, used = st.podPower.reduce((a, b) => a + b, 0) + st.btPower;
   // independent diesels (tugs, two-strokes): show the installed power, not a switchboard
   const avail = st.avail > 1e8 || !SHIP.pods.some(p => !p.kind || p.kind === 'azipod' || p.shaft?.engine.type === 'electric')
@@ -392,10 +393,11 @@ function updateHud() {
   const t = Math.floor(rt.state.t);
   $('r-time').textContent = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')} ${speedText(SPEEDS[S.speedIdx], pace.slow)}${S.paused ? ' paused' : ''}`;
   updateFlag();
-  if (station) station.update(); else updateTray();
+  if (station) station.update(); else { updateTray(); heelAz.draw(); }
   updateLegend();
 }
 
+const heelText = (phi: number) => { const a = Math.round(Math.abs(phi / DEG)); return a ? `${a}° to ${phi < 0 ? 'port' : 'starboard'}` : 'nil'; };
 const r_sog = (rt: Runtime) => rt.sensors.out.sog;
 function updateFlag() {
   const rt = S.rt, st = rt.state, flag = $('r-flag');
@@ -441,6 +443,7 @@ function updateLegend() {
   const fx: string[] = [];
   if (Math.abs(rt.bank.Y) > 15e3) fx.push(`Bank ${(Math.abs(rt.bank.Y) / 9.81e3).toFixed(0)} t, stern to ${rt.bank.Y < 0 ? 'port' : 'stbd'}`);
   if (Math.hypot(rt.wash.X, rt.wash.Y) > 15e3) fx.push(`Wash off the wall ${(Math.hypot(rt.wash.X, rt.wash.Y) / 9.81e3).toFixed(0)} t`);
+  if (rt.roll && Math.abs(rt.heel) > 3 * DEG) fx.push(`Heel ${heelText(rt.heel)}`);
   if (rt.sq > 0.15) fx.push(`Squat ${rt.sq.toFixed(2)} m, UKC ${Math.max(0, rt.ukc).toFixed(2)} m`);
   if (rt.nearCritical) fx.push(`Approaching critical speed for this depth: ${Math.round(rt.fnh * 100)} %`);
   const shown = S.pred.mode ? S.pred.tracks.filter(t => t.alt === 'current' || (S.pred.mode === 2 && S.pred.alts.has(t.alt))) : [];
@@ -553,7 +556,7 @@ class Dial {
     }
     const ae = a0 + span * frac;
     g.fillStyle = D.K.own; g.beginPath(); g.arc(Math.cos(ae) * (R + 12), Math.sin(ae) * (R + 12), 3, 0, Math.PI * 2); g.fill();
-    const w = st.revBlocked[i] ? 'REV BLOCKED' : st.revTaking[i] ? 'TAKING RPM OFF' : st.split[i] ? 'SPLIT 70%' : st.rpmLimit[i] < 0.999 ? 'PWR LIMIT' : '';
+    const w = st.revBlocked[i] ? 'REV BLOCKED' : st.revTaking[i] ? 'TAKING RPM OFF' : st.azLimited[i] ? `LIMIT ${Math.round(AZ_LIMIT.angle / DEG)}°` : st.split[i] ? 'SPLIT 70%' : st.rpmLimit[i] < 0.999 ? 'PWR LIMIT' : '';
     if (w) {
       g.font = `600 ${Math.max(9, R * 0.17).toFixed(0)}px ${D.K.fontLabel}`; g.textAlign = 'center'; g.textBaseline = 'middle';
       const tw = g.measureText(w).width + 8;
@@ -680,6 +683,8 @@ class RpmLever {
   }
 }
 const dials = [new Dial(0), new Dial(1)];
+/** Heel beside the pods, where the console has room for it; elsewhere the heel is in the readouts. */
+const heelAz = new HeelGauge(); $('heel-az').appendChild(heelAz.c);
 const levers = [new RpmLever(0), new RpmLever(1)];
 // fine control under each pod: azimuth by 5°, rpm by 2 % (both pods together while LINKED; not in joystick mode)
 [0, 1].forEach(i => {
@@ -723,9 +728,10 @@ let station: Station | null = null;
 function mountStation() {
   const az = (SHIP.station ?? 'azipod') === 'azipod';
   $('st-az').hidden = !az; $('st-gen').hidden = az;
+  $('heel-az').hidden = !(az && SHIP.roll);
   const kind = SHIP.station ?? 'azipod';
   station = az ? null : kind === 'asd' || kind === 'vsp' ? buildTugStation($('st-gen'), kind === 'vsp') : kind === 'waterjet' ? buildJetStation($('st-gen')) : kind === 'dp' ? buildDpStation($('st-gen')) : buildStation($('st-gen'));
-  requestAnimationFrame(() => { station?.resize(); D.refreshLayout(); layout3d(); placePanels(); });
+  requestAnimationFrame(() => { station?.resize(); heelAz.resize(); D.refreshLayout(); layout3d(); placePanels(); });
 }
 
 function setLever(m: LeverMode) {
@@ -1089,6 +1095,18 @@ $('b-mode').onclick = () => setLever(({ twin: 'indep', indep: 'joy', joy: 'twin'
 $('b-hdg').onclick = () => { S.rt.setHdgHold(!S.rt.dp.hdgHold); syncButtons(); };
 $('b-pos').onclick = () => { S.rt.setPosHold(!S.rt.dp.posHold); syncButtons(); };
 $('b-zero').onclick = zeroAll;
+/** The transit limit on azimuth, for ships with pods; CRASH STOP lifts it until it is pressed again. */
+let crashStop = false;
+function setAzLimit() {
+  const on = S.disp.azLimit && (SHIP.station ?? 'azipod') === 'azipod', b = $('b-crash');
+  if (!on) crashStop = false;
+  S.cmd.azLimit = on && !crashStop;
+  b.hidden = !on; b.classList.toggle('on', crashStop); b.setAttribute('aria-pressed', String(crashStop));
+}
+$('b-crash').onclick = () => {
+  crashStop = !crashStop; setAzLimit(); uiTick('detent');
+  toast(crashStop ? 'Azimuth limit lifted: the pods may be turned all the way round.' : `Azimuth limit back: ${Math.round(AZ_LIMIT.angle / DEG)}° above ${Math.round(AZ_LIMIT.above / KN)} kn.`);
+};
 function zeroAll() {
   if (station) { station.zero(); return; }
   S.cmd.pods.forEach(p => (p.rpm = 0)); S.cmd.bt = 0; btIn.value = '0';
@@ -1273,6 +1291,7 @@ const syncers = [
 ($('s-gu') as HTMLInputElement).onchange = e => { S.env.gusts = (e.target as HTMLInputElement).checked; applyEnv(); };
 ($('s-static') as HTMLInputElement).onchange = e => { S.pred.staticArc = (e.target as HTMLInputElement).checked; };
 ($('s-truth') as HTMLInputElement).onchange = e => { S.disp.truth = (e.target as HTMLInputElement).checked; };
+($('s-azlim') as HTMLInputElement).onchange = e => { S.disp.azLimit = (e.target as HTMLInputElement).checked; setAzLimit(); D.refreshLayout(); };
 ($('s-latspd') as HTMLInputElement).onchange = e => { S.disp.latSpd = (e.target as HTMLInputElement).checked; };
 $('b-forget').onclick = () => {
   if (!confirm('Reset all settings? Your ship, display choices, own starting places, berth edits and fenders on this device go back to how the app comes.')) return;
@@ -1440,7 +1459,7 @@ function frame(now: number) {
   // adaptive resolution: if frames run long for 2 s, render at a lower pixel density
   frameEma += (performance.now() - t0 - frameEma) * 0.05;
   slowFor = frameEma > 14 ? slowFor + dtReal : 0;
-  if (slowFor > 2) { slowFor = 0; if (D.lowerDpr()) { for (const d of [...dials, ...levers]) d.resize(); station?.resize(); } }
+  if (slowFor > 2) { slowFor = 0; if (D.lowerDpr()) { for (const d of [...dials, ...levers, heelAz]) d.resize(); station?.resize(); } }
 }
 
 // keep the screen on while the ship is moving
@@ -1455,8 +1474,8 @@ async function syncWakeLock() {
 }
 setInterval(syncWakeLock, 2000);
 
-function resize() { D.resizeCanvas(); for (const d of [...dials, ...levers]) d.resize(); station?.resize(); D.refreshLayout(); layout3d(); placePanels(); }
-const ro = new ResizeObserver(() => { D.refreshLayout(); layout3d(); placePanels(); for (const d of [...dials, ...levers]) d.resize(); station?.resize(); });
+function resize() { D.resizeCanvas(); for (const d of [...dials, ...levers, heelAz]) d.resize(); station?.resize(); D.refreshLayout(); layout3d(); placePanels(); }
+const ro = new ResizeObserver(() => { D.refreshLayout(); layout3d(); placePanels(); for (const d of [...dials, ...levers, heelAz]) d.resize(); station?.resize(); });
 for (const el of [$('hud'), document.querySelector('.tray')!, document.querySelector('.mapbtns')!, $('rpm-0'), $('rpm-1')]) ro.observe(el);
 // no long-press menus or text selection on the controls
 $('app').addEventListener('contextmenu', e => { if (!(e.target as HTMLElement).closest('.sheet')) e.preventDefault(); });
@@ -1529,6 +1548,7 @@ function syncSettingsUI() {
   ($('s-static') as HTMLInputElement).checked = S.pred.staticArc;
   ($('s-truth') as HTMLInputElement).checked = S.disp.truth;
   ($('s-latspd') as HTMLInputElement).checked = S.disp.latSpd;
+  ($('s-azlim') as HTMLInputElement).checked = S.disp.azLimit; setAzLimit();
   renderModel(S.rt.model.h);
   syncEnvUI();
 }

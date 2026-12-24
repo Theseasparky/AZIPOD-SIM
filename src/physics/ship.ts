@@ -234,6 +234,18 @@ export interface ShipLook {
 // Fictional 130 m twin-Azipod expedition/ro-pax vessel.
 // Azipod figures follow published practice: 7.5°/s azimuth, 60 s full reversal,
 // astern rpm ≈ 150/180 of ahead, reversal blocked above ≈ 50/180 rpm (IMPA/TransNav).
+/**
+ * Roll data for ships whose stability is not published (no reference found for these three; estimates throughout).
+ * GM: in proportion to beam from the one cruise-ship figure found, 1.45 m on Pacific Sun (MAIB report 14/2009), whose
+ * 17.3 s roll period puts her beam at about 28 m by the IMO formula. Roll radius: the same formula, T = 2 C B / √GM with
+ * C = 0.373 + 0.023 B/T − 0.043 L/100 (2008 IS Code, 2.3). KG: the hull form's estimated KM less GM. Wind: half the mean
+ * height of the side area. Vanishing angle: set for a greatest righting arm near 32°, as the US Coast Guard found for
+ * Crown Princess (NTSB/MAR-08/01).
+ */
+const passengerRoll = (L: number, B: number, T: number, KM: number, zWind: number) => {
+  const GM = 1.45 / 28 * B;
+  return { GM, KG: KM - GM, kxx: (0.373 + 0.023 * B / T - 0.043 * L / 100) * B / Math.sqrt(1.2), zWind, vanish: 53 * DEG };
+};
 export const BECANCOUR: ShipSpec = {
   id: 'becancour', LOA: 135, vmaxKn: 16.6,
   name: 'MV Bécancour',
@@ -253,6 +265,7 @@ export const BECANCOUR: ShipSpec = {
   btRpmTime: 8,
   powerAvail: 7.6e6,
   bridgeX: 30,
+  roll: passengerRoll(130, 21, 5.5, 9.7, 8),
   ramK: 0.85,
   look: {
     freeboard: 6.5, bridgeH: 18, bridgeLen: 8, wingOut: 1.2,
@@ -306,6 +319,7 @@ export const LADY: ShipSpec = {
   btRpmTime: 10,
   powerAvail: 38e6,
   bridgeX: 94,
+  roll: passengerRoll(250, 38, 8.05, 19.2, 18.3),
   ramK: 0.85,
   look: {
     freeboard: 11, bridgeH: 36, bridgeLen: 10, wingOut: 1.5,
@@ -344,6 +358,7 @@ export const SPIRIT: ShipSpec = {
   btRpmTime: 10,
   powerAvail: 49e6,
   bridgeX: 118.7,
+  roll: passengerRoll(260.6, 32.2, 7.8, 15.3, 17.9),
   ramK: 0.85,
   look: {
     freeboard: 7, bridgeH: 29, bridgeLen: 16.8, wingOut: 3.3,

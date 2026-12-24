@@ -60,7 +60,7 @@ export function runPrediction(spec: ShipSpec, job: PredictJob, sw: ScenarioWorld
   return job.alts.map(alt => {
     const st = cloneState(job.state);
     world.aground = 0;
-    const cmd: Command = { pods: job.cmd.pods.map(p => ({ ...p })), bt: job.cmd.bt, sbt: job.cmd.sbt, mode: job.cmd.mode };
+    const cmd: Command = { pods: job.cmd.pods.map(p => ({ ...p })), bt: job.cmd.bt, sbt: job.cmd.sbt, mode: job.cmd.mode, azLimit: job.cmd.azLimit && alt !== 'crash' };
     const rpm0 = Math.max(0.5, ...job.cmd.pods.map(p => Math.abs(p.rpm)));
     const shafts = isHelmShip(spec);
     if (shafts) {

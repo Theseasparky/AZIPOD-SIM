@@ -131,6 +131,8 @@ export class Runtime {
     if (spec.roll) this.roll = rollInit();
     this.fitDp();
   }
+  /** Her heel as the inclinometer shows it: from the forces on her, and the list of any water in her [rad, + to starboard]. */
+  get heel() { return (this.roll?.phi ?? 0) + (this.damageOn ? this.damage.list : 0); }
   private fitDp() {
     if (this.spec.station !== 'dp') return;
     const M = this.model.h.M;

@@ -174,7 +174,7 @@ test('fender rated energy is in the SCN-1000 range (300–700 kJ)', () => {
 
 console.log('control system');
 import { SHIPS as FLEET0 } from '../src/physics/ship';
-import { updateActuators, emptyStatus, Command as Cmd } from '../src/physics/sim';
+import { AZ_LIMIT_DEFAULT, updateActuators, emptyStatus, Command as Cmd } from '../src/physics/sim';
 const act = (rpm0: number[], alpha0: number[], cmdP: { alpha: number; rpm: number }[], bt = 0, mode: 'twin' | 'indep' = 'twin', T = 10) => {
   const st = makeState(SHIP, 0, 0, 0, 0); st.pods.forEach((p, i) => { p.rpm = rpm0[i]; p.alpha = alpha0[i]; }); st.bt = bt;
   const c: Cmd = { pods: cmdP, bt, mode }, out = emptyStatus(2);
@@ -762,7 +762,7 @@ console.log('twin screw · CPP · electric shafts');
 }
 
 console.log('tugs');
-import { stepRoll, rollInit } from '../src/physics/roll';
+import { gz, stepRoll, rollInit } from '../src/physics/roll';
 {
   const env0: Env = calm;
   for (const [id, bpT] of [['asd-tug', 80], ['vsp-tug', 70], ['rotor-tug', 80]] as [string, number][]) {
@@ -2184,6 +2184,44 @@ console.log('small craft at a berth');
     for (let i = 0; i < 240 * 20; i++) { rt.step(); touched ||= rt.ci.points.length > 0; if (touched) flat = Math.max(flat, Math.abs(st.r)); else rot = Math.max(rot, Math.abs(st.r)); for (const l of rt.lines) load = Math.max(load, l.T / lineMBL(l)); }
     assert.ok(rot / DEG * 60 < 60 && flat / DEG * 60 < 120 && load < 0.3, `${(rot / DEG * 60).toFixed(0)}°/min, then ${(flat / DEG * 60).toFixed(0)}°/min, ${(load * 100).toFixed(0)} % of the breaking load`);
     assert.ok(st.e > 1, `drawn in ${st.e.toFixed(1)} m of 2`);
+  });
+  setShip('becancour'); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
+}
+
+console.log('cruise ships: heel and the azimuth limit');
+{
+  const under = (id: string, kn: number, order: Partial<Cmd>, alpha: (t: number) => number, T: number, each?: (rt: Runtime, t: number) => void) => {
+    setShip(id); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
+    const st = makeState(ACTIVE, 0, 0, 0, kn), rpm = Math.min(1, kn / ACTIVE.vmaxKn); st.pods.forEach(p => (p.rpm = rpm));
+    const cmd: Cmd = { pods: ACTIVE.pods.map(() => ({ alpha: 0, rpm })), bt: 0, ...order };
+    const rt = new Runtime(ACTIVE, st, cmd, calm, { obstacles: [], fenders: [], bollards: [], depthAt: () => Infinity });
+    for (let i = 0; i < T * 20; i++) { cmd.pods.forEach(p => (p.alpha = alpha(i / 20) * DEG)); rt.step(); each?.(rt, i / 20); }
+    return rt;
+  };
+  for (const id of ['spirit', 'lady', 'becancour']) test(`${id}: hard to starboard at full speed she leans out of the turn, 4 to 10°, and settles at less; the deck edge stays dry`, () => {
+    let peak = 0;
+    // pods to port of the bow: the stern goes to port, she turns to starboard and leans to port
+    const rt = under(id, SHIPS[id].vmaxKn, {}, () => 35, 240, r => { if (Math.abs(r.heel) > Math.abs(peak)) peak = r.heel; });
+    assert.ok(Math.sign(peak) === -Math.sign(rt.state.r) && Math.abs(peak) > 4 * DEG && Math.abs(peak) < 10 * DEG, `${(peak / DEG).toFixed(1)}°, turning ${Math.sign(rt.state.r)}`);
+    assert.ok(Math.abs(rt.heel) < 0.6 * Math.abs(peak) && !rt.alerts.some(a => /DECK EDGE|CAPSIZED/.test(a.text)), `steady ${(rt.heel / DEG).toFixed(1)}°`);
+  });
+  test('Spirit rolls on her own in the 17.7 s of the IMO formula, and her greatest righting arm is near 32°', () => {
+    const r = SPIRIT.roll!, T = 2 * Math.PI * Math.sqrt(1.2) * r.kxx / Math.sqrt(9.81 * r.GM);
+    assert.ok(Math.abs(T - 17.7) < 0.3, `${T.toFixed(1)} s`);
+    const best = Array.from({ length: 53 }, (_, d) => d).reduce((a, d) => (gz(SPIRIT, d * DEG) > gz(SPIRIT, a * DEG) ? d : a), 0);
+    assert.ok(Math.abs(best - 32) <= 3, `${best}°`);
+  });
+  test('azimuth limit: off by default; on, the pods stop at 35° above 12 kn, an astern order is held off, CRASH STOP and low speed free them', () => {
+    const at = (rt: Runtime) => rt.state.pods.map(p => Math.abs(p.alpha) / DEG);
+    assert.equal(AZ_LIMIT_DEFAULT, false);
+    assert.ok(at(under('spirit', 20, {}, () => 60, 15)).every(a => a > 55), 'no limit');
+    const on = under('spirit', 20, { azLimit: true }, () => 60, 15);
+    assert.ok(at(on).every(a => Math.abs(a - 35) < 0.1) && on.status.azLimited.every(Boolean), `${at(on)}`);
+    const astern = under('spirit', 20, { azLimit: true }, t => (t < 2 ? 10 : 175), 15);
+    assert.ok(at(astern).every(a => a < 11) && astern.status.azLimited.every(Boolean), `${at(astern)}`);
+    assert.ok(at(under('spirit', 20, { azLimit: false }, () => 175, 40)).every(a => a > 170), 'CRASH STOP: free');
+    const slow = under('spirit', 10, { azLimit: true }, () => 60, 15);
+    assert.ok(at(slow).every(a => a > 55) && !slow.status.azLimited.some(Boolean), `${at(slow)}`);
   });
   setShip('becancour'); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
 }

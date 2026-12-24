@@ -2,7 +2,7 @@ import type { TideStage } from '../physics/levels';
 import type { Traffic } from '../physics/traffic';
 import type { Scenario, Water } from '../scenarios';
 import type { Runtime } from '../physics/runtime';
-import type { Command } from '../physics/sim';
+import { AZ_LIMIT_DEFAULT, type Command } from '../physics/sim';
 import type { Alt, Track } from '../physics/predict';
 import type { SensorMode } from '../physics/sensors';
 import type { Ghost, Level } from '../guide/types';
@@ -40,7 +40,7 @@ export const S = {
     tracks: [] as Track[], jobId: 0, pending: false, lastSend: 0,
     interval: 30, horizon: 150,
   },
-  disp: { vecMin: 1, unit: 'ms' as Unit, palette: 'auto' as Palette, truth: false, detail: 'clean' as 'clean' | 'full', view: '2d' as '2d' | 'split' | '3d', sound: true, vol: 0.6, haptics: true, gfx: 'auto' as 'auto' | 'low' | 'high', cam: 'bridge' as 'bridge' | 'port' | 'stbd' | 'chase' | 'pods', damage: 'on' as 'on' | 'off', latSpd: false },
+  disp: { vecMin: 1, unit: 'ms' as Unit, palette: 'auto' as Palette, truth: false, detail: 'clean' as 'clean' | 'full', view: '2d' as '2d' | 'split' | '3d', sound: true, vol: 0.6, haptics: true, gfx: 'auto' as 'auto' | 'low' | 'high', cam: 'bridge' as 'bridge' | 'port' | 'stbd' | 'chase' | 'pods', damage: 'on' as 'on' | 'off', latSpd: false, azLimit: AZ_LIMIT_DEFAULT },
   sensMode: 'real' as SensorMode,
   speedIdx: 0,
   get paused() { return held.size > 0; },

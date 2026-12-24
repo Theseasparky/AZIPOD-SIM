@@ -33,13 +33,14 @@ export interface PodCmd {
   alpha: number; rpm: number; pitch?: number; bucket?: number;
   cancelLimits?: boolean;     // the bridge has lifted the engine's load programme (direct-reversing engines)
 }
-export interface Command { pods: PodCmd[]; bt: number; sbt?: number; mode?: LeverMode }
+export interface Command { pods: PodCmd[]; bt: number; sbt?: number; mode?: LeverMode; azLimit?: boolean }   // azLimit: keep the pods within AZ_LIMIT at speed
 
 export { isPod, unitAxis };
 
 /** What the propulsion control system is doing to your orders. */
 export interface ActStatus {
   revBlocked: boolean[];      // reverse order held off: rpm too high, for the first few seconds
+  azLimited: boolean[];       // the transit limit holds the pod short of the azimuth ordered
   revTaking: boolean[];       // …and after them the control system takes the rpm off, to reverse then
   rpmLimit: number[];         // current rpm ceiling per pod (power / berthing split)
   split: boolean[];           // athwartships pod power-reduced in berthing split
@@ -47,7 +48,7 @@ export interface ActStatus {
   msg: string[];              // engine / control-system state per unit, for the station
 }
 export function emptyStatus(n: number): ActStatus {
-  return { revBlocked: Array(n).fill(false), revTaking: Array(n).fill(false), rpmLimit: Array(n).fill(1), split: Array(n).fill(false), podPower: Array(n).fill(0), btPower: 0, avail: 0, limited: false, msg: Array(n).fill('') };
+  return { revBlocked: Array(n).fill(false), azLimited: Array(n).fill(false), revTaking: Array(n).fill(false), rpmLimit: Array(n).fill(1), split: Array(n).fill(false), podPower: Array(n).fill(0), btPower: 0, avail: 0, limited: false, msg: Array(n).fill('') };
 }
 
 export interface World {
@@ -96,6 +97,11 @@ export const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** How long a pod's control system holds off a reverse order given with the rpm still on [s]. The source says
  *  "short" and "adjustable" (Striga, IMPA) and gives no figure: 3 s is this simulator's choice. */
 export const REV_DELAY = 3;
+/** The optional transit limit on azimuth: how far the pods may be turned, and above what speed ahead through the
+ *  water. The makers declare such limits for each ship, and they may depend on speed (IMO MSC.1/Circ.1416); no published
+ *  figures found, so both numbers are a choice. Off unless the player turns it on: AZ_LIMIT_DEFAULT is the owner's. */
+export const AZ_LIMIT = { angle: 35 * DEG, above: 12 * KN };
+export const AZ_LIMIT_DEFAULT = false;
 
 /** Tunnel-thruster side force left at u [m/s] through the water, fraction of the bollard value. Half by 3–4 kn, as
  *  the model tests found (see accel). Those tests then found it level; here it goes on falling to a tenth, by the
@@ -431,7 +437,15 @@ export function updateActuators(spec: ShipSpec, st: ShipState, cmd: Command, dt:
       if (lim < 0.999 && out) limited = true;
       continue;
     }
-    const da = wrap(c.alpha - p.alpha), maxA = spec.podSlew * ps.slewMul * dt;
+    let az = c.alpha;
+    if (cmd.azLimit) {
+      // no farther out than the limit, and an order astern of the beam is held off; a pod already beyond the limit
+      // when it comes in is not driven back
+      const way = Math.cos(st.psi) * cur[0] + Math.sin(st.psi) * cur[1], most = Math.max(AZ_LIMIT.angle, Math.abs(p.alpha));
+      if (st.u - way > AZ_LIMIT.above && Math.abs(az) > most) az = Math.abs(az) > Math.PI / 2 ? p.alpha : Math.sign(az) * most;
+    }
+    if (out) out.azLimited[i] = az !== c.alpha;
+    const da = wrap(az - p.alpha), maxA = spec.podSlew * ps.slewMul * dt;
     p.alpha = wrap(p.alpha + Math.max(-maxA, Math.min(maxA, da)));
 
     const split = cmd.mode === 'indep' && ath[i] && lon.some((l, j) => l && j !== i);

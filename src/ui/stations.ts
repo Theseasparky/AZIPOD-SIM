@@ -546,20 +546,21 @@ class VspPad extends Canvas {
 }
 
 /** Heel indicator with the deck edge and the angle of vanishing stability. */
-class HeelGauge extends Canvas {
+export class HeelGauge extends Canvas {
   constructor() { super('heel', 'Heel'); }
   draw() {
-    const rs = S.rt.roll; if (!rs || this.w < 60) return;
+    if (!S.rt.roll || this.w < 60) return;
+    const phi = S.rt.heel;
     const g = this.begin(), cx = this.w / 2, R = Math.min(this.w / 2 - 8, this.h - 26), cy = R + 6, sp = SHIP.roll!;
     const de = Math.atan2(SHIP.look.freeboard, SHIP.B / 2), sweep = 50 * DEG, A = (p: number) => p / sweep * 75 * DEG - Math.PI / 2;
     g.lineWidth = 6; g.strokeStyle = D.K.rule; g.beginPath(); g.arc(cx, cy, R, A(-sweep), A(sweep)); g.stroke();
     g.strokeStyle = D.K.warn;
     for (const s of [1, -1]) { const a0 = A(s * de), a1 = A(s * Math.min(sweep, sp.vanish)); g.beginPath(); g.arc(cx, cy, R, Math.min(a0, a1), Math.max(a0, a1)); g.stroke(); }
-    const a = A(Math.max(-sweep, Math.min(sweep, rs.phi)));
+    const a = A(Math.max(-sweep, Math.min(sweep, phi)));
     g.strokeStyle = D.K.ink; g.lineWidth = 2.5; g.lineCap = 'round'; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * (R - 4), cy + Math.sin(a) * (R - 4)); g.stroke();
     g.fillStyle = D.K.ink; g.beginPath(); g.arc(cx, cy, 4, 0, Math.PI * 2); g.fill();
-    const deg = rs.phi / DEG;
-    this.num(14); g.fillStyle = Math.abs(rs.phi) > de ? D.K.warn : D.K.ink; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    const deg = phi / DEG;
+    this.num(14); g.fillStyle = Math.abs(phi) > de ? D.K.warn : D.K.ink; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
     g.fillText(`${deg < -0.05 ? 'P' : deg > 0.05 ? 'S' : ''} ${Math.abs(deg).toFixed(1)}°`, cx, cy - R * 0.35);
     this.font(9); g.fillStyle = D.K.muted; g.fillText(`HEEL · DECK EDGE ${(de / DEG).toFixed(0)}°`, cx, cy + 14);
   }
