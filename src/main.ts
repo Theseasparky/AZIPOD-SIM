@@ -7,6 +7,7 @@ import { DEG, KN, SHIP, SHIPS, hasShip, propulsionSummary, setShip, type ShipSpe
 import { Traffic } from './physics/traffic';
 import { TrafficAI, groundVel, makeTraffic } from './physics/aitraffic';
 import { AisMap, computeAis } from './ui/ais';
+import { initChips } from './ui/chips';
 import { drawDamagePlan, renderDamage } from './ui/dmgpanel';
 import { EditMode, editAt, loadBerth, resetBerth } from './ui/berthedit';
 import { initBerthPicker, renderBerthPicker, targetFor } from './ui/berthpicker';
@@ -290,6 +291,7 @@ function set3d(mode: typeof S.disp.view) {
   S.disp.view = mode;
   if (mode !== '2d') ensure3d();
   layout3d(); syncButtons();
+  if (mode !== '2d') $('b-cam').scrollIntoView({ block: 'nearest', inline: 'nearest' });    // the chip that comes with the view
   requestAnimationFrame(() => { D.refreshLayout(); layout3d(); placePanels(); });
 }
 // look around: drag; zoom (binoculars) with wheel or pinch
@@ -1127,6 +1129,7 @@ function zeroAll() {
 }
 const hudEl = $('hud');
 const toggleHud = () => { hudEl.setAttribute('aria-expanded', String(hudEl.getAttribute('aria-expanded') !== 'true')); requestAnimationFrame(() => { D.refreshLayout(); placePanels(); }); };
+initChips();
 /** A box that acts as a button: Enter and Space press it, as they would a real one. */
 const pressable = (el: HTMLElement, fn: () => void) => { el.onclick = fn; el.onkeydown = e => { if (e.target === el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (!e.repeat) fn(); } }; };
 pressable(hudEl, toggleHud);

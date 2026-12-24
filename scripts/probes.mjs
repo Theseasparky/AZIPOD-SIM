@@ -569,6 +569,19 @@ probe('P3-04c', 'a phone held sideways: the panels stand at the right, and MENU 
   ok(!bad.length, bad.join(' | '));
 });
 
+probe('P3-04d', 'chips: MORE holds four of them under 600 px, the end fades, and the camera chip comes into view', async open => {
+  const p = await open('', { vp: { width: 375, height: 667 } }), seen = () => p.evaluate(() => ['b-lines', 'b-tugs', 'b-anchor', 'b-place'].filter(i => document.getElementById(i).getClientRects().length).length), cls = () => p.evaluate(() => document.querySelector('.chiprow').className);
+  const cover = id => p.evaluate(id => { const r = document.getElementById(id).getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.id === id; }, id);
+  ok(await seen() === 0 && await cover('b-more') && await cover('b-menu') && await cover('b-pause'), 'the row at first'); ok(/fade-r/.test(await cls()) && !/fade-l/.test(await cls()), await cls());
+  await p.click('#b-more'); ok(await seen() === 4 && await cover('b-lines') && await cover('b-place'), `${await seen()} behind MORE`); await p.click('#b-anchor'); ok(await seen() === 0 && await p.isVisible('#p-anchor'), 'ANCHOR opens its panel and MORE closes');
+  await p.click('#b-more'); await p.mouse.click(187, 300); ok(await seen() === 0, 'a press on the chart closes it');
+  await p.focus('#b-more'); await p.keyboard.press('Enter'); await p.keyboard.press('Tab'); ok(await p.evaluate(() => document.activeElement.id) === 'b-lines', 'Tab goes on into it'); await p.keyboard.press('Escape'); ok(await seen() === 0 && await p.evaluate(() => document.activeElement.id) === 'b-more', 'Escape closes it');
+  await p.evaluate(() => { document.querySelector('.chiprow').scrollLeft = 0; document.getElementById('b-3d').click(); }); await p.waitForTimeout(400); ok(await cover('b-cam'), 'the camera chip is out of sight');
+  await p.evaluate(() => { document.querySelector('.chiprow').scrollLeft = 1e4; }); await p.waitForTimeout(150); ok(/fade-l/.test(await cls()) && !/fade-r/.test(await cls()), `at the end: ${await cls()}`);
+  await p.setViewportSize({ width: 1280, height: 720 }); await p.waitForTimeout(250); ok(await seen() === 4 && !await p.isVisible('#b-more') && !/fade/.test(await cls()), `wide: ${await seen()} ${await cls()}`);
+  ok(await p.evaluate(() => [...document.querySelectorAll('.mapbtns .mb')].filter(b => b.getClientRects().length).map(b => b.id).join().includes('b-follow,b-lines,b-tugs,b-anchor,b-place')), 'the order on a wide screen');
+});
+
 // ---------------------------------------------------------------- run them, a few pages at a time
 const only = process.env.ONLY?.split(','), list = probes.filter(p => !only || only.includes(p.id));
 let failed = 0, next = 0; const lines = [];
