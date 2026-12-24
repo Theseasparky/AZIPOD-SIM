@@ -1070,7 +1070,8 @@ export function buildDpStation(host: HTMLElement): Station {
   ic.querySelectorAll<HTMLButtonElement>('[data-f]').forEach(b => (b.onclick = () => dps().fail(+b.dataset.f!)));
   ic.querySelectorAll<HTMLButtonElement>('[data-x]').forEach(b => (b.onclick = () => {
     const d = dps(), x = b.dataset.x;
-    if (x === 'blackout') d.blackout(); else if (x === 'd1') d.drift('DGNSS 1'); else if (x === 'common') d.drift('common', 0.25, S.rt.state.psi);   // the references say she moves ahead: DP drives her astern else d.clearFaults();
+    if (x === 'blackout') d.blackout(); else if (x === 'd1') d.drift('DGNSS 1'); else if (x === 'common') d.drift('common', 0.25, S.rt.state.psi);      // the references say she moves ahead: DP drives her astern
+    else d.clearFaults();
   }));
   let statHtml = '';
   return {
