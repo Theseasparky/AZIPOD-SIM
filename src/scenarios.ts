@@ -1,3 +1,4 @@
+import { GOALS, type Difficulty } from './goals';
 import type { BridgeDef } from './physics/bridges';
 import { DEG, KN } from './physics/ship';
 import type { Fender, Obstacle, Pt } from './physics/contact';
@@ -32,6 +33,8 @@ export interface DpScriptItem { t: number; kind: 'unit' | 'blackout' | 'drift' |
 
 export interface Scenario {
   id: string; name: string; brief: string;
+  /** What to do here in a line, how hard it is, and about how long it takes (goals.ts). */
+  goal?: string; level?: Difficulty; mins?: number;
   start: { n: number; e: number; psi: number; kn: number };
   windKn: number; windFrom: number; gusts: boolean;
   currentKn: number; currentSet: number;          // set = direction current flows TO (deg)
@@ -407,6 +410,7 @@ export const SCENARIOS: Scenario[] = [
     shoals: [], obstacles: [], fenders: [], bollards: [], zoom: 0.3,
   },
 ];
+for (const s of SCENARIOS) Object.assign(s, GOALS[s.id]);
 
 for (const sc of SCENARIOS) for (const o of sc.obstacles) o.bbox = bboxOf(o.poly);
 

@@ -260,8 +260,9 @@ export function drawStructures() {
   const tg = S.berth.target;
   if (tg) {
     ctx.save(); bodyTransform({ ...tg, psi: tg.psi * DEG });
-    hullPath(); ctx.setLineDash([px(6), px(5)]); ctx.strokeStyle = C.muted; ctx.lineWidth = px(1.3); ctx.stroke(); ctx.setLineDash([]);
-    ctx.beginPath(); ctx.moveTo(-6, 0); ctx.lineTo(6, 0); ctx.moveTo(0, -6); ctx.lineTo(0, 6); ctx.stroke();
+    hullPath(); ctx.fillStyle = ctx.strokeStyle = C.guide; ctx.globalAlpha = 0.15; ctx.fill(); ctx.globalAlpha = 1; ctx.lineWidth = px(2); ctx.stroke();
+    const k = Math.min(6, SHIP.B / 4);
+    ctx.beginPath(); ctx.moveTo(-k, 0); ctx.lineTo(k, 0); ctx.moveTo(0, -k); ctx.lineTo(0, k); ctx.lineWidth = px(1.3); ctx.stroke();
     ctx.restore();
   }
 }
@@ -402,6 +403,7 @@ export function drawWindStreaks(dtReal: number) {
 // own heading and north, turning with the chart in head-up. Reads the bridge sensors, like the readouts.
 const ENV = { from: 0, wV: 0, peak: 0, set: 0, cV: 0, t: 0 };
 const smoothAng = (a: number, b: number, k: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
+const gauge = { on: false, x: 0, y: 0 };
 export function drawEnvGauge() {
   const now = performance.now() / 1000, dt = Math.min(0.2, ENV.t ? now - ENV.t : 0); ENV.t = now;
   const r = S.rt.sensors.out, k = Math.min(1, dt * 3);
@@ -414,7 +416,8 @@ export function drawEnvGauge() {
   // the AIS mini map hangs down the same side: step left of it when they would overlap
   const ais = document.getElementById('ais');
   if (ais && !ais.hidden) { const r = ais.getBoundingClientRect(); if (r.bottom > cy0 - 6) cx0 = Math.min(cx0, r.left - 8 - cw); }
-  if (cy0 < LAY.chipsBottom + 8 || W < 300) return;                                  // no room: the readouts still show it
+  gauge.on = cy0 >= LAY.chipsBottom + 8 && W >= 300; gauge.x = cx0; gauge.y = cy0;
+  if (!gauge.on) return;                                  // no room: the readouts still show it
   const cx = cx0 + cw / 2, cy = cy0 + Rg + 8, rot = S.view.rot;
   const g = ctx; g.save(); g.setTransform(DPR, 0, 0, DPR, 0, 0);
   // card
@@ -862,6 +865,43 @@ function drawPivot(est: Pose & { v: number; r: number }, tag: (x: number, y: num
   tag(x + 34, y - 14, `PIVOT ${pv.fromBow.toFixed(2)} L`, C.guide);
 }
 
+export const rangeText = (m: number) => (m >= 1852 ? `${(m / 1852).toFixed(1)} nm` : `${Math.round(m)} m`);
+export const bearingText = (dn: number, de: number) => `${String(Math.round((Math.atan2(de, dn) / DEG + 360) % 360) % 360).padStart(3, '0')}°`;
+/** The berth to make for: its name at the mark, or, while that is off the chart, an arrow at the edge towards it with
+ *  the range and true bearing from her. */
+function drawTargetMark() {
+  const tg = S.berth.target; if (!tg) return;
+  const [x, y] = toScr(tg.n, tg.e), est = shownPose(), d = Math.hypot(tg.n - est.n, tg.e - est.e);
+  const l = LAY.split === 'left' ? LAY.splitAt : 0, t = LAY.split === 'top' ? LAY.splitAt : LAY.chipsBottom, r = W, b = chartBottom();
+  ctx.font = `500 11px ${C.fontNum}`; ctx.textBaseline = 'middle';
+  const box = (txt: string, cx: number, cy: number) => {
+    const w = ctx.measureText(txt).width + 10, x0 = Math.max(l + 4, Math.min(r - 4 - w, cx - w / 2));
+    ctx.globalAlpha = 0.85; ctx.fillStyle = C['panel-solid']; ctx.fillRect(x0, cy - 8, w, 16); ctx.globalAlpha = 1;
+    ctx.textAlign = 'left'; ctx.fillStyle = C.guide; ctx.fillText(txt, x0 + 5, cy + 0.5);
+  };
+  if (x > l + 6 && x < r - 6 && y > t + 6 && y < b - 6) {
+    const a = tg.psi * DEG - S.view.rot, half = (S.view.scale * (Math.abs(Math.cos(a)) * SHIP.LOA + Math.abs(Math.sin(a)) * SHIP.B)) / 2;
+    if (d > SHIP.LOA / 2) box(tg.name, x, y + half + 14 < b - 4 ? y + half + 14 : y - half - 14);       // not over her once she is nearly in
+    return;
+  }
+  // where the line towards it from the middle of the chart leaves it, clear of the note, the gauge and the AIS card
+  const [ox, oy] = chartCentre(), dx = x - ox, dy = y - oy, low = b - t > 190 ? 92 : 22;
+  const k = Math.min(dx > 0 ? (r - 20 - ox) / dx : dx < 0 ? (l + 20 - ox) / dx : Infinity, dy > 0 ? (b - low - oy) / dy : dy < 0 ? (t + 20 - oy) / dy : Infinity);
+  let ax = ox + dx * k, ay = oy + dy * k;
+  if (gauge.on && ax > gauge.x - 14 && ay > gauge.y - 24) { if (gauge.y - 24 > t + 20) ay = gauge.y - 24; else ax = gauge.x - 18; }
+  const ais = document.getElementById('ais');
+  if (ais && !ais.hidden) { const q = ais.getBoundingClientRect(); if (ax > q.left - 14 && ay < q.bottom + 14) ax = q.left - 16; }
+  ctx.save(); ctx.translate(ax, ay); ctx.rotate(Math.atan2(dy, dx));
+  ctx.beginPath(); ctx.moveTo(13, 0); ctx.lineTo(-7, -9); ctx.lineTo(-3, 0); ctx.lineTo(-7, 9); ctx.closePath();
+  ctx.fillStyle = C.guide; ctx.fill(); ctx.strokeStyle = C['panel-solid']; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.restore();
+  const s = `${rangeText(d)} ${bearingText(tg.n - est.n, tg.e - est.e)}`, w = ctx.measureText(s).width / 2 + 24;
+  box(s, ax + (ax > (l + r) / 2 ? -w : w), ay);
+  edge = { x: ax, y: ay };
+}
+/** Where the arrow towards the berth last stood, for the test handle. */
+export let edge: { x: number; y: number } | null = null;
+
 export function drawOverlay() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   const est = shownPose();
@@ -918,6 +958,7 @@ export function drawOverlay() {
   ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(5, 7); ctx.lineTo(0, 3); ctx.lineTo(-5, 7); ctx.closePath(); ctx.fill();
   ctx.restore();
   ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText('N', nx, ny + 10);
+  edge = null; drawTargetMark();
   drawNote();
 }
 

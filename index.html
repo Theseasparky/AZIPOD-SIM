@@ -81,6 +81,7 @@
     <button id="b-3d" class="mb" aria-label="Chart, split or 3D view">2D</button>
     <button id="b-cam" class="mb" hidden aria-label="3D camera: bridge, port wing, starboard wing, chase">BRIDGE</button>
     <button id="b-follow" class="mb on" aria-pressed="true">FOLLOW</button>
+    <button id="b-target" class="mb" hidden>TARGET</button>
     <span class="chips-more" id="chips-more">
     <button id="b-lines" class="mb" hidden>LINES</button>
     <button id="b-tugs" class="mb" hidden>TUGS</button>
@@ -196,6 +197,14 @@
     <div class="heel-az" id="heel-az" hidden></div>
     <div class="st-gen" id="st-gen" hidden aria-label="Bridge controls"></div>
   </footer>
+
+  <section class="goal" id="goal" aria-labelledby="goal-name" hidden>
+    <div class="goal-head"><h2 id="goal-name"></h2><button class="x" id="goal-x" aria-label="Close">×</button></div>
+    <p id="goal-text" aria-live="polite"></p>
+    <p class="goal-at" id="goal-at"><span id="goal-berth"></span><span id="goal-far"></span></p>
+    <div class="goal-go"><button class="cb" id="goal-start">Start</button><button class="cb" id="goal-show">Show the berth</button></div>
+    <p class="hint">Menu → Places for another</p>
+  </section>
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden><span id="toast-text"></span><button id="toast-act" class="cb" hidden></button><button id="toast-x" class="x" aria-label="Dismiss">×</button></div>
 

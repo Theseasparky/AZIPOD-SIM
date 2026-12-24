@@ -60,9 +60,9 @@ export function afterWelcome() {
   // iPhone / iPad have no install prompt: tell people how, once
   if (__PWA__ && isIOS && !standalone && store.get('azb-ios-hint') !== '1') {
     const seen = () => store.set('azb-ios-hint', '1');
-    // it waits for the menu to close and for any other message to go
+    // it waits for the menu and the card with the goal to close, and for any other message to go
     const hint = () => {
-      if (!$('sheet').hidden || !$('toast').hidden) { setTimeout(hint, 1000); return; }
+      if (!$('sheet').hidden || !$('toast').hidden || !$('goal').hidden) { setTimeout(hint, 1000); return; }
       toast('Install: tap Share, then “Add to Home Screen”.', { label: 'OK', run: seen }, 7000, seen);
       $('toast').dataset.on = 'chart';                     // and it is not seen over the menu
     };

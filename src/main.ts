@@ -9,6 +9,7 @@ import { TrafficAI, groundVel, makeTraffic } from './physics/aitraffic';
 import { AisMap, computeAis } from './ui/ais';
 import { initChips } from './ui/chips';
 import { drawFold, folded, initFold } from './ui/fold';
+import { drawGoal, hideGoal, initGoal, showGoal } from './ui/goal';
 import { EASY, setWelcomeSkipped, showWelcome, welcomeOpen, welcomeSkipped } from './ui/welcome';
 import { drawDamagePlan, renderDamage } from './ui/dmgpanel';
 import { EditMode, editAt, loadBerth, resetBerth } from './ui/berthedit';
@@ -138,6 +139,7 @@ function loadScenario(sc: Scenario, at?: { n: number; e: number; psi: number; kn
   D.initParticles();
   if (shipChanged) renderModel(S.rt.model.h);
   onScenarioLoaded();
+  if (!CAPTURE) showGoal();
   renderScenarioList();
   renderShipList();
   syncButtons();
@@ -223,6 +225,7 @@ async function startExercise(ex: Exercise) {
   closeSheet();
   if (!await openScenario(sc, { ship: ex.ship, at: ex.kn !== undefined ? { n: sc.start.n, e: sc.start.e, psi: sc.start.psi, kn: ex.kn } : undefined })) return;
   const w = ex.env;
+  hideGoal();                                             // the exercise has its own card
   if (w) { if (w.windKn !== undefined) S.env.windKn = w.windKn; if (w.windFrom !== undefined) S.env.windFrom = w.windFrom; if (w.curKn !== undefined) S.env.curKn = w.curKn; if (w.curSet !== undefined) S.env.curSet = w.curSet; applyEnv(); }
   pause.drop('user'); syncButtons();
 }
@@ -428,7 +431,7 @@ function updateFlag() {
     if (cur.groundT !== null) return show(`Predicted grounding in ${cur.groundT.toFixed(0)} s`, 'heavy');
   }
   const tg = S.berth.target, est = rt.sensors.out.est;
-  if (tg) {
+  if (tg && $('goal').hidden) {                            // the card gives the range while it is open
     const bp = tg.psi * DEG, dn = est.n - tg.n, de = est.e - tg.e;
     const along = dn * Math.cos(bp) + de * Math.sin(bp), off = -dn * Math.sin(bp) + de * Math.cos(bp);
     if (Math.hypot(dn, de) < 400) return show(`${tg.id ? tg.name : 'Berth'}: ${along >= 0 ? 'past' : 'short'} ${Math.abs(along).toFixed(0)} m, off ${Math.abs(off).toFixed(1)} m, hdg ${sgn(wrap(est.psi - bp) / DEG, 1)}°`, '');
@@ -1085,7 +1088,7 @@ function showSpeed() {
 function syncButtons() {
   const tog = (id: string, on: boolean) => { const b = $(id); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); };
   $('b-pred').textContent = ['PRED OFF', 'PRED', 'PRED+IF'][S.pred.mode];
-  tog('b-pred', S.pred.mode > 0); tog('b-follow', S.view.follow);
+  tog('b-pred', S.pred.mode > 0); tog('b-follow', S.view.follow); $('b-target').hidden = !S.berth.target;
   $('b-view').textContent = S.view.headUp ? 'HEAD-UP' : 'N-UP';
   $('b-3d').textContent = ({ '2d': '2D', split: 'SPLIT', '3d': '3D' })[S.disp.view];
   $('b-3d').classList.toggle('on', S.disp.view !== '2d');
@@ -1100,6 +1103,13 @@ function syncButtons() {
 }
 $('b-pred').onclick = () => { S.pred.mode = ((S.pred.mode + 1) % 3) as 0 | 1 | 2; S.pred.tracks = []; syncButtons(); };
 // following her somewhere off the middle, after a zoom: the first press brings her back to it
+/** Put the chart on the berth to make for; FOLLOW brings it back to her. */
+function toTarget() {
+  const tg = S.berth.target; if (!tg) return;
+  S.view.follow = false; S.view.at = [0, 0]; S.view.cN = tg.n; S.view.cE = tg.e; syncButtons();
+}
+$('b-target').onclick = toTarget;
+initGoal({ showBerth: toTarget, changed: () => syncButtons() });
 $('b-follow').onclick = () => { S.view.follow = !S.view.follow || Math.hypot(...S.view.at) > 40; S.view.at = [0, 0]; syncButtons(); };
 $('b-view').onclick = () => { S.view.headUp = !S.view.headUp; syncButtons(); };
 $('b-3d').onclick = () => set3d(({ '2d': 'split', split: '3d', '3d': '2d' } as const)[S.disp.view]);
@@ -1198,6 +1208,7 @@ addEventListener('keydown', e => {
   if (cls === 'slider' && /^(arrow|page|home|end)/.test(k)) return;
   if (!S.disp.keys && k.length === 1 && k !== ' ') return;                                 // single-key shortcuts switched off
   const shifted = e.shiftKey && (k === 'c' || k === 'f');                                  // camera and follow on a console that has its own C or F
+  if (station?.owns(k) && !shifted || !station && HELD.has(k)) hideGoal();                 // she is being handled
   if (station?.owns(k) && !shifted) { if (!e.repeat) station.keydown(k); keys.add(k); e.preventDefault(); }
   else if (ONE_SHOT[k]) { if (!e.repeat) ONE_SHOT[k](); e.preventDefault(); }
   else if (!station && HELD.has(k)) { keys.add(k); e.preventDefault(); }
@@ -1520,7 +1531,7 @@ function frame(now: number) {
   if (station && !folded()) station.draw();
   else { for (const d of dials) d.draw(); for (const l of levers) l.draw(); }
   slowT -= dtReal;
-  if (slowT <= 0) { slowT = 0.1; updateHud(); updateLinesPanel(); updateTugsPanel(); updateAnchorPanel(); updateLockPanel(); updateBridgePanel(); updateGuide(); updateDamage(); if (S.rt.traffic.length) computeAis(); }
+  if (slowT <= 0) { slowT = 0.1; updateHud(); drawGoal(); updateLinesPanel(); updateTugsPanel(); updateAnchorPanel(); updateLockPanel(); updateBridgePanel(); updateGuide(); updateDamage(); if (S.rt.traffic.length) computeAis(); }
   if (S.rt.traffic.length && !$('ais').hidden && $('ais-head').getAttribute('aria-expanded') === 'true') aisMap.draw();
   // adaptive resolution: if frames run long for 2 s, render at a lower pixel density
   frameEma += (performance.now() - t0 - frameEma) * 0.05;

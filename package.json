@@ -12,7 +12,7 @@
     "probes": "node scripts/probes.mjs",
     "site:shots": "node scripts/site-shots.mjs",
     "preview": "vite preview",
-    "test": "tsx scripts/test.ts && tsx scripts/guide-test.ts && tsx scripts/settings-schema.test.ts && tsx scripts/orders.test.ts && tsx scripts/counts.test.ts",
+    "test": "tsx scripts/test.ts && tsx scripts/guide-test.ts && tsx scripts/settings-schema.test.ts && tsx scripts/orders.test.ts && tsx scripts/counts.test.ts && tsx scripts/goals.test.ts",
     "trials": "tsx scripts/trials.ts",
     "validate": "tsx scripts/validate.ts",
     "icons": "python3 scripts/icons.py",

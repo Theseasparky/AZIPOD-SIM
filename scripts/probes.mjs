@@ -20,9 +20,9 @@ await new Promise(r => server.once('listening', r));
 const base = process.env.BASE_URL ?? `http://127.0.0.1:${server.address().port}/`;
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 
-/** A page with the app running (`ready: false`: do not wait for it). `store`: what is saved on the device beforehand.
+/** A page with the app running (`ready: false`: do not wait for it), the card with the goal put away unless `card`. `store`: what is saved on the device beforehand.
  *  It belongs to the probe that opened it, and closes with it. */
-async function open(mine, q = '', { store = {}, gate = false, ready = true, vp = { width: 1280, height: 800 }, touch = false, ua, slow } = {}) {
+async function open(mine, q = '', { store = {}, gate = false, ready = true, card = false, vp = { width: 1280, height: 800 }, touch = false, ua, slow } = {}) {
   const ctx = await browser.newContext({ viewport: vp, serviceWorkers: 'block', hasTouch: touch, isMobile: touch, userAgent: ua });
   mine.push(ctx);
   await ctx.addInitScript(([s, g]) => {
@@ -35,7 +35,7 @@ async function open(mine, q = '', { store = {}, gate = false, ready = true, vp =
   page.errors = []; page.on('pageerror', e => page.errors.push(e.message));
   if (slow) await page.route(slow, async r => { await new Promise(f => setTimeout(f, 1500)); await r.continue().catch(() => {}); });
   await page.goto(base + q);
-  if (ready) await page.waitForFunction(() => globalThis.__azb?.S.rt, null, { timeout: 30000 });
+  if (ready) { await page.waitForFunction(() => globalThis.__azb?.S.rt, null, { timeout: 30000 }); if (!card) await page.evaluate(() => document.getElementById('goal-x').click()); }
   return page;
 }
 const state = page => page.evaluate(() => { const { S } = globalThis.__azb, r = S.rt; return { t: r.state.t, n: r.state.n, e: r.state.e, psi: r.state.psi, u: r.state.u, v: r.state.v, r: r.state.r, rpm: r.cmd.pods.map(p => p.rpm), alpha: r.cmd.pods.map(p => p.alpha), lever: r.lever, paused: S.paused, sc: S.sc.id, ship: r.spec.id, T: r.spec.T, scale: S.view.scale, speedIdx: S.speedIdx, aground: r.world.aground ?? 0, depth: r.depthHere }; });
@@ -582,7 +582,7 @@ probe('P3-04d', 'chips: MORE holds four of them under 600 px, the end fades, and
   await p.evaluate(() => { document.querySelector('.chiprow').scrollLeft = 0; document.getElementById('b-3d').click(); }); await p.waitForTimeout(400); ok(await cover('b-cam'), 'the camera chip is out of sight');
   await p.evaluate(() => { document.querySelector('.chiprow').scrollLeft = 1e4; }); await p.waitForTimeout(150); ok(/fade-l/.test(await cls()) && !/fade-r/.test(await cls()), `at the end: ${await cls()}`);
   await p.setViewportSize({ width: 1280, height: 720 }); await p.waitForTimeout(250); ok(await seen() === 4 && !await p.isVisible('#b-more') && !/fade/.test(await cls()), `wide: ${await seen()} ${await cls()}`);
-  ok(await p.evaluate(() => [...document.querySelectorAll('.mapbtns .mb')].filter(b => b.getClientRects().length).map(b => b.id).join().includes('b-follow,b-lines,b-tugs,b-anchor,b-place')), 'the order on a wide screen');
+  ok(await p.evaluate(() => [...document.querySelectorAll('.mapbtns .mb')].filter(b => b.getClientRects().length).map(b => b.id).join().includes('b-follow,b-target,b-lines,b-tugs,b-anchor,b-place')), 'the order on a wide screen');
 });
 
 const chartShare = page => page.evaluate(() => { const L = globalThis.__azb.D.LAY; return (L.trayTop - document.getElementById('hud').getBoundingClientRect().bottom) / innerHeight; });
@@ -659,7 +659,7 @@ for (const [width, height] of [[375, 667], [844, 390], [568, 320]]) probe('P3-04
   ok(t.w > 100 && t.t > 0, JSON.stringify(t)); if (width > height) ok(s.x < t.l - 40 || s.x > t.r + 40 || s.y < t.t - 20 || s.y > t.b + 20, `over the ship: ${JSON.stringify([t, s])}`);
   await p.evaluate(() => document.getElementById('b-menu').click()); ok(!await there(), 'over the menu'); await p.evaluate(() => document.getElementById('b-close').click());
   await p.waitForFunction(() => document.getElementById('toast').hidden, null, { timeout: 9000 }); ok(await said() === null, 'going by itself is not a no');
-  await p.reload(); ok(await says(p, /Add to Home Screen/), 'and it is back next time'); await p.click('#toast-x'); ok(!await there() && await said() === '1', '× did not store it');
+  await p.reload(); await p.waitForFunction(() => globalThis.__azb?.S.rt); await p.evaluate(() => document.getElementById('goal-x').click()); ok(await says(p, /Add to Home Screen/), 'and it is back next time'); await p.click('#toast-x'); ok(!await there() && await said() === '1', '× did not store it');
 });
 const NOTE = page => page.evaluate(async () => {
   // what the chart's note writes in one frame, and where
@@ -703,6 +703,47 @@ probe('P4-01', 'free play opens the place asked for; “Skip this next time” d
 probe('P4-01', 'easy practice while the first place is still being fetched: it opens, and the late chart does not take over', async open => {
   const p = await open('', { gate: true, ready: false, slow: /\.az[cp]/ }); await p.waitForSelector('#gate[open]'); await p.click('#gate-easy'); await p.waitForFunction(() => globalThis.__azb.S.rt?.spec.id === 'my50'); await p.waitForTimeout(2500);
   ok(await p.evaluate(() => globalThis.__azb.S.sc.id) === 'trials' && !await toastText(p), `${await p.evaluate(() => globalThis.__azb.S.sc.id)} ${await toastText(p)}`); await p.keyboard.press('Space'); ok(await runs(p), 'runs');
+});
+
+// ---------------------------------------------------------------- P4-02: what to do here, and where the berth is
+/** Where the berth is shown: its mark on the chart, clear of what lies over it, or the arrow at the edge. */
+const berthShown = p => p.evaluate(() => {
+  const { S, D } = globalThis.__azb, t = S.berth.target, c = document.getElementById('map').getBoundingClientRect(), tray = document.querySelector('.tray').getBoundingClientRect(), chips = document.querySelector('.mapbtns').getBoundingClientRect();
+  if (!t) return null;
+  if (D.edge) { const { x, y } = D.edge; return { how: 'arrow', x, y, clear: x > 0 && x < c.width && y > chips.bottom && y < tray.top, over: document.elementFromPoint(x, y)?.id }; }
+  const [x, y] = D.toScr(t.n, t.e); return { how: 'mark', x, y, clear: x > 0 && x < c.width && y > chips.bottom && y < tray.top };
+});
+for (const [vp, touch] of [[{ width: 1280, height: 720 }, false], [{ width: 390, height: 844 }, true], [{ width: 734, height: 343 }, true]]) probe('P4-02', `the berth or an arrow to it is on the chart at the start: ${vp.width}×${vp.height}`, async open => {
+  for (const id of ['mbm-bowin', 'quai27', 'miami-approach', 'aci-sternto']) {
+    const p = await open(`?scenario=${id}`, { vp, touch }); await p.waitForFunction(i => globalThis.__azb.S.sc.id === i && globalThis.__azb.S.berth.target, id); await settled(p);
+    const s = await berthShown(p); ok(s?.clear, `${id}: ${JSON.stringify(s)}`); await p.context().close();
+  }
+});
+probe('P4-02', 'the card says what to do and how far; TARGET shows the berth, FOLLOW comes back; the first order puts the card away', async open => {
+  const p = await open('?scenario=quai27', { card: true }), card = () => p.isVisible('#goal'), at = () => p.evaluate(() => { const { S } = globalThis.__azb, t = S.berth.target; return Math.hypot(S.view.cN - t.n, S.view.cE - t.e); });
+  ok(await card() && /Quai 27/.test(await p.textContent('#goal-name')) && /port side to/.test(await p.textContent('#goal-text')), await p.textContent('#goal'));
+  ok(/Quai 27 · main quay: 6\d\d m off, bearing \d{3}°/.test(await p.textContent('#goal-at')), await p.textContent('#goal-at'));
+  await p.click('#goal-show'); await p.waitForTimeout(200); ok(await at() < 1, `${await at()} m from it`); ok((await berthShown(p)).how === 'mark', 'no mark');
+  await p.click('#b-follow'); await p.waitForTimeout(200); ok(await at() > 300, 'not back on her'); await p.click('#b-target'); await p.waitForTimeout(200); ok(await at() < 1, 'TARGET');
+  ok(await card(), 'gone too early'); await p.keyboard.press('w'); ok(!await card(), 'still there after an order');
+});
+probe('P4-02', 'the iPhone hint waits for the card, and MORE opens over it', async open => {
+  const p = await open('', { vp: { width: 390, height: 844 }, touch: true, ua: IPHONE, card: true }); await p.click('#b-pause'); await p.waitForTimeout(2500); ok(await p.isVisible('#goal') && !await toastText(p), await toastText(p));
+  const top = () => p.evaluate(() => { const r = document.getElementById('b-place').getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.id; });
+  await p.click('#b-more'); ok(await top() === 'b-place', `PLACE is under ${await top()}`); await p.click('#b-more'); await p.click('#goal-x'); await says(p, /Add to Home Screen/);
+});
+probe('P4-02', 'held at the start the card has a Start button; it goes by itself after a while under way', async open => {
+  const p = await open('?scenario=quai27', { card: true }); await p.keyboard.press('Space'); ok(await p.waitForSelector('#goal-start', { timeout: 5000 }).catch(() => null), 'no Start while paused');
+  await p.click('#goal-start'); ok(!await p.isVisible('#goal') && await runs(p), 'Start');
+  await p.click('#b-menu'); await p.click('[role=tab][data-tab=places]'); await p.click('#scenarios button:has-text("Swing basin")'); await p.waitForFunction(() => globalThis.__azb.S.sc.id === 'swing');
+  ok(await p.isVisible('#goal') && !await p.isVisible('#goal-at') && !await p.isVisible('#b-target'), 'a berth where there is none'); await run(p, 25); await p.waitForTimeout(300); ok(!await p.isVisible('#goal'), 'still there');
+});
+for (const vp of [{ width: 390, height: 844 }, { width: 375, height: 667 }, { width: 734, height: 343 }, { width: 852, height: 393 }]) probe('P4-02', `the card covers neither her nor the console: ${vp.width}×${vp.height}`, async open => {
+  for (const q of ['?scenario=quai27', '?scenario=mbm-bowin']) {
+    const p = await open(q, { vp, touch: true, card: true }); await p.click('#b-pause'); await p.waitForFunction(() => globalThis.__azb.S.paused); await p.waitForTimeout(400); const g = await box(p, '#goal'), t = await box(p, '.tray');
+    ok(g.b <= t.t + 1, `${q}: card to ${g.b}, console from ${t.t}`); const s = await p.evaluate(() => { const { S, D } = globalThis.__azb, e = S.rt.sensors.out.est; return D.toScr(e.n, e.e); });
+    ok(!(s[0] > g.l && s[0] < g.r && s[1] > g.t && s[1] < g.b), `${q}: over her at ${s.map(Math.round)}, card ${JSON.stringify(g)}`); await p.context().close();
+  }
 });
 
 // ---------------------------------------------------------------- run them, a few pages at a time
