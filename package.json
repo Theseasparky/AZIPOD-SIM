@@ -4,11 +4,12 @@
   "description": "Twin-Azipod ship-handling simulator (PWA)",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "tsc && node scripts/contrast-check.mjs && vite build",
     "build:single": "vite build --mode single",
     "build:all": "npm run build && npm run build:single && cp dist-single/index.html dist/shipshape-offline.html && cp dist-single/index.html dist/azipod-bridge-offline.html && tsx scripts/site.ts",
     "site": "tsx scripts/site.ts",
     "a11y": "node scripts/a11y.mjs",
+    "contrast": "node scripts/contrast-check.mjs -v",
     "probes": "node scripts/probes.mjs",
     "site:shots": "node scripts/site-shots.mjs",
     "preview": "vite preview",

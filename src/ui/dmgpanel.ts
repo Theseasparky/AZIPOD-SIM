@@ -7,13 +7,11 @@ import { DEG, SHIP } from '../physics/ship';
 import { HULL } from '../physics/contact';
 import { SECTIONS } from '../physics/damage';
 
-const amber = '#e8a33a', red = '#ff5a3d', water = 'rgba(60, 170, 230, 0.55)';
-
 export function drawDamagePlan(c: HTMLCanvasElement) {
   const d = S.rt.damage, w = c.clientWidth, h = c.clientHeight; if (w < 60) return;
   const dpr = Math.min(2, devicePixelRatio || 1);
   if (c.width !== Math.round(w * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
-  const g = c.getContext("2d")!, K = D.K, B = SHIP.B;
+  const g = c.getContext('2d')!, K = D.K, B = SHIP.B, amber = K.amber, red = K.warn;
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
   // body x (bow right) → canvas x; body y (stbd down) → canvas y
   const xs = Math.max(...HULL.map(p => p[0])), xa = Math.min(...HULL.map(p => p[0]));
@@ -21,17 +19,17 @@ export function drawDamagePlan(c: HTMLCanvasElement) {
   const hull = () => { g.beginPath(); HULL.forEach(([x, y], i) => (i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y)))); g.closePath(); };
   hull(); g.fillStyle = K.face; g.fill();
   // flooding: each compartment filled from its stern bulkhead up to how full it is
-  g.save(); hull(); g.clip();
+  g.save(); hull(); g.clip(); g.globalAlpha = 0.6;
   for (let s = 0; s < 5; s++) {
     const cmp = d.comp[s]; if (cmp.W <= 0) continue;
     const x0 = cmp.x - cmp.len / 2, f = cmp.W / cmp.V;
-    g.fillStyle = water; g.fillRect(X(x0), Y(-B / 2) + (1 - f) * B * k, cmp.len * k, f * B * k);
+    g.fillStyle = K['lock-water']; g.fillRect(X(x0), Y(-B / 2) + (1 - f) * B * k, cmp.len * k, f * B * k);
   }
   g.restore();
   // sections, and their sides and bottom by damage
   for (let s = 0; s < 5; s++) {
     const cmp = d.comp[s], x0 = cmp.x - cmp.len / 2, x1 = cmp.x + cmp.len / 2;
-    if (s > 0) { g.strokeStyle = 'rgba(255,255,255,0.25)'; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(X(x1), Y(-B / 2)); g.lineTo(X(x1), Y(B / 2)); g.stroke(); g.setLineDash([]); }
+    if (s > 0) { g.strokeStyle = K.muted; g.globalAlpha = 0.5; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(X(x1), Y(-B / 2)); g.lineTo(X(x1), Y(B / 2)); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; }
     for (const z of d.zones) {
       if (z.section !== s || !z.dent) continue;
       g.strokeStyle = z.hole > 0 ? red : amber; g.lineWidth = z.hole > 0 ? 5 : 3; g.lineCap = 'round';

@@ -20,6 +20,9 @@ export const pause = {
   has: (r: PauseReason) => held.has(r),
 };
 
+/** The console on the day chart, as the app comes: the owner's to choose. At dusk and by night it is always dark. */
+const DAY_CONSOLE = 'dark';
+
 export const S = {
   sc: null as unknown as Scenario,
   shipId: null as string | null,          // chosen ship; null = the scenario's own
@@ -41,7 +44,7 @@ export const S = {
     tracks: [] as Track[], jobId: 0, pending: false, lastSend: 0,
     interval: 30, horizon: 150,
   },
-  disp: { vecMin: 1, unit: 'ms' as Unit, palette: 'auto' as Palette, truth: false, detail: 'clean' as 'clean' | 'full', view: '2d' as '2d' | 'split' | '3d', sound: true, vol: 0.6, haptics: true, gfx: 'auto' as 'auto' | 'low' | 'high', cam: 'bridge' as 'bridge' | 'port' | 'stbd' | 'chase' | 'pods', damage: 'on' as 'on' | 'off', latSpd: false, azLimit: AZ_LIMIT_DEFAULT, keys: true, hudOpen: false },
+  disp: { vecMin: 1, unit: 'ms' as Unit, palette: 'auto' as Palette, dayConsole: DAY_CONSOLE as 'dark' | 'light', truth: false, detail: 'clean' as 'clean' | 'full', view: '2d' as '2d' | 'split' | '3d', sound: true, vol: 0.6, haptics: true, gfx: 'auto' as 'auto' | 'low' | 'high', cam: 'bridge' as 'bridge' | 'port' | 'stbd' | 'chase' | 'pods', damage: 'on' as 'on' | 'off', latSpd: false, azLimit: AZ_LIMIT_DEFAULT, keys: true, hudOpen: false },
   sensMode: 'real' as SensorMode,
   speedIdx: 0,
   get paused() { return held.size > 0; },

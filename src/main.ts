@@ -278,6 +278,13 @@ function timeOfDay(): 'day' | 'dusk' | 'night' {
   if (t) return t === 'dark' ? 'night' : 'day';
   return matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'day';
 }
+/** Puts the palette on the page, the console's dress by day with it, and has the canvases read their colours again. */
+function dress() {
+  const e = document.documentElement, set = (k: string, v: string | null) => (v ? e.setAttribute(k, v) : e.removeAttribute(k));
+  set('data-palette', S.disp.palette === 'auto' ? null : S.disp.palette);
+  set('data-console', S.disp.dayConsole === 'light' && timeOfDay() === 'day' ? 'light' : null);
+  D.readTheme(); drawPosterPlots();
+}
 function layout3d() {
   const pane = $('v3d'), mode = S.disp.view;
   pane.hidden = mode === '2d';
@@ -1538,10 +1545,9 @@ seg('seg-traffic', () => S.traffic.level, v => { S.traffic.level = v as typeof S
 seg('seg-unit', () => S.disp.unit, v => (S.disp.unit = v as typeof S.disp.unit));
 seg('seg-gfx', () => S.disp.gfx, v => { S.disp.gfx = v as typeof S.disp.gfx; v3?.setQuality(gfxQuality(v3.backend)); });
 seg('seg-pal', () => S.disp.palette, v => {
-  S.disp.palette = v as typeof S.disp.palette;
-  if (v === 'auto') document.documentElement.removeAttribute('data-palette'); else document.documentElement.setAttribute('data-palette', v);
-  setTimeout(() => { D.readTheme(); drawPosterPlots(); }, 20);
+  S.disp.palette = v as typeof S.disp.palette; dress();
 });
+seg('seg-con', () => S.disp.dayConsole, v => { S.disp.dayConsole = v as typeof S.disp.dayConsole; dress(); });
 const altBox = $('alts');
 (['port', 'stbd', 'crash', 'coast'] as Alt[]).forEach(a => {
   const b = document.createElement('button');
@@ -1698,8 +1704,8 @@ for (const el of [$('hud'), document.querySelector('.tray')!, document.querySele
 $('app').addEventListener('contextmenu', e => { if (!(e.target as HTMLElement).closest('.sheet')) e.preventDefault(); });
 document.querySelectorAll('details.sec').forEach(d => d.addEventListener('toggle', () => setTimeout(drawPosterPlots, 20)));
 addEventListener('orientationchange', () => setTimeout(resize, 250));
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => setTimeout(() => { D.readTheme(); drawPosterPlots(); }, 30));
-new MutationObserver(() => setTimeout(() => { D.readTheme(); drawPosterPlots(); }, 30)).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', dress);
+new MutationObserver(dress).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { last = performance.now(); suspendAudio(); } else back = true; syncWakeLock(); });
 addEventListener('resize', resize);
 const settingsNow = (): Settings => ({ ship: S.shipId, headUp: S.view.headUp, traffic: S.traffic.level, aisOpen: S.traffic.open, disp: { ...S.disp }, sens: S.sensMode, pred: { mode: S.pred.mode, count: S.pred.count, intervalIdx: S.pred.intervalIdx, source: S.pred.source, staticArc: S.pred.staticArc, alts: [...S.pred.alts] } });
@@ -1712,7 +1718,7 @@ function applySettings(v: Partial<Settings>) {
   S.disp.view = '2d';                                     // always opens on the chart (?view= can still ask for another)
   if (v.sens) S.sensMode = v.sens;
   if (v.pred) { const { alts, ...rest } = v.pred; Object.assign(S.pred, rest); if (alts) S.pred.alts = new Set(alts); }
-  if (S.disp.palette === 'auto') document.documentElement.removeAttribute('data-palette'); else document.documentElement.setAttribute('data-palette', S.disp.palette);
+  dress();
   showHud();
 }
 const factorySettings = settingsNow();                    // as the app comes, before anything saved is read
@@ -1737,7 +1743,7 @@ persist('azb-guide',
     if (v.level === 'brief' || v.level === 'explain') g.level = v.level;
     if (Array.isArray(v.seen)) g.seen = new Set(v.seen.filter((x): x is string => typeof x === 'string'));
   });
-D.readTheme();
+dress();
 resize();
 // deep links: ?scenario=<id>&ship=<id>&wind=<kn>@<from>&current=<kn>@<set>&gusts=on|off&tide=hw|ebb|lw|flood
 // &view=2d|split|3d&cam=bridge|port|stbd|chase|pods&tod=day|dusk|night&t=<s to run on>&zoom=<× the scenario's>
@@ -1766,7 +1772,7 @@ if (lastTime) S.shipId = lastTime.ship;
 if (link.ship) S.shipId = S.shipId === null && link.ship === shipOf(asked, null).id ? null : link.ship;
 if (link.view) S.disp.view = link.view;
 if (link.cam) S.disp.cam = link.cam;
-if (link.tod) { S.disp.palette = link.tod; document.documentElement.setAttribute('data-palette', link.tod); D.readTheme(); }
+if (link.tod) { S.disp.palette = link.tod; dress(); }
 // lent: none of it is saved over what the player had
 asLinked = link.weather;
 if (S.shipId !== mine.ship && !lastTime) linkedShip = { own: mine.ship };
@@ -1799,7 +1805,7 @@ async function start() {
   } catch (err) {
     // whatever it was, it must not come back on every reload: start again as the app comes
     console.error(err);
-    forget('azb-settings'); forget('azb-last'); applySettings(factorySettings); D.readTheme();
+    forget('azb-settings'); forget('azb-last'); applySettings(factorySettings);
     await startFresh();
     syncSettingsUI();
     toast('Your saved settings could not be read and were reset.');

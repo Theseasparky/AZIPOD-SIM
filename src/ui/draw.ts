@@ -24,15 +24,15 @@ export function setEditing(v: boolean) { editing = v; }
 export let podColors = ['#c00', '#0a0'];
 export function readTheme() {
   const cs = getComputedStyle(document.documentElement);
-  for (const k of ['water', 'water-2', 'grid', 'land', 'land-edge', 'shoal', 'ink', 'muted', 'own', 'hull', 'port', 'stbd', 'predict', 'warn', 'ok', 'rule', 'panel-solid', 'alt-crash', 'alt-coast', 'dep-dw', 'dep-md', 'dep-ms', 'dep-vs', 'dep-it', 'sound', 'sound-sh', 'contour', 'safety', 'aid-light', 'guide'])
+  for (const k of ['water', 'water-2', 'grid', 'land', 'land-edge', 'shoal', 'ink', 'muted', 'own', 'hull', 'port', 'stbd', 'predict', 'warn', 'ok', 'rule', 'panel-solid', 'alt-crash', 'alt-coast', 'mark-white', 'mark-yellow', 'dep-dw', 'dep-md', 'dep-ms', 'dep-vs', 'dep-it', 'sound', 'sound-sh', 'contour', 'safety', 'aid-light', 'guide'])
     C[k] = cs.getPropertyValue('--' + k).trim();
   C.fontNum = cs.getPropertyValue('--font-num');
   C.fontLabel = cs.getPropertyValue('--font-label');
   podColors = [C.port, C.stbd];
   readConsole();
 }
-/** Console palette: the controls, readouts and buttons keep one dark look whatever the chart palette
- *  (day, dusk or night only recolours the chart). Read from the tray, where the console tokens are set. */
+/** Console palette, read from the tray, where the console tokens are set: dark by day and dusk, amber on black by night,
+ *  light by day when that is asked for. Read once each time the palette changes. */
 export const K: Record<string, string> = {};
 export let kPod = ['#ef4452', '#33c46a'];
 function readConsole() {
@@ -40,6 +40,7 @@ function readConsole() {
   const cs = getComputedStyle(el);
   for (const k of ['ink', 'muted', 'own', 'port', 'stbd', 'warn', 'ok', 'rule', 'panel-solid', 'face', 'face-2', 'cur', 'guide'])
     K[k] = cs.getPropertyValue('--' + k).trim();
+  for (const k of ['card', 'card-rule', 'land', 'shoal', 'amber', 'lock-water']) K[k] = cs.getPropertyValue('--color-' + k).trim();
   K.fontNum = C.fontNum; K.fontLabel = C.fontLabel;
   kPod = [K.port, K.stbd];
 }
@@ -426,7 +427,7 @@ export function drawEnvGauge() {
   const cx = cx0 + cw / 2, cy = cy0 + Rg + 8, rot = S.view.rot;
   const g = ctx; g.save(); g.setTransform(DPR, 0, 0, DPR, 0, 0);
   // card
-  g.fillStyle = 'rgba(18, 24, 30, 0.86)'; g.strokeStyle = 'rgba(255, 255, 255, 0.08)'; g.lineWidth = 1;
+  g.fillStyle = K.card; g.strokeStyle = K['card-rule']; g.lineWidth = 1;
   g.beginPath(); g.roundRect(cx0, cy0, cw, ch, 12); g.fill(); g.stroke();
   // face, ticks every 30°, north
   const gr = g.createRadialGradient(cx, cy - Rg * 0.4, Rg * 0.1, cx, cy, Rg); gr.addColorStop(0, K.face); gr.addColorStop(1, K['face-2']);

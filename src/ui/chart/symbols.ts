@@ -6,9 +6,9 @@ import { TOP } from './marks';
 import { lightText } from './lights';
 
 type Ctx = CanvasRenderingContext2D;
-export interface SymbolPalette { ink: string; port: string; stbd: string; light: string; muted: string; fontNum: string; panel: string }
-const HUE: Record<string, string> = { red: '#d6312b', green: '#2e9e4f', yellow: '#f0c419', black: '#1a1a1a', white: '#ffffff', orange: '#f08a24', blue: '#2f6fd6', grey: '#8a8f93', brown: '#7a5233', amber: '#f2a33a', violet: '#7d4bb3', magenta: '#c0399b', pink: '#ef8fb4' };
-export const hue = (c: string, P: SymbolPalette) => (c === 'red' ? P.port : c === 'green' ? P.stbd : HUE[c] ?? P.ink);
+export interface SymbolPalette { ink: string; port: string; stbd: string; light: string; muted: string; fontNum: string; panel: string; white: string; yellow: string }
+const HUE: Record<string, string> = { red: '#d6312b', green: '#2e9e4f', black: '#1a1a1a', orange: '#f08a24', blue: '#2f6fd6', grey: '#8a8f93', brown: '#7a5233', amber: '#f2a33a', violet: '#7d4bb3', magenta: '#c0399b', pink: '#ef8fb4' };
+export const hue = (c: string, P: SymbolPalette) => (c === 'red' ? P.port : c === 'green' ? P.stbd : c === 'white' ? P.white : c === 'yellow' ? P.yellow : HUE[c] ?? P.ink);
 
 /** Fill the current path's box [x0, y0, w, h] with the mark's colours: bands (top down) or stripes. */
 function paint(ctx: Ctx, cols: string[], pat: number | undefined, x0: number, y0: number, w: number, h: number, P: SymbolPalette) {
@@ -81,7 +81,7 @@ function body(ctx: Ctx, a: Aid, x: number, y: number, P: SymbolPalette) {
 function flare(ctx: Ctx, a: Aid, x: number, y: number, P: SymbolPalette) {
   const l = a.light!, c = l.sectors?.length ? 'white' : l.col[0] ?? 'white';
   ctx.save(); ctx.translate(x, y); ctx.rotate(Math.PI * 0.75);
-  ctx.fillStyle = c === 'red' ? P.port : c === 'green' ? P.stbd : c === 'yellow' ? HUE.yellow : P.light; ctx.globalAlpha = 0.85;
+  ctx.fillStyle = c === 'red' ? P.port : c === 'green' ? P.stbd : c === 'yellow' ? P.yellow : P.light; ctx.globalAlpha = 0.85;
   ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(4, 7, 0, 15); ctx.quadraticCurveTo(-4, 7, 0, 0); ctx.fill();
   ctx.restore(); ctx.globalAlpha = 1;
 }

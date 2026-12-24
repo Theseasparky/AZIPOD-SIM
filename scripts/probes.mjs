@@ -1201,13 +1201,34 @@ probe('P5-04d', 'the legend, LINKED and TRANSIT are buttons: Tab and Enter work 
   const p = await open('?scenario=trials&ship=ropax'); await p.click('#b-pred'); await p.waitForFunction(() => !document.getElementById('legend').hidden, null, { timeout: 15000 }); ok(await p.evaluate(() => document.getElementById('legend').tagName) === 'BUTTON', 'not a button');
   const ex = () => p.getAttribute('#legend', 'aria-expanded'), e0 = await ex(); await p.focus('#legend'); await p.keyboard.press('Enter'); await p.waitForTimeout(200); ok(await ex() !== e0, 'Enter'); await p.keyboard.press('Space'); await p.waitForTimeout(200); ok(await ex() === e0 && !await p.evaluate(() => globalThis.__azb.S.paused), `Space: ${e0} → ${await ex()}, focus on ${await at(p)}, paused ${await p.evaluate(() => globalThis.__azb.S.paused)}`);
   const l = p.getByRole('button', { name: /^LINKED/ }); await l.focus(); await p.keyboard.press('Enter'); ok(await p.getByRole('button', { name: /^SPLIT/ }).count() === 1, 'SPLIT'); await p.focus('.tray .lev'); await p.keyboard.press('PageUp'); const pi = await p.evaluate(() => globalThis.__azb.S.cmd.pods.map(q => q.pitch)); ok(pi[0] - pi[1] > 0.2, pi.join());
-  const q = await open('?scenario=trials&ship=hsc-cat'); await q.getByRole('button', { name: /^TRANSIT/ }).focus(); await q.keyboard.press('Enter'); await q.waitForTimeout(500); ok(await q.getByRole('button', { name: /^JOYSTICK/ }).count() === 1 && await q.getByRole('slider', { name: 'Joystick' }).count() === 1, 'no joystick');
+  const q = await open('?scenario=trials&ship=hsc-cat'); await q.getByRole('button', { name: /^TRANSIT/ }).focus(); await q.keyboard.press('Enter'); await q.getByRole('slider', { name: 'Joystick' }).waitFor({ timeout: 5000 }); ok(await q.getByRole('button', { name: /^JOYSTICK/ }).count() === 1, 'no joystick');
 });
 probe('P5-04e', 'the tables of the pilot card, the trials and the validation: every column has a name, and one that scrolls can be reached', async open => {
   const p = await open('?scenario=trials&ship=spirit'); await p.click('#b-menu'); await p.click('.tabs [data-tab=settings]'); await p.evaluate(() => document.querySelectorAll('#pane-settings details').forEach(d => { d.open = true; }));
   await p.waitForFunction(() => document.querySelector('.ptable') && document.querySelector('#validation .trials') && document.querySelector('#trials thead'), null, { timeout: 50000 });
   const bad = await p.evaluate(() => [...document.querySelectorAll('.ptable, .trials')].flatMap(t => { const h = [...t.rows[0].cells], n = Math.max(...[...t.rows].map(r => r.cells.length)); return h.length === n && h.every(c => c.tagName === 'TH' && c.scope === 'col' && c.textContent.trim()) ? [] : [t.rows[0].innerText]; })); ok(!bad.length, bad.join(' | '));
   const tw = await p.evaluate(() => [...document.querySelectorAll('.tw')].filter(t => !(t.tabIndex === 0 && t.getAttribute('role') === 'region' && t.getAttribute('aria-label'))).length); ok(!tw, `${tw} without a name`);
+});
+
+// ---------------------------------------------------------------- P5-05: palettes
+probe('P5-05', 'by night the console is amber on black, no blue-white anywhere in it; the light console is for the day chart only', async open => {
+  const p = await open('?scenario=miami-tstage&ship=spirit', { store: { 'azb-settings': JSON.stringify({ disp: { palette: 'night' } }) } });
+  // every colour of text in the console, as OKLCH through a canvas pixel
+  const inks = () => p.evaluate(() => { const g = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true }), out = {}; for (const e of document.querySelectorAll('.hud *, .mapbtns *, .tray *, .panel *')) { if (!e.getClientRects().length || !e.textContent.trim()) continue; const c = getComputedStyle(e).color; if (out[c]) continue; g.fillStyle = c; g.fillRect(0, 0, 1, 1); out[c] = [...g.getImageData(0, 0, 1, 1).data].slice(0, 3); } return Object.values(out); });
+  const pale = ([r, g, b]) => b > 150 && b >= r - 20;                       // white or blue-white
+  await p.click('#b-lines'); const n = await inks(); ok(n.length >= 4 && !n.some(pale), `night: ${JSON.stringify(n.filter(pale))}`);
+  // the instruments: no pixel of the dial or the levers is pale either
+  const px = () => p.evaluate(() => { let top = 0; for (const c of document.querySelectorAll('.tray canvas')) { if (!c.width) continue; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200) top = Math.max(top, Math.min(d[i], d[i + 1], d[i + 2])); } return top; });
+  await p.waitForTimeout(300); ok(await px() < 130, `an instrument has a pixel at ${await px()} of 255 grey`);
+  const con = () => p.evaluate(() => [document.documentElement.getAttribute('data-console'), getComputedStyle(document.querySelector('.tray')).backgroundColor].join());
+  await p.click('#b-menu'); await p.click('.tabs [data-tab=settings]'); await p.evaluate(() => document.querySelectorAll('#pane-settings details').forEach(d => { d.open = true; }));
+  await p.click('#seg-con [data-v=light]'); ok(/^,/.test(await con()), `light by night: ${await con()}`); await p.click('#seg-pal [data-v=dusk]'); ok(/^,/.test(await con()), `light at dusk: ${await con()}`);
+  await p.click('#seg-pal [data-v=day]'); ok(/^light/.test(await con()), `day: ${await con()}`); await p.click('#b-close'); await p.waitForTimeout(400); ok(await px() > 200, 'the instruments kept their dark dress');
+  await p.waitForTimeout(2300); await p.reload(); await p.waitForFunction(() => globalThis.__azb?.S.rt); ok(/^light/.test(await con()), 'not kept');
+});
+probe('P5-05', 'auto follows the device, and the light console goes with it', async open => {
+  const p = await open('?scenario=trials&ship=spirit', { store: { 'azb-settings': JSON.stringify({ disp: { palette: 'auto', dayConsole: 'light' } }) } }), con = () => p.evaluate(() => document.documentElement.getAttribute('data-console'));
+  await p.emulateMedia({ colorScheme: 'light' }); await p.waitForTimeout(200); ok(await con() === 'light', `light device: ${await con()}`); await p.emulateMedia({ colorScheme: 'dark' }); await p.waitForTimeout(200); ok(await con() === null, `dark device: ${await con()}`);
 });
 
 // ---------------------------------------------------------------- run them, a few pages at a time

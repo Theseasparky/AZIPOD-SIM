@@ -1,7 +1,7 @@
 /* SHIPSHAPE console styles.
    Layout: a full-bleed chart canvas, the conning readouts on top, a chip row of chart and sim buttons under them,
-   and the control tray along the bottom. The console keeps one dark look in every chart palette; only the chart,
-   its labels and the 3D view change between day, dusk and night.
+   and the control tray along the bottom. The chart, its labels and the 3D view change between day, dusk and night;
+   the console is dark by day and dusk, amber on black by night, and light by day when Settings ask for it.
    - The signal colour is the chart's own-ship orange (IEC 62288). Port is red, starboard green, the predictor magenta.
    - Control names stay in capitals, as engraved on bridge equipment (HDG, PRED, LINKED); everything else is sentence case.
    - Spacing is tuned by the pixel for a 390 px phone held either way, so not every length sits on the 4 px scale.
@@ -21,9 +21,9 @@ button, summary, input[type=checkbox] { touch-action: manipulation; }
 .mapbtns { touch-action: pan-x; }
 .zoomed .hud, .zoomed .tray { touch-action: pinch-zoom; }
 
-/* ================= the console: one dark system for every control, in every chart palette =================
+/* ================= the console: one system for every control, over every chart palette =================
    The control surfaces set the tokens their contents (and the canvas instruments, which read them from the tray) inherit,
-   so only the chart, its labels and the 3D view change with the palette. */
+   and tokens.css gives them their dress: dark, amber on black by night, or light by day. */
 .hud, .mapbtns, .alerts, .tray, .panel, .legend, .toast, .sheet, .gate, .ais, .edit-bar {
   --panel: var(--color-paper-2); --panel-solid: var(--color-paper); --rule: var(--color-rule-2);
   --ink: var(--color-ink); --muted: var(--color-muted); --own: var(--color-accent); --port: var(--color-port); --stbd: var(--color-stbd);
@@ -31,6 +31,7 @@ button, summary, input[type=checkbox] { touch-action: manipulation; }
   --face: var(--color-paper-3); --face-2: var(--color-paper); --cur: var(--color-current);
   color-scheme: dark; color: var(--ink);
 }
+:root[data-console="light"] :is(.hud, .mapbtns, .alerts, .tray, .panel, .legend, .toast, .sheet, .gate, .ais, .edit-bar) { color-scheme: light; }
 
 /* controls: a quiet well with a hairline ring; the signal colour marks what is on */
 .mb, .cb, .x, .rev, .lrow .btns button, .seg button, .chips button, .ais-rng, .ais-fold, select.pick {

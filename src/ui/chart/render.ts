@@ -207,7 +207,7 @@ export function drawChartMarks(model: ChartModel, v: ChartView) {
   const { ctx, scale, C, bounds: [n0, e0, n1, e1], toScr } = v;
   const room = new Room();
   // aids to navigation first (their names and light characteristics only where there is room for them)
-  const P: SymbolPalette = { ink: C.ink, port: C.port, stbd: C.stbd, light: C['aid-light'], muted: C.muted, fontNum: C.fontNum, panel: C['panel-solid'] };
+  const P: SymbolPalette = { ink: C.ink, port: C.port, stbd: C.stbd, light: C['aid-light'], muted: C.muted, fontNum: C.fontNum, panel: C['panel-solid'], white: C['mark-white'], yellow: C['mark-yellow'] };
   const m = 60 / Math.max(scale, 1e-3);
   const inView = b.aids.filter(a => !(a.n < n0 - m || a.n > n1 + m || a.e < e0 - m || a.e > e1 + m));
   for (const a of inView) { const [x, y] = toScr(a.n, a.e); room.take([x - 7, y - 16, x + 7, y + 5]); }

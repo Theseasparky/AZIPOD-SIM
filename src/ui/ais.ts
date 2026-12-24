@@ -47,17 +47,19 @@ export class AisMap {
     return best;
   }
   /** Coastline and shallows of the traffic's grid, one pixel a cell, north row last (drawn flipped). */
+  private landCol = '';
   private landImage(G: NavGrid) {
-    if (this.landOf === G && this.land) return this.land;
+    if (this.landOf === G && this.land && this.landCol === D.K.land + D.K.shoal) return this.land;
     const cv = document.createElement('canvas'); cv.width = cv.height = G.N;
-    const g = cv.getContext('2d')!, img = g.createImageData(G.N, G.N), shoal = SHIP.T + 1;
+    const g = cv.getContext('2d', { willReadFrequently: true })!, rgba = (c: string) => { g.fillStyle = c; g.fillRect(0, 0, 1, 1); return g.getImageData(0, 0, 1, 1).data; };
+    const land = rgba(D.K.land), shoals = rgba(D.K.shoal), none = [0, 0, 0, 0], img = g.createImageData(G.N, G.N), shoal = SHIP.T + 1;
     for (let i = 0; i < G.N; i++) for (let j = 0; j < G.N; j++) {
       const d = G.depth[i * G.N + j], k = (i * G.N + j) * 4;
-      const [r, gr, b, a] = d <= 0 ? [92, 82, 52, 255] : d < shoal ? [38, 72, 92, 255] : [0, 0, 0, 0];
+      const [r, gr, b, a] = d <= 0 ? land : d < shoal ? shoals : none;
       img.data[k] = r; img.data[k + 1] = gr; img.data[k + 2] = b; img.data[k + 3] = a;
     }
     g.putImageData(img, 0, 0);
-    this.land = cv; this.landOf = G;
+    this.land = cv; this.landOf = G; this.landCol = D.K.land + D.K.shoal;
     return cv;
   }
   draw() {
@@ -78,7 +80,7 @@ export class AisMap {
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, w);
     // face, clipped round
     g.save(); g.beginPath(); g.arc(cx, cy, Rp, 0, Math.PI * 2); g.clip();
-    g.fillStyle = '#0d1820'; g.fillRect(0, 0, w, w);
+    g.fillStyle = K['face-2']; g.fillRect(0, 0, w, w);
     const G = navGridFor(S.sc.id);
     if (G) {
       g.save(); g.translate(cx, cy); g.rotate(-rot); g.scale(k, -k); g.translate(-est.e, -est.n);
@@ -87,18 +89,18 @@ export class AisMap {
       g.restore();
     }
     // range rings and north
-    g.strokeStyle = 'rgba(255, 255, 255, 0.14)'; g.lineWidth = 1;
+    g.strokeStyle = K.ink; g.globalAlpha = 0.16; g.lineWidth = 1;
     for (const f of [0.5, 1]) { g.beginPath(); g.arc(cx, cy, Rp * f - 0.5, 0, Math.PI * 2); g.stroke(); }
     g.restore();
-    g.strokeStyle = 'rgba(255, 255, 255, 0.22)'; g.lineWidth = 1.5; g.beginPath(); g.arc(cx, cy, Rp, 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = K.ink; g.globalAlpha = 0.25; g.lineWidth = 1.5; g.beginPath(); g.arc(cx, cy, Rp, 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1;
     g.font = `500 9px ${K.fontNum}`; g.fillStyle = K.muted; g.textAlign = 'left'; g.textBaseline = 'middle';
     g.fillText(`${this.shown / 2}`, cx + Rp * 0.5 * Math.SQRT1_2 + 2, cy + Rp * 0.5 * Math.SQRT1_2 + 2);
     const nx = cx + Math.sin(-rot) * (Rp - 8), ny = cy - Math.cos(-rot) * (Rp - 8);
     g.font = `700 10px ${K.fontLabel}`; g.fillStyle = K.own; g.textAlign = 'center'; g.fillText('N', nx, ny);
     // own ship: heading line to the rim and her outline at this scale (a mark if smaller)
     const hd = est.psi - rot;
-    g.setLineDash([3, 3]); g.strokeStyle = 'rgba(255, 255, 255, 0.35)'; g.lineWidth = 1;
-    g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.sin(hd) * Rp, cy - Math.cos(hd) * Rp); g.stroke(); g.setLineDash([]);
+    g.setLineDash([3, 3]); g.strokeStyle = K.ink; g.globalAlpha = 0.4; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.sin(hd) * Rp, cy - Math.cos(hd) * Rp); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
     this.hull(g, cx, cy, hd, Math.max(10, SHIP.L * k), Math.max(5, SHIP.B * k * 1.6), K.own, K.own);
     // targets
     this.pos.clear();
@@ -124,7 +126,7 @@ export class AisMap {
   private hull(g: CanvasRenderingContext2D, x: number, y: number, hd: number, L: number, B: number, stroke: string, fill: string | null) {
     const ux = Math.sin(hd), uy = -Math.cos(hd), h = Math.min(L, 40) / 2, b = Math.min(B, 14) / 2;
     g.beginPath(); g.moveTo(x + ux * h, y + uy * h); g.lineTo(x - ux * h - uy * b, y - uy * h + ux * b); g.lineTo(x - ux * h + uy * b, y - uy * h - ux * b); g.closePath();
-    g.fillStyle = fill ?? '#0d1820'; g.fill(); g.strokeStyle = stroke; g.lineWidth = 1.6; g.stroke();
+    g.fillStyle = fill ?? D.K['face-2']; g.fill(); g.strokeStyle = stroke; g.lineWidth = 1.6; g.stroke();
   }
   private html = '';
   /** Under the plot: the selected target in full, otherwise the count and how many are close. */
