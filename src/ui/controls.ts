@@ -122,7 +122,10 @@ export function detentSlider(el: HTMLInputElement, write: (v: number) => void, r
   let dragging = false;
   const put = (v: number) => { el.value = String(Math.round(v * 100)); write(v); };
   el.addEventListener('pointerdown', () => { dragging = true; d.begin(read()); });
-  el.addEventListener('input', () => { if (!dragging) d.begin(read()); put(d.update(+el.value / 100)); });
+  el.addEventListener('input', () => {
+    if (dragging) { put(d.update(+el.value / 100)); return; }
+    const v = +el.value / 100; d.begin(v); put(v);         // stepped from the keyboard: no detent, or 1 % at a time would never leave zero
+  });
   const end = () => { if (!dragging) return; dragging = false; put(d.release(+el.value / 100)); };
   el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end); el.addEventListener('change', end);
   el.addEventListener('dblclick', () => { d.begin(0); put(0); });

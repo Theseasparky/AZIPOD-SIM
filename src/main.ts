@@ -464,7 +464,6 @@ function updateLegend() {
   lg.setAttribute('aria-expanded', String(legendOpen));
   lg.style.bottom = `${innerHeight - D.LAY.trayTop + 36}px`;
 }
-$('legend').onclick = () => { legendOpen = !legendOpen; updateLegend(); };
 
 // ---------------------------------------------------------------- tray: levers / joystick
 class Dial {
@@ -1116,8 +1115,10 @@ function zeroAll() {
 }
 const hudEl = $('hud');
 const toggleHud = () => { hudEl.setAttribute('aria-expanded', String(hudEl.getAttribute('aria-expanded') !== 'true')); requestAnimationFrame(() => { D.refreshLayout(); placePanels(); }); };
-hudEl.onclick = toggleHud;
-hudEl.onkeydown = e => { if (e.key === 'Enter') toggleHud(); };
+/** A box that acts as a button: Enter and Space press it, as they would a real one. */
+const pressable = (el: HTMLElement, fn: () => void) => { el.onclick = fn; el.onkeydown = e => { if (e.target === el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (!e.repeat) fn(); } }; };
+pressable(hudEl, toggleHud);
+pressable($('legend'), () => { legendOpen = !legendOpen; updateLegend(); });
 $('b-menu').onclick = () => { $('sheet').hidden = false; pause.add('menu'); syncButtons(); startSheetWork(); setTimeout(drawPosterPlots, 30); };
 function closeSheet() {
   if ($('sheet').hidden) return;
@@ -1128,26 +1129,50 @@ const dismissSheet = () => { cancelLoad(); closeSheet(); };
 $('b-close').onclick = dismissSheet;
 
 const keys = new Set<string>();
+/** What the focused element does with keys itself. A click leaves the focus on a button, so letters must still work there. */
+type KeyClass = 'text' | 'activator' | 'slider' | 'none';
+const keyClass = (t: EventTarget | null): KeyClass => {
+  if (!(t instanceof Element) || !t.getClientRects().length) return 'none';               // …or it went with the menu that has just closed
+  if (t.closest('input:not([type=range]):not([type=checkbox]):not([type=radio]), textarea, select, [contenteditable=""], [contenteditable="true"]')) return 'text';
+  if (t.closest('input[type=range], [role=slider]')) return 'slider';
+  if (t.closest('button, summary, a[href], [role=button], [role=tab], input[type=checkbox], input[type=radio]')) return 'activator';
+  return 'none';
+};
+/** Something is open over the bridge: the keys belong to it. */
+const modalOpen = () => !$('gate').hidden || !$('sheet').hidden || !$('start-bar').hidden;
+/** Esc: the topmost thing that can be closed. The first-run card has to be answered. */
+function closeTopmost() {
+  if (!$('gate').hidden) return;
+  if (!$('sheet').hidden) dismissSheet();
+  else if (startPick.on) closeStartPick();
+  else document.querySelector<HTMLElement>('.panel:not([hidden]) [data-close]')?.click();
+}
+const setSpeed = (i: number) => { S.speedIdx = Math.max(0, Math.min(SPEEDS.length - 1, i)); syncButtons(); };
+/** Keys that do one thing at a press, however long they are held. */
+const ONE_SHOT: Record<string, () => void> = {
+  ' ': togglePause, x: zeroAll, m: () => { if (!station) $('b-mode').click(); },
+  p: () => $('b-pred').click(), h: () => $('b-view').click(), v: () => $('b-3d').click(), f: () => $('b-follow').click(),
+  c: () => { if (S.disp.view !== '2d') $('b-cam').click(); },
+  '[': () => setSpeed(S.speedIdx - 1), ']': () => setSpeed(S.speedIdx + 1),
+};
+/** Keys that work the Azipod levers for as long as they are held; the other consoles have their own. */
+const HELD = new Set(['w', 'a', 's', 'd', 'i', 'j', 'k', 'l', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']);
 addEventListener('keydown', e => {
-  const tgt = e.target as HTMLElement;
-  if (tgt.tagName === 'INPUT' && (tgt as HTMLInputElement).type !== 'range') return;
-  const k = e.key.toLowerCase();
-  if (k === ' ') { togglePause(); e.preventDefault(); return; }
-  if (k === 'escape') { if (!$('sheet').hidden) dismissSheet(); else if (startPick.on) closeStartPick(); }
-  if (k.startsWith('arrow')) e.preventDefault();
-  if (station && !e.repeat && station.keydown(k)) { keys.add(k); return; }
-  if (k === 'x') zeroAll();
-  if (k === 'm' && !station) $('b-mode').click();
-  if (k === 'p') $('b-pred').click();
-  if (k === 'h') $('b-view').click();
-  if (k === 'v') $('b-3d').click();
-  if (k === 'c') $('b-cam').click();
-  if (k === 'f') $('b-follow').click();
-  if (k === '[') { S.speedIdx = Math.max(0, S.speedIdx - 1); syncButtons(); }
-  if (k === ']') { S.speedIdx = Math.min(SPEEDS.length - 1, S.speedIdx + 1); syncButtons(); }
-  keys.add(k);
+  if (e.metaKey || ((e.ctrlKey || e.altKey) && !e.getModifierState('AltGraph'))) return;   // the browser's and the system's; AltGr types [ and ] on many keyboards
+  const k = e.key.toLowerCase(), cls = keyClass(e.target);
+  if (k === 'escape') { if (!(cls === 'text' && (e.target as HTMLInputElement).value && (e.target as HTMLInputElement).type === 'search')) closeTopmost(); return; }
+  if (modalOpen()) return;                                // native keys go on working inside it
+  if (cls === 'text') return;
+  if (cls === 'activator' && (k === ' ' || k === 'enter')) return;
+  if (cls === 'slider' && /^(arrow|page|home|end)/.test(k)) return;
+  if (!S.disp.keys && k.length === 1 && k !== ' ') return;                                 // single-key shortcuts switched off
+  const shifted = e.shiftKey && (k === 'c' || k === 'f');                                  // camera and follow on a console that has its own C or F
+  if (station?.owns(k) && !shifted) { if (!e.repeat) station.keydown(k); keys.add(k); e.preventDefault(); }
+  else if (ONE_SHOT[k]) { if (!e.repeat) ONE_SHOT[k](); e.preventDefault(); }
+  else if (!station && HELD.has(k)) { keys.add(k); e.preventDefault(); }
 });
-addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
+// a Mac sends no release for a key let go while Cmd is down
+addEventListener('keyup', e => { if (e.key === 'Meta') keys.clear(); else keys.delete(e.key.toLowerCase()); });
 // the release of a held key goes to whatever has the focus by then: let go of everything when the page loses it
 const releaseAll = () => keys.clear();
 addEventListener('blur', releaseAll);
@@ -1155,6 +1180,7 @@ addEventListener('pagehide', releaseAll);
 document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
 function keyControl(dt: number) {
   const rt = S.rt;
+  if (keys.size && modalOpen()) keys.clear();
   if (station) { station.keys(keys, dt); return; }
   if (rt.lever === 'joy') {
     const ax = (a: string, b: string) => (keys.has(b) ? 1 : 0) - (keys.has(a) ? 1 : 0);
@@ -1174,6 +1200,9 @@ function keyControl(dt: number) {
       if (keys.has(d)) p.rpm = Math.max(-1, p.rpm - 0.4 * dt);
     }
   }
+  // the arrows turn both pods and set both rpm, whatever the lever mode
+  const turn = +keys.has('arrowright') - +keys.has('arrowleft'), more = +keys.has('arrowup') - +keys.has('arrowdown');
+  if (turn || more) for (const p of S.cmd.pods) { p.alpha = wrap(p.alpha + turn * 45 * DEG * dt); p.rpm = Math.max(-1, Math.min(1, p.rpm + more * 0.4 * dt)); }
   if (keys.has('q') || keys.has('e')) {
     S.cmd.bt = Math.max(-1, Math.min(1, S.cmd.bt + (keys.has('e') ? 1 : -1) * 0.8 * dt));
     btIn.value = String(Math.round(S.cmd.bt * 100));
@@ -1293,6 +1322,7 @@ const syncers = [
 ($('s-gu') as HTMLInputElement).onchange = e => { S.env.gusts = (e.target as HTMLInputElement).checked; applyEnv(); };
 ($('s-static') as HTMLInputElement).onchange = e => { S.pred.staticArc = (e.target as HTMLInputElement).checked; };
 ($('s-truth') as HTMLInputElement).onchange = e => { S.disp.truth = (e.target as HTMLInputElement).checked; };
+($('s-keys') as HTMLInputElement).onchange = e => { S.disp.keys = (e.target as HTMLInputElement).checked; };
 ($('s-azlim') as HTMLInputElement).onchange = e => { S.disp.azLimit = (e.target as HTMLInputElement).checked; setAzLimit(); D.refreshLayout(); };
 ($('s-latspd') as HTMLInputElement).onchange = e => { S.disp.latSpd = (e.target as HTMLInputElement).checked; };
 $('b-forget').onclick = () => {
@@ -1550,6 +1580,7 @@ function syncSettingsUI() {
   ($('s-static') as HTMLInputElement).checked = S.pred.staticArc;
   ($('s-truth') as HTMLInputElement).checked = S.disp.truth;
   ($('s-latspd') as HTMLInputElement).checked = S.disp.latSpd;
+  ($('s-keys') as HTMLInputElement).checked = S.disp.keys;
   ($('s-azlim') as HTMLInputElement).checked = S.disp.azLimit; setAzLimit();
   renderModel(S.rt.model.h);
   syncEnvUI();

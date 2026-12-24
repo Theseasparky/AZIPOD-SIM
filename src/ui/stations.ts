@@ -18,10 +18,18 @@ export interface Station {
   draw(): void;
   update(): void;
   keys(keys: Set<string>, dt: number): void;
-  keydown(k: string): boolean;
+  /** Is this key hers? A key of the console never does its general job as well. */
+  owns(k: string): boolean;
+  /** One press of a key she owns; the ones held down come through `keys`. */
+  keydown(k: string): void;
   resize(): void;
   zero(): void;
 }
+
+/** The arrows stand in for W, A, S and D on every console. */
+const ARROW: Record<string, string> = { w: 'arrowup', a: 'arrowleft', s: 'arrowdown', d: 'arrowright' };
+const held = (keys: Set<string>, k: string) => keys.has(k) || keys.has(ARROW[k]);
+const ARROWS = Object.values(ARROW);
 
 const shafts = () => SHIP.pods.map((p, i) => [p, i] as [PodSpec, number]).filter(([p]) => p.kind === 'shaft');
 const sideCol = (p: PodSpec) => (p.y < -0.5 ? D.K.port : p.y > 0.5 ? D.K.stbd : D.K.ink);
@@ -376,6 +384,7 @@ export function buildStation(host: HTMLElement): Station {
   (bc.querySelector('[data-a=mid]') as HTMLButtonElement).onclick = mid;
 
   let statHtml = '';
+  const own = new Set(['w', 's', 'x', 'arrowup', 'arrowdown', ...(helm ? ['a', 'd', 'm', 'arrowleft', 'arrowright'] : []), ...thr.flatMap(t => (t.key === 'bt' ? ['q', 'e'] : ['z', 'c']))]);
   return {
     root: host,
     draw() { for (const c of canvases) c.draw(); },
@@ -404,21 +413,21 @@ export function buildStation(host: HTMLElement): Station {
       for (const t of thr) { const v = S.rt.state[t.key] ?? 0, el = host.querySelector(`[data-k=${t.key}]`); if (el) el.textContent = thrText(v); }
     },
     keys(keys, dt) {
-      if (helm) { if (keys.has('a')) helm.nudge(-20 * DEG * dt); if (keys.has('d')) helm.nudge(20 * DEG * dt); }
+      if (helm) { if (held(keys, 'a')) helm.nudge(-20 * DEG * dt); if (held(keys, 'd')) helm.nudge(20 * DEG * dt); }
       for (const t of thr) {
         const [l, r] = t.key === 'bt' ? ['q', 'e'] : ['z', 'c'];
         if (keys.has(l) || keys.has(r)) { S.cmd[t.key] = Math.max(-1, Math.min(1, (S.cmd[t.key] ?? 0) + (keys.has(r) ? 1 : -1) * 0.8 * dt)); t.el.value = String(Math.round((S.cmd[t.key] ?? 0) * 100)); }
       }
-      if (!telegraph && (keys.has('w') || keys.has('s'))) for (const l of levers) {
+      if (!telegraph && (held(keys, 'w') || held(keys, 's'))) for (const l of levers) {
         const lv = l as PitchLever;
-        lv.set(Math.max(-lv.astern, Math.min(1, lv.get() + (keys.has('w') ? 0.4 : -0.4) * dt)));
+        lv.set(Math.max(-lv.astern, Math.min(1, lv.get() + (held(keys, 'w') ? 0.4 : -0.4) * dt)));
       }
     },
+    owns: k => own.has(k),
     keydown(k) {
-      if (telegraph && (k === 'w' || k === 's')) { (levers[0] as Telegraph).step(k === 'w' ? -1 : 1); return true; }
-      if (k === 'x') { zeroEng(); return true; }
-      if (k === 'm' && helm) { mid(); return true; }
-      return false;
+      if (telegraph && /^(w|s|arrowup|arrowdown)$/.test(k)) (levers[0] as Telegraph).step(k === 'w' || k === 'arrowup' ? -1 : 1);
+      if (k === 'x') zeroEng();
+      if (k === 'm') mid();
     },
     resize() { for (const c of canvases) c.resize(); },
     zero() { zeroEng(); mid(); for (const t of thr) { t.el.value = '0'; S.cmd[t.key] = 0; } },
@@ -675,14 +684,17 @@ export function buildTugStation(host: HTMLElement, vsp: boolean): Station {
       units.forEach(([, i], k) => {
         const m = keyMap[k]; if (!m) return;
         const c = S.cmd.pods[i];
-        if (keys.has(m[0])) c.alpha -= 60 * DEG * dt;
-        if (keys.has(m[1])) c.alpha += 60 * DEG * dt;
-        if (keys.has(m[2])) c.rpm = Math.min(1, c.rpm + 0.5 * dt);
-        if (keys.has(m[3])) c.rpm = Math.max(0, c.rpm - 0.5 * dt);
+        // the arrows work every unit at once
+        const on = (n: number, arrow: string) => keys.has(m[n]) || keys.has(arrow);
+        if (on(0, 'arrowleft')) c.alpha -= 60 * DEG * dt;
+        if (on(1, 'arrowright')) c.alpha += 60 * DEG * dt;
+        if (on(2, 'arrowup')) c.rpm = Math.min(1, c.rpm + 0.5 * dt);
+        if (on(3, 'arrowdown')) c.rpm = Math.max(0, c.rpm - 0.5 * dt);
         if (linked) for (const [, j] of units) if (j !== i) { S.cmd.pods[j].alpha = c.alpha; S.cmd.pods[j].rpm = c.rpm; }
       });
     },
-    keydown(k) { if (k === 'x') { stop(); return true; } return false; },
+    owns: k => k === 'x' || ARROWS.includes(k) || units.some((_, u) => keyMap[u]?.includes(k)),
+    keydown(k) { if (k === 'x') stop(); },
     resize() { for (const c of canvases) c.resize(); },
     zero() { stop(); },
   };
@@ -885,19 +897,19 @@ export function buildJetStation(host: HTMLElement): Station {
     },
     keys(keys, dt) {
       if (mode === 'joy') {
-        const ax2 = (a: string, b: string, v: number) => (keys.has(a) ? Math.max(-1, v - 1.2 * dt) : keys.has(b) ? Math.min(1, v + 1.2 * dt) : v);
+        const ax2 = (a: string, b: string, v: number) => (held(keys, a) ? Math.max(-1, v - 1.2 * dt) : held(keys, b) ? Math.min(1, v + 1.2 * dt) : v);
         joy.fx = ax2('s', 'w', joy.fx); joy.fy = ax2('a', 'd', joy.fy); joy.nz = ax2('q', 'e', joy.nz);
         return;
       }
-      if (keys.has('a')) helm.nudge(-20 * DEG * dt); if (keys.has('d')) helm.nudge(20 * DEG * dt);
-      if (keys.has('w') || keys.has('s')) for (const l of levers) l.set(Math.max(-1, Math.min(1, l.v + (keys.has('w') ? 0.35 : -0.35) * dt)));
+      if (held(keys, 'a')) helm.nudge(-20 * DEG * dt); if (held(keys, 'd')) helm.nudge(20 * DEG * dt);
+      if (held(keys, 'w') || held(keys, 's')) for (const l of levers) l.set(Math.max(-1, Math.min(1, l.v + (held(keys, 'w') ? 0.35 : -0.35) * dt)));
       if (btEl && (keys.has('q') || keys.has('e'))) { S.cmd.bt = Math.max(-1, Math.min(1, S.cmd.bt + (keys.has('e') ? 1 : -1) * 0.8 * dt)); btEl.value = String(Math.round(S.cmd.bt * 100)); }
     },
+    owns: k => 'wasdqexmj'.includes(k) || ARROWS.includes(k),
     keydown(k) {
-      if (k === 'x') { zero(); return true; }
-      if (k === 'm' && mode !== 'joy') { mid(); return true; }
-      if (k === 'j') { setMode(mode === 'joy' ? 'transit' : 'joy'); return true; }
-      return false;
+      if (k === 'x') zero();
+      if (k === 'm' && mode !== 'joy') mid();
+      if (k === 'j') setMode(mode === 'joy' ? 'transit' : 'joy');
     },
     resize() { for (const c of canvases) c.resize(); },
     zero() { zero(); mid(); S.cmd.bt = 0; if (btEl) btEl.value = '0'; },
@@ -1073,15 +1085,15 @@ export function buildDpStation(host: HTMLElement): Station {
       if (html !== statHtml) { statHtml = html; stat.innerHTML = html; }
     },
     keys(keys, dt) {
-      const ax = (a: string, b: string, v: number) => (keys.has(a) ? Math.max(-1, v - 1.2 * dt) : keys.has(b) ? Math.min(1, v + 1.2 * dt) : v * Math.max(0, 1 - 3 * dt));
+      const ax = (a: string, b: string, v: number) => (held(keys, a) ? Math.max(-1, v - 1.2 * dt) : held(keys, b) ? Math.min(1, v + 1.2 * dt) : v * Math.max(0, 1 - 3 * dt));
       joy.fx = ax('s', 'w', joy.fx); joy.fy = ax('a', 'd', joy.fy); joy.nz = ax('q', 'e', joy.nz);
     },
+    owns: k => 'wasdqexijkluo123'.includes(k) || ARROWS.includes(k),
     keydown(k) {
       const map: Record<string, string> = { i: 'f', k: 'a', j: 'p', l: 's', u: 'l', o: 'r' };
-      if (map[k]) { move(map[k]); return true; }
-      if (k === '1') { setMode('joy'); return true; } if (k === '2') { setMode('hdg'); return true; } if (k === '3') { setMode('auto'); return true; }
-      if (k === 'x') { joy.fx = joy.fy = joy.nz = 0; return true; }
-      return false;
+      if (map[k]) move(map[k]);
+      if (k === '1') setMode('joy'); if (k === '2') setMode('hdg'); if (k === '3') setMode('auto');
+      if (k === 'x') joy.fx = joy.fy = joy.nz = 0;
     },
     resize() { for (const c of canvases) c.resize(); },
     zero() { joy.fx = joy.fy = joy.nz = 0; },

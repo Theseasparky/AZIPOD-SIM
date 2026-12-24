@@ -79,9 +79,9 @@ The app updates itself. When a new version is ready, it shows a **RELOAD** butto
 
 On a phone or tablet, just use the levers and wheels on screen. On a computer you can also use the keyboard:
 
-- **Azipod ships:** `A` `D` turn the left pod, `W` `S` set its power; `J` `L` and `I` `K` do the same for the right pod; `Q` `E` push the bow sideways; arrow keys use the joystick.
+- **Azipod ships:** `A` `D` turn the left pod, `W` `S` set its power; `J` `L` and `I` `K` do the same for the right pod; `Q` `E` push the bow sideways.
 - **Cargo ships and lever ships:** `W` `S` faster or slower, `A` `D` steer, `X` stop the engine, `M` centre the rudder.
-- **Everywhere:** `V` switches between chart, split screen and 3D; `C` changes the 3D camera; `H` turns the chart with the ship.
+- **Everywhere:** the arrow keys steer and set the power, `Space` pauses, `Esc` closes what is open; `V` switches between chart, split screen and 3D; `C` changes the 3D camera; `H` turns the chart with the ship.
 
 ## What's new
 

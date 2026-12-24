@@ -309,6 +309,89 @@ for (const id of ['spirit', 'lady']) probe('P1-09', `sea trials table without a 
   const t = await p.evaluate(() => ['trials', 'poster'].map(i => document.getElementById(i).textContent).join(' ')); ok(!/NaN|Infinity|undefined/.test(t), t.match(/.{40}(NaN|Infinity|undefined).{20}/)?.[0]);
 });
 
+// ---------------------------------------------------------------- P2-01: who gets the keys
+const ui = page => page.evaluate(() => { const { S } = globalThis.__azb; return { pred: S.pred.mode, headUp: S.view.headUp, follow: S.view.follow, view: S.disp.view, cam: S.disp.cam, speed: S.speedIdx, paused: S.paused, lever: S.rt.lever, bt: +S.cmd.bt.toFixed(2), sbt: +(S.cmd.sbt ?? 0).toFixed(2), rpm: S.cmd.pods.map(q => +(q.pitch ?? q.rpm).toFixed(2)), alpha: S.cmd.pods.map(q => +q.alpha.toFixed(2)) }; });
+/** Which of these changed. */
+const diff = (a, b) => Object.keys(a).filter(k => JSON.stringify(a[k]) !== JSON.stringify(b[k])).join();
+/** Hold a key for a while, or until it has done something (`from`: how things were). */
+const hold = async (page, k, ms = 350, from = null) => {
+  await page.keyboard.down(k); await page.waitForTimeout(ms);
+  for (let i = 0; from && i < 20 && diff(from, await ui(page)) === ''; i++) await page.waitForTimeout(200);
+  await page.keyboard.up(k);
+};
+probe('P2-01', 'Ctrl, Alt and Cmd combinations are left to the browser', async open => {
+  const p = await open('?scenario=trials&ship=spirit'), a = await ui(p);
+  for (const k of ['Control+p', 'Control+f', 'Alt+v', 'Meta+m', 'Control+x', 'Control+h', 'Meta+[']) await p.keyboard.press(k);
+  await p.keyboard.down('Control'); await hold(p, 'w'); await p.keyboard.up('Control');
+  ok(diff(a, await ui(p)) === '', `changed ${diff(a, await ui(p))}`);
+});
+probe('P2-01', 'Space on a focused button presses it, and does not pause; on nothing it pauses, once', async open => {
+  const p = await open('?scenario=trials&ship=spirit'), a = await ui(p);
+  await p.focus('#b-pred'); await p.keyboard.press(' '); let b = await ui(p); ok(diff(a, b) === 'pred', `button: changed ${diff(a, b)}`);
+  await p.evaluate(() => document.activeElement.blur()); await p.keyboard.down(' '); await p.keyboard.down(' '); await p.keyboard.down(' '); await p.keyboard.up(' ');
+  const c = await ui(p); ok(diff(b, c) === 'paused' && c.paused, `page: changed ${diff(b, c)}`);
+  for (const k of [' ', 'Enter']) { const was = await p.getAttribute('#hud', 'aria-expanded'); await p.focus('#hud'); await p.keyboard.press(k); ok(await p.getAttribute('#hud', 'aria-expanded') !== was, `"${k}" on the readouts`); }
+  ok((await ui(p)).paused, 'the readouts paused her');
+});
+probe('P2-01', 'arrows on a focused slider step the slider, not the pods', async open => {
+  const p = await open('?scenario=trials&ship=spirit'), a = await ui(p);
+  await p.focus('#bt'); await p.keyboard.press('ArrowRight'); await p.keyboard.press('ArrowRight'); const b = await ui(p);
+  ok(diff(a, b) === 'bt' && b.bt > 0, `changed ${diff(a, b)}, thruster ${b.bt}`);
+});
+probe('P2-01', 'the arrows work every console', async open => {
+  for (const [ship, id] of [['spirit', 'pods'], ['ropax', 'pitch and helm'], ['kcs', 'telegraph'], ['asd-tug', 'drives'], ['rotor-tug', 'drives'], ['my50', 'throttles']]) {
+    const p = await open(`?scenario=trials&ship=${ship}`); await p.evaluate(() => { const { S } = globalThis.__azb; document.getElementById('b-pause').click(); S.cmd.pods.forEach(q => { q.rpm = 0; if (q.pitch !== undefined) q.pitch = 0; q.alpha = 0; }); });
+    const a = await ui(p); await hold(p, 'ArrowUp', 100, a); const b = await ui(p); await hold(p, 'ArrowRight', 100, b); const c = await ui(p); await p.context().close();
+    ok(b.rpm.every((x, i) => x > a.rpm[i]), `${ship} ${id}: up, ${a.rpm} to ${b.rpm}`);
+    ok(c.alpha.every((x, i) => x !== b.alpha[i]), `${ship} ${id}: right, ${b.alpha} to ${c.alpha}`);
+  }
+});
+probe('P2-01', 'letters still work after a chip was clicked', async open => {
+  const p = await open('?scenario=trials&ship=spirit'); await p.click('#b-pred'); const a = await ui(p);
+  await p.keyboard.press('h'); await p.keyboard.press('f'); await p.keyboard.press('m'); await p.keyboard.press(']'); const b = await ui(p);
+  ok(diff(a, b) === 'headUp,follow,speed,lever', `changed ${diff(a, b)}`);
+});
+probe('P2-01', 'a held shortcut works once', async open => {
+  const p = await open('?scenario=trials&ship=spirit'), a = await ui(p);
+  for (let i = 0; i < 6; i++) await p.keyboard.down('p'); await p.keyboard.up('p');
+  ok((await ui(p)).pred === (a.pred + 1) % 3, `predictor ${a.pred} to ${(await ui(p)).pred}`);
+});
+probe('P2-01', 'behind the menu, the first-run card and PLACE the keys do nothing', async open => {
+  const all = async p => { for (const k of ['p', 'h', 'v', 'f', 'x', 'm', ']', ' ']) await p.keyboard.press(k); await hold(p, 'w', 250); await hold(p, 'ArrowUp', 250); };
+  for (const [what, store, go] of [['the card', { gate: true }, null], ['the menu', {}, '#b-menu'], ['PLACE', {}, '#b-place']]) {
+    const p = await open('?scenario=trials&ship=spirit', store); if (go) await p.click(go);
+    await p.evaluate(() => document.activeElement?.blur()); const a = await ui(p); await all(p); ok(diff(a, await ui(p)) === '', `${what}: changed ${diff(a, await ui(p))}`);
+  }
+  // a key held as the menu opens lets go
+  const p = await open('?scenario=trials&ship=spirit'); await p.keyboard.down('w'); await p.waitForTimeout(150); await p.evaluate(() => document.getElementById('b-menu').click()); await p.waitForTimeout(150);
+  const a = await ui(p); await p.waitForTimeout(400); ok(diff(a, await ui(p)) === '', 'the held key went on');
+});
+probe('P2-01', 'typing in the menu types, and Space opens a section there', async open => {
+  const p = await open('?scenario=trials&ship=spirit'); await p.click('#b-menu'); const a = await ui(p);
+  await p.click('#menu-q'); await p.keyboard.type('p h v x'); ok(await p.inputValue('#menu-q') === 'p h v x', 'the search box');
+  await p.keyboard.press('Escape'); ok(await p.isVisible('#sheet'), 'Esc in a filled search box empties it first');
+  await p.click('.tabs [data-tab=settings]'); const sum = p.locator('details.sec[data-tab=settings] > summary').first(), open0 = () => sum.evaluate(e => e.parentElement.open), was = await open0();
+  await sum.focus(); await p.keyboard.press(' '); ok(await open0() !== was, 'Space on a section heading');
+  ok(diff(a, await ui(p)) === '', `changed ${diff(a, await ui(p))}`);
+});
+probe('P2-01', 'a console with its own C or F keeps it; Shift gives the camera and follow', async open => {
+  const p = await open('?scenario=trials&ship=ropax&view=split'); await p.waitForTimeout(500); const a = await ui(p);
+  await hold(p, 'c', 200, a); const b = await ui(p); ok(diff(a, b) === 'sbt', `C: changed ${diff(a, b)}`);
+  await p.keyboard.press('Shift+C'); const c = await ui(p); ok(diff(b, c) === 'cam', `Shift+C: changed ${diff(b, c)}`);
+  const q = await open('?scenario=trials&ship=rotor-tug'), d = await ui(q); await q.keyboard.press('Shift+F'); ok(diff(d, await ui(q)) === 'follow', `Shift+F: changed ${diff(d, await ui(q))}`);
+  const r = await open('?scenario=trials&ship=spirit'), e = await ui(r); await r.keyboard.press('c'); ok(diff(e, await ui(r)) === '', 'C on the chart changed the camera');
+});
+probe('P2-01', 'single-key shortcuts switched off: letters do nothing, Space, Esc and the arrows do; saved', async open => {
+  const p = await open('?scenario=trials&ship=spirit'); await p.evaluate(() => document.getElementById('s-keys').click()); await p.waitForTimeout(2300); await p.reload(); await p.waitForFunction(() => globalThis.__azb?.S.rt);
+  const a = await ui(p); for (const k of ['p', 'h', 'f', 'm', ']', 'x']) await p.keyboard.press(k); await hold(p, 'w'); ok(diff(a, await ui(p)) === '', `letters changed ${diff(a, await ui(p))}`);
+  await hold(p, 'ArrowUp', 200, a); await p.keyboard.press(' '); ok(diff(a, await ui(p)) === 'paused,rpm', `Space and arrow changed ${diff(a, await ui(p))}`);
+});
+probe('P2-01', 'Esc closes the topmost: panel, PLACE, menu; the first-run card stays', async open => {
+  const p = await open('?scenario=trials&ship=spirit'); await p.click('#b-anchor'); await p.keyboard.press('Escape'); ok(!await p.isVisible('#p-anchor'), 'panel');
+  await p.click('#b-menu'); await p.keyboard.press('Escape'); ok(!await p.isVisible('#sheet'), 'menu');
+  const g = await open('', { gate: true }); await g.keyboard.press('Escape'); ok(await g.isVisible('#gate'), 'card');
+});
+
 // ---------------------------------------------------------------- run them, a few pages at a time
 const only = process.env.ONLY?.split(','), list = probes.filter(p => !only || only.includes(p.id));
 let failed = 0, next = 0; const lines = [];

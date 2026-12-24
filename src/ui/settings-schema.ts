@@ -30,7 +30,7 @@ const int = (lo: number, hi: number): Check<number> => v => { const x = num(lo, 
 const DISP: { [K in keyof Disp]: Check<Disp[K]> } = {
   vecMin: num(0, 6), unit: oneOf('cm', 'ms', 'kn'), palette: oneOf('auto', 'day', 'dusk', 'night'), truth: bool,
   detail: oneOf('clean', 'full'), view: oneOf('2d', 'split', '3d'), sound: bool, vol: num(0, 1), haptics: bool,
-  gfx: oneOf('auto', 'low', 'high'), cam: oneOf(...CAM_IDS), damage: oneOf('on', 'off'), latSpd: bool, azLimit: bool,
+  gfx: oneOf('auto', 'low', 'high'), cam: oneOf(...CAM_IDS), damage: oneOf('on', 'off'), latSpd: bool, azLimit: bool, keys: bool,
 };
 const PRED = {
   mode: int(0, 2) as Check<0 | 1 | 2>, count: int(1, 5), intervalIdx: int(0, 12), source: oneOf('ideal', 'onboard'), staticArc: bool,
