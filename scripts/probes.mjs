@@ -299,7 +299,7 @@ for (const id of ['my50', 'spirit']) probe('P1-08', `line loads fit in the lines
   await p.click('#b-pause');
   // on top of a bollard, so every line reaches one; then a heavy load on each
   const r = await p.evaluate(() => { const { S } = globalThis.__azb, l = S.rt.lines; [S.rt.state.n, S.rt.state.e] = S.sc.bollards[0]; S.rt.allLines(0, 'pass'); const fast = l.filter(x => x.state === 'fast'); for (const x of fast) { x.T = x.peakT = S.rt.spec.L < 80 ? 4e4 : 7e5; x.L0 = 118; } return fast.length; });
-  await p.waitForTimeout(500);
+  await p.waitForFunction(() => [...document.querySelectorAll('#lines .lrow .t')].some(e => /\d (kg|t)/.test(e.textContent)), null, { timeout: 10000 }).catch(() => {});
   const t = await p.evaluate(() => [...document.querySelectorAll('#lines .lrow .t')].map(e => ({ s: e.textContent, over: e.scrollWidth - e.clientWidth, out: e.getBoundingClientRect().right - document.getElementById('p-lines').getBoundingClientRect().right })));
   ok(r > 0, 'no line fast'); ok(t.every(x => x.over <= 1 && x.out <= 0), JSON.stringify(t.filter(x => x.over > 1 || x.out > 0)[0]));
   ok(t.some(x => (id === 'my50' ? /\d kg/ : /\d t/).test(x.s)), JSON.stringify(t.map(x => x.s)));
@@ -683,7 +683,7 @@ probe('P4-01', 'the welcome is modal: it has the focus, keeps it, and Esc is no 
   ok(await p.evaluate(() => document.getElementById('gate').matches(':modal')), 'not modal'); ok(await at() === 'gate-easy', `focus on ${await at()}`);
   for (let i = 0; i < 9; i++) { await p.keyboard.press('Tab'); ok(await p.evaluate(() => document.activeElement === document.body || !!document.activeElement.closest('#gate')), `Tab ${i + 1} leaves it`); }
   for (let i = 0; i < 3; i++) await p.keyboard.press('Escape'); await p.waitForTimeout(200); ok(await p.evaluate(() => document.getElementById('gate').open), 'Esc closed it');
-  const n = await p.evaluate(() => [document.getElementById('gate-ships').textContent, document.getElementById('gate-places').textContent, document.querySelectorAll('#ships button').length - 1, document.querySelectorAll('#scenarios button').length]); ok(n[0] === String(n[2]) && n[1] === String(n[3]), `counts: ${n}`);
+  const n = await p.evaluate(() => [document.getElementById('gate-ships').textContent, document.getElementById('gate-places').textContent, document.querySelectorAll('#ships .grp .row').length, document.querySelectorAll('#scenarios .grp:not([data-key="place:start"]) .row').length]); ok(n[0] === String(n[2]) && n[1] === String(n[3]), `counts: ${n}`);
 });
 probe('P4-01', 'the easy practice: open water, the 50 ft yacht, paused; it comes back next time, and then Esc closes it', async open => {
   const p = await open('', { gate: true }), there = () => p.evaluate(() => { const { S } = globalThis.__azb; return `${S.sc.id} ${S.rt.spec.id} ${S.paused} ${document.getElementById('gate').open}`; });
@@ -744,6 +744,26 @@ for (const vp of [{ width: 390, height: 844 }, { width: 375, height: 667 }, { wi
     ok(g.b <= t.t + 1, `${q}: card to ${g.b}, console from ${t.t}`); const s = await p.evaluate(() => { const { S, D } = globalThis.__azb, e = S.rt.sensors.out.est; return D.toScr(e.n, e.e); });
     ok(!(s[0] > g.l && s[0] < g.r && s[1] > g.t && s[1] < g.b), `${q}: over her at ${s.map(Math.round)}, card ${JSON.stringify(g)}`); await p.context().close();
   }
+});
+
+// ---------------------------------------------------------------- P4-03: a list that says where to start
+const inMenu = async (p, tab) => { await p.click('#b-menu'); await p.click(`[role=tab][data-tab=${tab}]`); };
+probe('P4-03', 'places and ships are named by their titles; Start here is first and open', async open => {
+  const p = await open(); await inMenu(p, 'places'); ok(await p.evaluate(() => { const g = document.querySelector('#scenarios .grp'); return g.open && g.querySelector('summary').textContent === 'Start here' && g.querySelectorAll('.row').length === 3; }), 'Start here');
+  for (const tab of ['places', 'ships']) {
+    await p.click(`[role=tab][data-tab=${tab}]`); await p.evaluate(() => document.querySelectorAll('.grp').forEach(d => (d.open = true)));
+    const n = [...(await p.locator(tab === 'places' ? '#scenarios' : '#ships').ariaSnapshot()).matchAll(/button "([^"]*)"/g)].map(m => m[1].length).sort((a, b) => a - b); ok(n.length > 28 && n[n.length >> 1] < 80 && n.at(-1) < 80, `${tab}: ${n.length} names, median ${n[n.length >> 1]}, longest ${n.at(-1)}`);
+  }
+});
+probe('P4-03', 'Start here opens open water with the small yacht; More shows the brief without opening the place', async open => {
+  const p = await open(); await inMenu(p, 'places'); const row = p.locator('[data-key="place:start"] .row').first(); await row.locator('summary').click();
+  ok(/crash stop/.test(await row.locator('p').innerText()) && await p.evaluate(() => globalThis.__azb.S.sc.id) === 'miami-terminal-v', 'More'); await row.locator('button').click(); await p.waitForFunction(() => globalThis.__azb.S.sc.id === 'trials');
+  ok(await p.evaluate(() => globalThis.__azb.S.rt.spec.id) === 'my50', 'not the yacht');
+});
+probe('P4-03', 'the search counts ships and places, finds words of the brief, and × clears it', async open => {
+  const p = await open(); await inMenu(p, 'places'); await p.fill('#menu-q', 'bascule'); ok(await p.textContent('#menu-n') === '0 ships · 1 place', await p.textContent('#menu-n')); ok(await p.locator('#scenarios .row:visible').count() === 1, 'rows');
+  await p.fill('#menu-q', 'tug'); const n = (await p.textContent('#menu-n')).match(/^(\d+) ships · (\d+) places$/); ok(n && +n[2] === await p.locator('#scenarios .row:visible').count(), `${n}`);
+  await p.click('#menu-qx'); ok(await p.inputValue('#menu-q') === '' && await p.textContent('#menu-n') === '' && !await p.isVisible('#menu-qx') && await p.evaluate(() => document.activeElement.id) === 'menu-q', 'cleared'); ok(await p.isVisible('[data-key="place:start"]'), 'Start here is back');
 });
 
 // ---------------------------------------------------------------- run them, a few pages at a time

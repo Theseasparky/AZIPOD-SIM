@@ -549,6 +549,11 @@ const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math
 export const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** One-line propulsion summary for lists and the pilot card. */
+/** What drives her, in a word or two. */
+export function propulsionKind(s: ShipSpec) {
+  const n = s.pods.length, k = s.pods[0].kind ?? 'azipod', many = n > 1 ? 's' : '';
+  return k === 'azipod' ? `Azipod${many}` : k === 'azimuth' ? `Azimuth thruster${many}` : k === 'vsp' ? 'Voith Schneider' : k === 'waterjet' ? `Waterjet${many}` : n > 2 ? `${n} screws` : n > 1 ? 'Twin screw' : 'Single screw';
+}
 export function propulsionSummary(s: ShipSpec) {
   const parts: string[] = [];
   const by = (k: string) => s.pods.filter(p => (p.kind ?? 'azipod') === k);

@@ -3,7 +3,7 @@ import { afterWelcome, forget, forgetAll, initApp, persist, toast } from './app'
 addEventListener('azb-model-failed', e => toast(`Couldn't download the 3D model of ${(e as CustomEvent<string>).detail}, so it is drawn in plain shapes. Check the connection${location.hostname === 'volartech.github.io' ? ', and open SHIPSHAPE from its new address' : ''}.`,
   location.hostname === 'volartech.github.io' ? { label: 'OPEN', run: () => location.assign('https://shipshape.skipjack.app/') } : undefined, 9000));
 import type { View3D } from './view3d/view';
-import { DEG, KN, SHIP, SHIPS, hasShip, propulsionSummary, setShip, type ShipSpec } from './physics/ship';
+import { DEG, KN, SHIP, SHIPS, hasShip, propulsionKind, propulsionSummary, setShip, type ShipSpec } from './physics/ship';
 import { Traffic } from './physics/traffic';
 import { TrafficAI, groundVel, makeTraffic } from './physics/aitraffic';
 import { AisMap, computeAis } from './ui/ais';
@@ -20,7 +20,7 @@ import { initLockPanel, updateLockPanel } from './ui/lockpanel';
 import { initBridgePanel, updateBridgePanel } from './ui/bridgepanel';
 import { initGuide, resetGuide, updateGuide } from './ui/guide';
 import type { Exercise } from './guide/types';
-import { nearestBerth, type BerthSpec } from './physics/berths';
+import { displacement, nearestBerth, type BerthSpec } from './physics/berths';
 import { IceState } from './physics/ice';
 import { HeelGauge, buildDpStation, buildJetStation, buildStation, buildTugStation, initialOrders, Station } from './ui/stations';
 import { buildHull, setHull } from './physics/contact';
@@ -1260,7 +1260,7 @@ const shipGroup = (sp: ShipSpec) => { const t = sp.type ?? 'cruise'; return /cru
 function menuGroup(box: HTMLElement, key: string, title: string, count: number, hasCur: boolean) {
   const d = document.createElement('details'); d.className = 'grp'; d.dataset.key = key;
   d.open = menu.open[key] ?? hasCur;
-  d.innerHTML = `<summary><span>${title}</span><span class="n">${count}</span></summary><div class="grp-body"></div>`;
+  d.innerHTML = `<summary><span>${title}</span><span class="n">${count || ''}</span></summary><div class="grp-body"></div>`;
   d.addEventListener('toggle', () => { if (!menu.q) menu.open[key] = d.open; });
   box.appendChild(d);
   return d.lastElementChild as HTMLElement;
@@ -1274,19 +1274,37 @@ function setMenuTab(t: typeof menu.tab) {
 }
 /** The search box: hide what does not match, open every group that still has something in it. */
 function filterMenu() {
-  const q = menu.q.trim().toLowerCase();
+  const q = menu.q.trim().toLowerCase(), found: number[] = [];
   for (const id of ['ships', 'scenarios']) {
     const box = $(id);
-    box.querySelectorAll<HTMLElement>('button').forEach(b => { b.hidden = !!q && !b.textContent!.toLowerCase().includes(q); });
+    box.querySelectorAll<HTMLElement>('.row').forEach(b => { b.hidden = !!q && !b.textContent!.toLowerCase().includes(q); });
     box.querySelectorAll<HTMLDetailsElement>('details.grp').forEach(d => {
-      const any = !!d.querySelector('button:not([hidden])');
-      d.hidden = !any; d.open = q ? any : menu.open[d.dataset.key!] ?? !!d.querySelector('button.cur');
+      const any = !!d.querySelector('.row:not([hidden])'), twice = d.dataset.key === START;          // those are in their own groups too
+      d.hidden = !any || !!q && twice; d.open = q ? any : menu.open[d.dataset.key!] ?? (twice || !!d.querySelector('.cur'));
     });
+    found.push(box.querySelectorAll(`details.grp:not([data-key="${START}"]) .row:not([hidden])`).length);
     let none = box.querySelector<HTMLElement>('.none');
     if (!none) { none = document.createElement('p'); none.className = 'note none'; box.appendChild(none); }
-    none.hidden = !q || !!box.querySelector('button:not([hidden])');
+    none.hidden = !q || !!found.at(-1);
     none.textContent = `Nothing matches “${menu.q.trim()}”.`;
   }
+  const of = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
+  $('menu-n').textContent = q ? `${of(found[0], 'ship')} · ${of(found[1], 'place')}` : '';
+  $('menu-qx').hidden = !menu.q;
+}
+$('menu-qx').onclick = () => { const q = $<HTMLInputElement>('menu-q'); q.value = menu.q = ''; filterMenu(); q.focus(); };
+/** The places to begin with, and the ship each opens with; they stand in their own groups too. */
+const START = 'place:start', START_HERE: [string, string][] = [[EASY.scenario, EASY.ship], ['mbm-practice', 'my50'], ['swing', 'spirit']];
+let rowId = 0;
+/** One ship or place: a button named by its title alone, described by its line and chips; `more` goes behind More, beside it. */
+function menuRow(o: { title: string; line: string; chips: string[]; who?: string; more?: string; cur: boolean; go(): void }) {
+  const row = document.createElement('div'), b = document.createElement('button'), id = `row${++rowId}`;
+  row.className = 'row'; b.className = o.cur ? 'cur' : ''; if (o.cur) b.setAttribute('aria-current', 'true');
+  b.setAttribute('aria-labelledby', id); b.setAttribute('aria-describedby', `${id}l ${id}c${o.who ? ` ${id}w` : ''}`);
+  b.innerHTML = `<b id="${id}">${o.title}</b><span id="${id}l">${o.line}</span><span class="tags" id="${id}c">${o.chips.map(c => `<i>${c}</i>`).join(' ')}</span>${o.who ? `<span class="who" id="${id}w">${o.who}</span>` : ''}`;
+  b.onclick = o.go; row.append(b);
+  if (o.more) { const d = document.createElement('details'); d.className = 'more-of'; d.innerHTML = `<summary aria-label="More about ${o.title}">More</summary><p>${o.more}</p>`; row.append(d); }
+  return row;
 }
 document.querySelectorAll<HTMLElement>('details.sec:not([data-tab])').forEach(d => (d.dataset.tab = 'settings'));
 document.querySelectorAll<HTMLElement>('.tabs [role=tab]').forEach(b => (b.onclick = () => setMenuTab(b.dataset.tab as typeof menu.tab)));
@@ -1297,17 +1315,16 @@ function renderShipList() {
   const box = $('ships'); box.innerHTML = '';
   const def = SHIPS[S.sc.ship ?? 'becancour'];
   const add = (to: HTMLElement, id: string | null, name: string, line: string) => {
-    const b = document.createElement('button');
-    b.className = (S.shipId ?? null) === id ? 'cur' : '';
-    const sp = SHIPS[id ?? S.sc.ship ?? 'becancour'];
-    const ok = id === null || canStart(S.sc, sp);
-    b.innerHTML = `<b>${name}</b><span>${line}</span>${ok ? '' : `<span class="who">${S.sc.tugsOnly && !sp.towPoints ? 'This place needs a tug' : 'Too deep for this place'}: opens another</span>`}`;
-    b.onclick = () => {
-      // stay in this scenario if she fits, otherwise go to one of her own
-      const target = ok ? S.sc : homeOf(sp), why = ok ? '' : `${tooShallow(sp, S.sc)}, so she opens at ${target.name}.`;
-      openScenario(target, { ship: id }).then(done => { if (done && why) setTimeout(() => toast(why, undefined, 9000), 330); if (done) closeSheet(); });
-    };
-    to.appendChild(b);
+    const sp = SHIPS[id ?? S.sc.ship ?? 'becancour'], ok = id === null || canStart(S.sc, sp);
+    to.append(menuRow({
+      title: name, line, cur: (S.shipId ?? null) === id, chips: [propulsionKind(sp), `${Math.round(displacement(sp) / 1e3).toLocaleString('en').replace(/,/g, '\u00a0')} t`],
+      who: ok ? '' : `${S.sc.tugsOnly && !sp.towPoints ? 'This place needs a tug' : 'Too deep for this place'}: opens another`,
+      go: () => {
+        // stay in this scenario if she fits, otherwise go to one of her own
+        const target = ok ? S.sc : homeOf(sp), why = ok ? '' : `${tooShallow(sp, S.sc)}, so she opens at ${target.name}.`;
+        openScenario(target, { ship: id }).then(done => { if (done && why) setTimeout(() => toast(why, undefined, 9000), 330); if (done) closeSheet(); });
+      },
+    }));
   };
   const top = document.createElement('div'); top.className = 'grp-body'; box.appendChild(top);
   add(top, null, `Scenario's ship · ${def.name}`, 'The ship this place was written for.');
@@ -1323,22 +1340,25 @@ function renderShipList() {
 }
 /** Which group a scenario is listed under: its real-chart area, else schematic harbours or open water. */
 const groupOf = (s: Scenario) => s.area ? AREAS[s.area].meta.name : OPEN_WATER.has(s.id) ? 'Open water and special operations' : 'Practice harbours and channels';
+const LEVEL = { easy: 'Easy', medium: 'Medium', expert: 'Expert' };
 function renderScenarioList() {
   const box = $('scenarios'); box.innerHTML = '';
+  const row = (s: Scenario, ship?: string) => {
+    const sp = SHIPS[ship ?? S.shipId ?? ''], own = SHIPS[s.ship ?? 'becancour'], shallow = sp && !canStart(s, sp);
+    const with_ = shallow ? `${s.tugsOnly && !sp.towPoints ? 'Needs a tug' : `Too shallow for the ${sp.name}`} · opens with the ${own.name}` : `With the ${(sp ?? own).name}`;
+    return menuRow({
+      title: s.name, line: s.goal ?? '', more: s.brief, who: with_, cur: s === S.sc && (!ship || ship === SHIP.id),
+      chips: [s.level && LEVEL[s.level], s.mins && `About ${s.mins} min`, s.lockDef && 'Lock', s.bridges?.length && 'Bridges', s.ice?.length && 'Ice', s.traffic?.some(t => !t.moored) && 'Traffic'].filter(Boolean) as string[],
+      go: () => { openScenario(s, ship ? { ship } : { keep: 'place' }).then(done => { if (done) closeSheet(); }); },
+    });
+  };
+  const first = menuGroup(box, START, 'Start here', 0, true);
+  for (const [id, ship] of START_HERE) first.append(row(SCENARIOS.find(s => s.id === id)!, ship));
   const groups = new Map<string, Scenario[]>();
   for (const s of SCENARIOS) { const g = groupOf(s); groups.set(g, [...(groups.get(g) ?? []), s]); }
   for (const [g, list] of groups) {
     const body = menuGroup(box, 'place:' + g, g, list.length, list.includes(S.sc));
-    for (const s of list) {
-      const b = document.createElement('button');
-      b.className = s === S.sc ? 'cur' : '';
-      const sp = S.shipId ? SHIPS[S.shipId] : null;
-      const shallow = sp && !canStart(s, sp);
-      const own = SHIPS[s.ship ?? 'becancour'];
-      b.innerHTML = `<b>${s.name}</b><span>${s.brief}</span><span class="who">${shallow ? `${s.tugsOnly && !sp!.towPoints ? 'Needs a tug' : `Too shallow for the ${sp!.name}`} · opens with the ${own.name}` : sp ? `With the ${sp.name}` : own.name}</span>`;
-      b.onclick = () => { openScenario(s, { keep: 'place' }).then(done => { if (done) closeSheet(); }); };
-      body.appendChild(b);
-    }
+    for (const s of list) body.append(row(s));
   }
   filterMenu();
 }

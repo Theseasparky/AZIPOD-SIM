@@ -236,7 +236,7 @@
         <button role="tab" data-tab="places" aria-selected="false">Places</button>
         <button role="tab" data-tab="settings" aria-selected="false">Settings</button>
       </div>
-      <input type="search" id="menu-q" class="pick" placeholder="Search ships" aria-label="Search ships and places" autocomplete="off" />
+      <div class="find"><input type="search" id="menu-q" class="pick" placeholder="Search ships" aria-label="Search ships and places" autocomplete="off" aria-describedby="menu-n" /><button class="x" id="menu-qx" aria-label="Clear the search" hidden>×</button><span id="menu-n" role="status"></span></div>
       </div>
       <p class="ship"><b id="ship-now"></b> <button class="lnk" id="ship-more" aria-expanded="false" aria-controls="shipline">Particulars</button><span id="shipline"></span></p>
 
