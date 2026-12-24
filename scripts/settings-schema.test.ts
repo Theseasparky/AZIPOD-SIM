@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { SHIPS, hasShip, setShip } from '../src/physics/ship';
 import { CAM_IDS, sanitizeSettings } from '../src/ui/settings-schema';
-import { S, SPEEDS } from '../src/ui/state';
+import { S } from '../src/ui/state';
 import { SPEEDS_KN, startOk } from '../src/ui/startpick';
 import { SCENARIOS } from '../src/scenarios';
 
@@ -20,7 +20,6 @@ const pick = <T>(a: readonly T[]) => a[Math.floor(rnd() * a.length)];
 function usable(v: ReturnType<typeof sanitizeSettings>) {
   const inR = (x: number | undefined, lo: number, hi: number) => x === undefined || (Number.isFinite(x) && x >= lo && x <= hi);
   if (v.ship !== undefined) assert.ok(v.ship !== null && Object.keys(SHIPS).includes(v.ship), `ship ${v.ship}`);
-  assert.ok(inR(v.speedIdx, 0, SPEEDS.length - 1) && (v.speedIdx === undefined || SPEEDS[v.speedIdx] > 0), `speedIdx ${v.speedIdx}`);
   assert.ok(v.traffic === undefined || ['off', 'light', 'busy'].includes(v.traffic));
   assert.ok(v.sens === undefined || ['ideal', 'real', 'ais'].includes(v.sens));
   const d = v.disp ?? {}, p = v.pred ?? {};
@@ -30,15 +29,14 @@ function usable(v: ReturnType<typeof sanitizeSettings>) {
   assert.ok(inR(d.vol, 0, 1) && inR(d.vecMin, 0, 6));
   for (const k of Object.keys(p)) assert.ok(['mode', 'count', 'intervalIdx', 'source', 'staticArc', 'alts'].includes(k), `unknown predictor key ${k}`);
   assert.ok(inR(p.mode, 0, 2) && inR(p.count, 1, 5) && inR(p.intervalIdx, 0, 12));
-  for (const x of [p.mode, p.count, p.intervalIdx, v.speedIdx]) assert.ok(x === undefined || Number.isInteger(x));
+  for (const x of [p.mode, p.count, p.intervalIdx]) assert.ok(x === undefined || Number.isInteger(x));
   assert.ok(p.alts === undefined || p.alts.every(a => ['port', 'stbd', 'crash', 'coast'].includes(a)));
 }
 
 console.log('saved settings');
 test('known bad values are dropped or brought into range', () => {
   assert.deepEqual(sanitizeSettings({ disp: { cam: 'moon' } }), { disp: {} });
-  assert.deepEqual(sanitizeSettings({ speedIdx: 99 }), { speedIdx: SPEEDS.length - 1 });
-  assert.deepEqual(sanitizeSettings({ speedIdx: null }), {});
+  assert.deepEqual(sanitizeSettings({ speedIdx: 2 }), {});                 // saved by older versions: she always starts at 1×
   assert.deepEqual(sanitizeSettings({ ship: '__proto__' }), {});
   assert.deepEqual(sanitizeSettings({ ship: 'constructor' }), {});
   assert.deepEqual(sanitizeSettings(JSON.parse('{"__proto__":{"ship":"spirit"},"disp":{"__proto__":{"cam":"chase"}}}')), { disp: {} });
@@ -46,7 +44,7 @@ test('known bad values are dropped or brought into range', () => {
   for (const x of [null, undefined, 3, 'x', [], [{ ship: 'spirit' }], true]) assert.deepEqual(sanitizeSettings(x), {});
 });
 test('what the app saves comes back unchanged', () => {
-  const v = { ship: 'spirit', traffic: 'busy', aisOpen: false, disp: { ...S.disp, cam: 'chase', palette: 'night', vol: 0.3 }, sens: 'ais', pred: { mode: 2, count: 4, intervalIdx: 3, source: 'ideal', staticArc: true, alts: ['port', 'coast'] }, speedIdx: 2 };
+  const v = { ship: 'spirit', traffic: 'busy', aisOpen: false, disp: { ...S.disp, cam: 'chase', palette: 'night', vol: 0.3 }, sens: 'ais', pred: { mode: 2, count: 4, intervalIdx: 3, source: 'ideal', staticArc: true, alts: ['port', 'coast'] } };
   assert.deepEqual(sanitizeSettings(JSON.parse(JSON.stringify(v))), v);
 });
 test('500 random objects: nothing unusable gets through', () => {

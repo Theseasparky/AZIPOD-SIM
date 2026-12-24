@@ -4,7 +4,7 @@
 import { hasShip } from '../physics/ship';
 import type { Alt } from '../physics/predict';
 import type { SensorMode } from '../physics/sensors';
-import { S, SPEEDS } from './state';
+import { S } from './state';
 
 type Disp = typeof S.disp;
 export interface Settings {
@@ -14,7 +14,6 @@ export interface Settings {
   disp: Partial<Disp>;
   sens: SensorMode;
   pred: Partial<Pick<typeof S.pred, 'mode' | 'count' | 'intervalIdx' | 'source' | 'staticArc'>> & { alts?: Alt[] };
-  speedIdx: number;
 }
 
 export const CAM_IDS = ['bridge', 'port', 'stbd', 'chase', 'pods'] as const satisfies readonly Disp['cam'][];
@@ -50,8 +49,8 @@ function pickFields<T extends object>(raw: unknown, checks: { [K in keyof T]: Ch
 
 export function sanitizeSettings(raw: unknown): Partial<Settings> {
   if (!isObject(raw)) return {};
-  const out: Partial<Settings> = pickFields<Pick<Settings, 'traffic' | 'aisOpen' | 'sens' | 'speedIdx'>>(raw, {
-    traffic: oneOf('off', 'light', 'busy'), aisOpen: bool, sens: oneOf('ideal', 'real', 'ais'), speedIdx: int(0, SPEEDS.length - 1),
+  const out: Partial<Settings> = pickFields<Pick<Settings, 'traffic' | 'aisOpen' | 'sens'>>(raw, {
+    traffic: oneOf('off', 'light', 'busy'), aisOpen: bool, sens: oneOf('ideal', 'real', 'ais'),
   });
   if (hasShip(raw.ship)) out.ship = raw.ship;
   if (isObject(raw.disp)) out.disp = pickFields<Disp>(raw.disp, DISP);

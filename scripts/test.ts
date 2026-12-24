@@ -336,6 +336,7 @@ test('Paspaley Pearl tracks straight with her pods centred: < 0.5°/min swing', 
 console.log('control feel');
 import { ANCHOR, SHACKLE, anchorGear, catenary } from '../src/physics/anchor';
 import { comeBack, countUrl, daysBand, gapBand, mayCount } from '../src/stats';
+import { fmtPower, fmtPowerOf, pad3, pad3d, sgn, signed } from '../src/ui/format';
 import { AngleDetent, LinearDetent, TouchDrag, CONTROL, onFeel, nudgeAngle, nudgeLinear, nudgeOrder, type Feel } from '../src/ui/controls';
 {
   const felt: [Feel, boolean][] = [];
@@ -2258,6 +2259,22 @@ console.log('fingers on the controls');
     d.down(50, 50, 0, 0, 2000); assert.equal(d.down(50, 50, 0, 0, 2400), false);
     d.down(50, 50, 0, 0, 4000); assert.equal(d.down(90, 50, 0, 0, 4200), false);
     d.down(50, 50, 50, 50, 6000); d.move(50, 80); assert.equal(d.down(50, 60, 50, 50, 6200), false);
+  });
+}
+
+console.log('numbers as shown');
+{
+  test('bearings are rounded, then wrapped: never 360', () => {
+    assert.deepEqual([359.4, 359.5, 359.96, 360, -0.2, -90, 725].map(pad3), ['359', '000', '000', '000', '000', '270', '005']);
+    assert.deepEqual([359.94, 359.96, -0.04, 7.25, 360.1].map(pad3d), ['359.9', '000.0', '000.0', '007.3', '000.1']);
+  });
+  test('signs: none on a zero, or on what rounds to one', () => {
+    assert.deepEqual([sgn(0), sgn(-0.4), sgn(-0.6), sgn(12), sgn(-0.004, 2), sgn(0.05, 1), sgn(-3.25, 1)], ['0', '0', '−1', '+12', '0.00', '+0.1', '−3.3']);
+    assert.deepEqual([signed(-0.001, '0.00'), signed(-0.31, '0.31'), signed(2, '2.00')], ['0.00', '−0.31', '+2.00']);
+  });
+  test('power: kW below 1 MW, MW from there', () => {
+    assert.deepEqual([0, 45_400, 999_400, 999_600, 1e6, 17.6e6].map(fmtPower), ['0 kW', '45 kW', '999 kW', '1.0 MW', '1.0 MW', '17.6 MW']);
+    assert.deepEqual([fmtPowerOf(310e3, 620e3), fmtPowerOf(4e5, 49e6)], ['310/620 kW', '0.4/49.0 MW']);
   });
 }
 

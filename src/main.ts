@@ -30,7 +30,8 @@ import { ensureScenario } from './scenes/loaders';
 import { AREAS } from './scenes/areas';
 import { loadChart } from './ui/chart';
 import { haptic, suspendAudio, uiTick, unlockAudio, updateAudio } from './ui/audio';
-import { AngleDetent, LinearDetent, detentSlider, dragControl, holdOnTouch, nudgeAngle, nudgeLinear, onFeel } from './ui/controls';
+import { fmtPowerOf, pad3, pad3d, sgn, signed } from './ui/format';
+import { AngleDetent, LinearDetent, detentSlider, dragControl, holdOnTouch, stepBack, nudgeAngle, nudgeLinear, onFeel } from './ui/controls';
 import { nudgeButton, nudgeSlider } from './ui/nudge';
 import { countUse } from './stats';
 import { ANCHOR, SHACKLE } from './physics/anchor';
@@ -45,8 +46,6 @@ import TrialsWorker from './trials.worker?worker&inline';
 
 setHull(buildHull(SHIP.L, SHIP.B, SHIP.xg, SHIP.LOA));
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const pad3 = (x: number) => String(Math.round(((x % 360) + 360) % 360)).padStart(3, '0');
-const sgn = (x: number, d = 0) => (x >= 0 ? '+' : '−') + Math.abs(x).toFixed(d);
 
 // ---------------------------------------------------------------- scenario
 function applyEnv() {
@@ -365,14 +364,14 @@ function setLat(id: string, v: number) {
 }
 function updateHud() {
   const rt = S.rt, r = rt.sensors.out, est = r.est;
-  $('r-hdg').textContent = (((r.hdg / DEG) % 360 + 360) % 360).toFixed(1).padStart(5, '0');
+  $('r-hdg').textContent = pad3d(r.hdg / DEG);
   $('r-sog').textContent = (r.sog / KN).toFixed(1);
   $('r-stw').textContent = (r.stw / KN).toFixed(1);
   $('r-cog').textContent = r.sog > 0.1 ? pad3(r.cog / DEG) : '---';
   $('r-rot').textContent = sgn(r.rot / DEG * 60);
   setLat('r-bow', est.v + est.r * (SHIP.L * 0.42 - SHIP.xg));
   setLat('r-stern', est.v + est.r * (-SHIP.L * 0.42 - SHIP.xg));
-  $('r-long').textContent = (est.u < 0 ? '−' : '+') + D.latFmt(est.u);
+  $('r-long').textContent = signed(est.u, D.latFmt(est.u));
   document.querySelectorAll('.u-lat').forEach(el => (el.textContent = D.latUnit()));
   const ukc = rt.ukc;
   const ukcEl = $('r-ukc');
@@ -389,7 +388,7 @@ function updateHud() {
   // independent diesels (tugs, two-strokes): show the installed power, not a switchboard
   const avail = st.avail > 1e8 || !SHIP.pods.some(p => !p.kind || p.kind === 'azipod' || p.shaft?.engine.type === 'electric')
     ? SHIP.pods.reduce((a, p) => a + p.P, 0) + SHIP.bowThruster.P + (SHIP.sternThruster?.P ?? 0) : st.avail;
-  $('r-pwr').textContent = `Power ${(used / 1e6).toFixed(1)}/${(avail / 1e6).toFixed(1)} MW${st.limited ? ' limited' : ''}`;
+  $('r-pwr').textContent = `Power ${fmtPowerOf(used, avail)}${st.limited ? ' limited' : ''}`;
   const t = Math.floor(rt.state.t);
   $('r-time').textContent = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')} ${speedText(SPEEDS[S.speedIdx], pace.slow)}${S.paused ? ' paused' : ''}`;
   updateFlag();
@@ -748,6 +747,8 @@ function setLever(m: LeverMode) {
   $('b-mode').textContent = { twin: 'LINKED', indep: 'INDEP', joy: 'JOY' }[m];
   $('b-mode').setAttribute('aria-pressed', String(m === 'twin'));
   document.querySelectorAll<HTMLElement>('.joyonly').forEach(b => (b.hidden = !joy));
+  // the joystick has the pods and the thruster: the buttons that step their levers are dead, and look it
+  document.querySelectorAll<HTMLButtonElement>('.st-az .nb').forEach(b => { b.disabled = joy; b.setAttribute('aria-disabled', String(joy)); });
   btSay = ''; sayBt();
   btIn.value = '0';
   if (!joy) S.cmd.bt = 0;
@@ -1087,7 +1088,7 @@ $('b-zout').onclick = () => zoomTo(S.view.scale / 1.4);
 const togglePause = () => { if (pause.has('place')) return; if (pause.has('user')) pause.drop('user'); else pause.add('user'); syncButtons(); };
 $('b-pause').onclick = togglePause;
 $('b-restart').onclick = () => { openScenario(S.sc); };
-$('b-speed').onclick = () => { S.speedIdx = (S.speedIdx + 1) % SPEEDS.length; syncButtons(); };
+stepBack($('b-speed'), () => { S.speedIdx = (S.speedIdx + 1) % SPEEDS.length; syncButtons(); }, () => setSpeed(S.speedIdx - 1));
 $('b-mode').onclick = () => setLever(({ twin: 'indep', indep: 'joy', joy: 'twin' } as const)[S.rt.lever]);
 $('b-hdg').onclick = () => { S.rt.setHdgHold(!S.rt.dp.hdgHold); syncButtons(); };
 $('b-pos').onclick = () => { S.rt.setPosHold(!S.rt.dp.posHold); syncButtons(); };
@@ -1513,7 +1514,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => setT
 new MutationObserver(() => setTimeout(() => { D.readTheme(); drawPosterPlots(); }, 30)).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { last = performance.now(); suspendAudio(); } else back = true; syncWakeLock(); });
 addEventListener('resize', resize);
-const settingsNow = (): Settings => ({ ship: S.shipId, traffic: S.traffic.level, aisOpen: S.traffic.open, disp: { ...S.disp }, sens: S.sensMode, pred: { mode: S.pred.mode, count: S.pred.count, intervalIdx: S.pred.intervalIdx, source: S.pred.source, staticArc: S.pred.staticArc, alts: [...S.pred.alts] }, speedIdx: S.speedIdx });
+const settingsNow = (): Settings => ({ ship: S.shipId, traffic: S.traffic.level, aisOpen: S.traffic.open, disp: { ...S.disp }, sens: S.sensMode, pred: { mode: S.pred.mode, count: S.pred.count, intervalIdx: S.pred.intervalIdx, source: S.pred.source, staticArc: S.pred.staticArc, alts: [...S.pred.alts] } });
 function applySettings(v: Partial<Settings>) {
   if (v.ship !== undefined) S.shipId = v.ship;
   if (v.traffic) S.traffic.level = v.traffic;
@@ -1522,7 +1523,6 @@ function applySettings(v: Partial<Settings>) {
   S.disp.view = '2d';                                     // always opens on the chart (?view= can still ask for another)
   if (v.sens) S.sensMode = v.sens;
   if (v.pred) { const { alts, ...rest } = v.pred; Object.assign(S.pred, rest); if (alts) S.pred.alts = new Set(alts); }
-  if (v.speedIdx !== undefined) S.speedIdx = v.speedIdx;
   if (S.disp.palette === 'auto') document.documentElement.removeAttribute('data-palette'); else document.documentElement.setAttribute('data-palette', S.disp.palette);
 }
 const factorySettings = settingsNow();                    // as the app comes, before anything saved is read

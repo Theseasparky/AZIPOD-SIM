@@ -435,6 +435,25 @@ probe('P2-02', 'the mouse still sets lever and dial where it points', async open
   await p.mouse.click(A.r - 10, A.y); const c = await ui(p); ok(Math.abs(c.alpha[0] - Math.PI / 2) < 0.05, `azimuth ${c.alpha}`);
 });
 
+// ---------------------------------------------------------------- P2-03: small control fixes
+probe('P2-03', 'in JOY the buttons under the pods and beside the thruster are disabled, and come back', async open => {
+  const p = await open('?scenario=trials&ship=spirit'), off = () => p.evaluate(() => { const b = [...document.querySelectorAll('.st-az .nb')]; return `${b.filter(x => x.disabled && x.getAttribute('aria-disabled') === 'true').length}/${b.length}`; });
+  ok(await off() === '0/10', await off()); await p.keyboard.press('m'); await p.keyboard.press('m'); ok(await off() === '10/10', `JOY: ${await off()}`); await p.keyboard.press('m'); ok(await off() === '0/10', `LINKED: ${await off()}`);
+});
+probe('P2-03', 'speed: a click up, a right click or long press down; 1× again after a reload', async open => {
+  const p = await open('?scenario=trials&ship=spirit', { vp: { width: 1024, height: 768 } }), at = async () => (await ui(p)).speed, r = await box(p, '#b-speed');
+  await p.click('#b-speed'); await p.click('#b-speed'); await p.click('#b-speed'); ok(await at() === 3, `up to ${await at()}`);
+  await p.click('#b-speed', { button: 'right' }); ok(await at() === 2, `right click: ${await at()}`);
+  const f = await finger(p); await f.tap(r.x, r.y, 750); ok(await at() === 1, `long press: ${await at()}`); await f.tap(r.x, r.y); ok(await at() === 2, `tap after it: ${await at()}`);
+  await p.waitForTimeout(2300); await p.reload(); await p.waitForFunction(() => globalThis.__azb?.S.rt); ok(await at() === 0, `after a reload: ${await at()}`);
+});
+probe('P2-03', 'readouts: heading 000.0, no signed zeros, small plants in kW', async open => {
+  const p = await open('?scenario=trials&ship=my50'), t = id => p.evaluate(i => document.getElementById(i).textContent, id);
+  await p.evaluate(() => { const { S } = globalThis.__azb; S.rt.sensors.mode = S.sensMode = 'ideal'; S.rt.env.windSpeed = 0; S.rt.env.current = () => [0, 0]; Object.assign(S.rt.state, { psi: -0.0005, u: 0, v: 0, r: 0 }); S.cmd.pods.forEach(q => (q.rpm = 0)); S.rt.state.pods.forEach(q => (q.rpm = 0)); S.rt.step(); document.getElementById('b-pause').click(); });
+  await p.waitForTimeout(600); ok(await t('r-hdg') === '000.0', `heading ${await t('r-hdg')}`); ok(await t('r-rot') === '0', `ROT ${await t('r-rot')}`); ok(await t('r-long') === '0.00', `LONG ${await t('r-long')}`);
+  ok(/^Power \d+\/\d+ kW|MW/.test(await t('r-pwr')), await t('r-pwr'));
+});
+
 // ---------------------------------------------------------------- run them, a few pages at a time
 const only = process.env.ONLY?.split(','), list = probes.filter(p => !only || only.includes(p.id));
 let failed = 0, next = 0; const lines = [];

@@ -2,6 +2,7 @@
 // helm with rudder angle indicator, shaft gauges, thrusters. Every control follows the same
 // rule as the Azipod levers: the handle is the order, the ink needle or bar is what the
 // machinery is actually doing, dashed or hatched marks are limits.
+import { fmtPower, fmtPowerOf, pad3 } from './format';
 import { DEG, SHIP, ShipSpec } from '../physics/ship';
 import type { PodSpec } from '../physics/ship';
 import { S } from './state';
@@ -402,7 +403,7 @@ export function buildStation(host: HTMLElement): Station {
           rows.push(`<div class="k">START AIR</div><div class="v">${es.air.toFixed(1)} bar · ≈ ${left} starts<div class="meter"><i style="width:${(frac * 100).toFixed(0)}%"></i></div></div>`);
         }
         const P = S.rt.status.podPower[i];
-        rows.push(`<div class="k">LOAD</div><div class="v">${(P / 1e6).toFixed(1)} MW · ${(100 * P / e.P).toFixed(0)} %${cpp ? ` · pitch ${((S.rt.state.pods[i].pitch ?? 0) * 100).toFixed(0)} %` : ''}</div>`);
+        rows.push(`<div class="k">LOAD</div><div class="v">${fmtPower(P)} · ${(100 * P / e.P).toFixed(0)} %${cpp ? ` · pitch ${((S.rt.state.pods[i].pitch ?? 0) * 100).toFixed(0)} %` : ''}</div>`);
       }
       if (SHIP.rotors) {
         const ro = S.rt.bd.rotor, on = S.rt.model.rotorsOn;
@@ -504,8 +505,7 @@ class CombiLever extends Canvas {
     g.lineWidth = 2; g.beginPath(); g.arc(mx, my, 4, 0, Math.PI * 2); g.stroke();
     g.fillStyle = D.K['panel-solid']; g.lineWidth = 2.5; g.beginPath(); g.arc(hx, hy, 8, 0, Math.PI * 2); g.fill(); g.stroke();
     this.num(11); g.fillStyle = D.K.ink; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-    const deg = ((ps.alpha / DEG) % 360 + 360) % 360;
-    g.fillText(`${String(Math.round(deg)).padStart(3, '0')}° ${Math.round(Math.abs(ps.rpm) * 100)}%`, cx, this.h - 1);
+    g.fillText(`${pad3(ps.alpha / DEG)}° ${Math.round(Math.abs(ps.rpm) * 100)}%`, cx, this.h - 1);
   }
 }
 
@@ -550,7 +550,7 @@ class VspPad extends Canvas {
     const ox = cx + Math.sin(c.alpha) * c.rpm * R, oy = cy - Math.cos(c.alpha) * c.rpm * R;
     g.strokeStyle = D.K.own; g.lineWidth = 2.5; g.beginPath(); g.arc(ox, oy, 8, 0, Math.PI * 2); g.stroke();
     this.num(10.5); g.fillStyle = D.K.ink; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-    g.fillText(`${Math.round(ps.rpm * 100)}% · ${String(Math.round(((ps.alpha / DEG) % 360 + 360) % 360)).padStart(3, '0')}°`, cx, this.h - 1);
+    g.fillText(`${Math.round(ps.rpm * 100)}% · ${pad3(ps.alpha / DEG)}°`, cx, this.h - 1);
   }
 }
 
@@ -676,7 +676,7 @@ export function buildTugStation(host: HTMLElement, vsp: boolean): Station {
           <div class="k">LEAD</div><div class="v">${Math.abs(lead).toFixed(0)}° ${lead >= 0 ? 'stbd' : 'port'} of bow</div>
           <div class="k">STEERING</div><div class="v">${(Math.abs(across) * l.T / 9.81e3).toFixed(0)} t ${across >= 0 ? 'stbd' : 'port'}</div>
           <div class="k">BRAKING</div><div class="v">${(Math.max(0, -along) * l.T / 9.81e3).toFixed(0)} t</div>
-          <div class="k">SHIP</div><div class="v${esc.failed ? ' warn' : ''}">${(((st.psi / DEG) % 360 + 360) % 360).toFixed(0).padStart(3, '0')}° ${(Math.hypot(st.u, st.v) / 0.514444).toFixed(1)} kn${esc.failed && fl ? ' · ' + (fl.kind === 'rudder' ? 'RUDDER JAMMED' : 'ENGINE FAILED') : ''}</div>`;
+          <div class="k">SHIP</div><div class="v${esc.failed ? ' warn' : ''}">${pad3(st.psi / DEG)}° ${(Math.hypot(st.u, st.v) / 0.514444).toFixed(1)} kn${esc.failed && fl ? ' · ' + (fl.kind === 'rudder' ? 'RUDDER JAMMED' : 'ENGINE FAILED') : ''}</div>`;
         if (html !== statHtml) { statHtml = html; tstat.innerHTML = html; }
       }
     },
@@ -888,7 +888,7 @@ export function buildJetStation(host: HTMLElement): Station {
       const ay = st.u * st.r / 9.81, along = ax / 9.81, hard = Math.max(Math.abs(ay), Math.abs(along)) > 0.2;
       const P = S.rt.status.podPower.reduce((a, b, i) => a + (SHIP.pods[i].kind === 'waterjet' ? b : 0), 0);
       const cav = units.some(([, i]) => S.rt.status.msg[i] === 'CAVITATION LIMIT');
-      const html = `<div class="k">POWER</div><div class="v">${(P / 1e6).toFixed(1)} / ${(units.reduce((a, [p]) => a + p.P, 0) / 1e6).toFixed(0)} MW</div>
+      const html = `<div class="k">POWER</div><div class="v">${fmtPowerOf(P, units.reduce((a, [p]) => a + p.P, 0))}</div>
         <div class="k">PUMPS</div><div class="v${cav ? ' warn' : ''}">${cav ? 'CAVITATION LIMIT · rpm held' : 'NORMAL'}</div>
         <div class="k">LATERAL</div><div class="v${Math.abs(ay) > 0.2 ? ' warn' : ''}">${Math.abs(ay).toFixed(2)} g<div class="meter"><i style="width:${Math.min(100, Math.abs(ay) / 0.3 * 100).toFixed(0)}%"></i></div></div>
         <div class="k">FORE-AFT</div><div class="v${Math.abs(along) > 0.2 ? ' warn' : ''}">${Math.abs(along).toFixed(2)} g${hard ? ' · PASSENGERS AT RISK' : ''}</div>`;
@@ -1080,7 +1080,7 @@ export function buildDpStation(host: HTMLElement): Station {
       const lim = al && al.residual > 0.05;
       const html = `<div class="k">POSITION</div><div class="v${err > 5 ? ' warn' : ''}">${err.toFixed(1)} m off ${d.mode === 'auto' ? '' : '(not held)'}</div>
         <div class="k">THRUST</div><div class="v${lim ? ' warn' : ''}">${lim ? 'LIMIT · cannot hold' : 'OK'} · ${(Math.max(0, ...(al?.util ?? [0])) * 100).toFixed(0)} % max</div>
-        <div class="k">POWER</div><div class="v">${(P / 1e6).toFixed(1)} / ${(SHIP.powerAvail / 1e6).toFixed(1)} MW</div>
+        <div class="k">POWER</div><div class="v">${fmtPowerOf(P, SHIP.powerAvail)}</div>
         <div class="k">CONSEQUENCE</div><div class="v${d.consequence ? ' warn' : ''}">${d.consequence ? `loss of ${d.consequence} would exceed capability` : 'OK'}</div>`;
       if (html !== statHtml) { statHtml = html; stat.innerHTML = html; }
     },

@@ -1,6 +1,7 @@
 // Guided exercises: a scenario, a ship and objectives, ending in a debrief that sets what the player did
 // beside a reference. There is no score and no pass or fail: no authoritative numeric standard exists for
 // these manoeuvres, so a grade would be invented. The debrief reports; the player judges.
+import { sgn } from '../ui/format';
 import { approachSpeed, displacement } from '../physics/berths';
 import { DEG, KN } from '../physics/consts';
 import type { Runtime } from '../physics/runtime';
@@ -30,7 +31,7 @@ export function stopRows(L: number, path: number, time: number, heading: number)
   return [
     { label: 'Track reach', you: `${(path / L).toFixed(1)} L`, ref: `${Math.min(...POWERED).toFixed(1)} to ${Math.max(...POWERED).toFixed(1)} L from about ${TEST_KN} kn, the powered methods in the model tests (Nowicki)` },
     { label: 'Time', you: mmss(time) },
-    { label: 'Heading change', you: `${heading >= 0 ? '+' : '−'}${Math.abs(heading / DEG).toFixed(1)}°`, ref: 'a manual stop wanders unless the heading is watched (Nowicki)' },
+    { label: 'Heading change', you: `${sgn(heading / DEG, 1)}°`, ref: 'a manual stop wanders unless the heading is watched (Nowicki)' },
   ];
 }
 
@@ -154,7 +155,7 @@ Object.assign(METRICS, {
     let d = 0;
     return {
       update: (c: Ctx) => { d = wrapAngle(c.psi - c0.psi); },
-      row: (): Row => ({ label: 'Heading change', you: `${d >= 0 ? '+' : '−'}${Math.abs(d / DEG).toFixed(0)}°` }),
+      row: (): Row => ({ label: 'Heading change', you: `${sgn(d / DEG)}°` }),
     };
   },
   /** How long the engine took to start astern after the first order. */

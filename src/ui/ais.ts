@@ -2,6 +2,7 @@
 // coastline from the traffic's navigation grid, range rings, and every AIS target as a triangle with its
 // course-and-speed vector. Targets that will pass too close too soon are red, here and on the chart.
 // Tap a target to select it: its details show under the plot and it is framed on the chart.
+import { pad3 } from './format';
 import { S } from './state';
 import * as D from './draw';
 import { DEG, KN, SHIP } from '../physics/ship';
@@ -11,7 +12,7 @@ import { NavGrid, TrafficAI, cpa, groundVel, navGridFor } from '../physics/aitra
 const NM = 1852;
 /** Closest approach that counts as dangerous: 0.2 nm in open water, never less than the two ships' half lengths plus 100 m. */
 const cpaLimit = (t: Traffic) => Math.max(0.2 * NM, (SHIP.L + t.spec.L) / 2 + 100);
-const p3 = (rad: number) => String(Math.round(((rad / DEG) % 360 + 360) % 360)).padStart(3, '0');
+const p3 = (rad: number) => pad3(rad / DEG);
 
 /** Range, bearing, CPA and TCPA of every target from own ship's sensed position and ground velocity. */
 export function computeAis() {

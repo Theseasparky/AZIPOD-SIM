@@ -8,7 +8,7 @@ const FIRST = 380, EVERY = 160;   // ms before the repeat starts, and between re
 export function holdRepeat(b: HTMLElement, act: () => void) {
   let t = 0;
   const stop = () => { clearTimeout(t); t = 0; };
-  const fire = () => { act(); uiTick('step'); };
+  const fire = () => { if ((b as HTMLButtonElement).disabled) { stop(); return; } act(); uiTick('step'); };
   b.addEventListener('pointerdown', e => { e.preventDefault(); stop(); fire(); const again = () => { fire(); t = window.setTimeout(again, EVERY); }; t = window.setTimeout(again, FIRST); });
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, stop);
   // keyboard and assistive technology: a click that did not come from a pointer

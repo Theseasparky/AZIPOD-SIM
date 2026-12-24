@@ -117,8 +117,8 @@ export class AngleDetent {
 }
 
 /** Fingers on the controls: how near the handle one has to land, how far it moves before that is a drag, how quickly
- *  a second tap follows the first, how long ZERO is held. */
-export const TOUCH = { reach: 24, start: 6, tapMs: 300, holdMs: 400 };
+ *  a second tap follows the first, how long ZERO is held, and what a long press is. */
+export const TOUCH = { reach: 24, start: 6, tapMs: 300, holdMs: 400, longMs: 500 };
 
 /** One finger on a control. It takes the handle where that is and moves it by as much as the finger moves; a tap
  *  anywhere, or a drag begun off the handle, changes nothing. */
@@ -191,6 +191,17 @@ export function holdOnTouch(b: HTMLElement, press: () => void, hint: () => void)
     if (byTouch && e.detail !== 0) { byTouch = false; if (!done) hint(); return; }
     press();
   });
+}
+
+/** A button that steps on at a press, and back at a right click or a long press. */
+export function stepBack(b: HTMLElement, on: () => void, back: () => void) {
+  let timer = 0, long = false;
+  const stop = () => { clearTimeout(timer); timer = 0; };
+  b.addEventListener('pointerdown', e => { long = false; stop(); if (e.pointerType === 'touch') timer = window.setTimeout(() => { long = true; back(); }, TOUCH.longMs); });
+  for (const t of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(t, stop);
+  // a long press is a "right click" on some systems, before or after the timer: once is enough
+  b.addEventListener('contextmenu', e => { e.preventDefault(); if (long) return; long = timer !== 0; stop(); back(); });
+  b.addEventListener('click', () => { if (long) { long = false; return; } on(); });
 }
 
 /** A −100..100 range input (thrusters, yaw) with the zero deadband: the thumb jumps to 0 and stays there. */

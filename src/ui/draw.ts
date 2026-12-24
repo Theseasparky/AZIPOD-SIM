@@ -1,5 +1,6 @@
 // Chart rendering: ECDIS-style harbour, own ship at the sensed position, predictions,
 // docking aids (quay distance lines), mooring lines, tugs.
+import { pad3 } from './format';
 import { tideAt } from '../physics/levels';
 import { DEG, KN, SHIP } from '../physics/ship';
 import type { PodSpec } from '../physics/ship';
@@ -391,7 +392,7 @@ export function drawEnvGauge() {
   if (ENV.wV > 0.5) { const [x0, y0] = at(ENV.from, Rg + 2), [x1, y1] = at(ENV.from, Rg * 0.3); head(x0, y0, x1, y1, K.ink, 3); }
   // figures
   g.font = `500 11px ${K.fontNum}`; g.textAlign = 'left'; g.textBaseline = 'middle';
-  const p3 = (b: number) => String(Math.round(((b / DEG) % 360 + 360) % 360)).padStart(3, '0');
+  const p3 = (b: number) => pad3(b / DEG);
   const ty = cy + Rg + 14, tx = cx0 + 10;
   g.fillStyle = K.muted; g.fillText('W', tx, ty); g.fillText('C', tx, ty + 15);
   g.fillStyle = K.ink;
