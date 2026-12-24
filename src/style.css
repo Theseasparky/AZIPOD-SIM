@@ -223,7 +223,7 @@ input[type=range] { width: 100%; accent-color: var(--color-accent); touch-action
 }
 .legend i { font-style: normal; }
 .legend .row { display: flex; gap: 6px; align-items: baseline; }
-.legend .sw { width: 14px; height: 3px; flex: none; border-radius: 2px; align-self: center; }
+.legend .sw { width: 30px; height: 4px; flex: none; align-self: center; stroke-width: 3; }
 .legend .nm { color: var(--color-ink); font-weight: 400; white-space: nowrap; }
 .legend .oc { color: var(--color-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .legend .oc.bad { color: var(--color-warn); }

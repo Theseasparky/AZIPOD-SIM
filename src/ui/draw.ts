@@ -47,6 +47,10 @@ function readConsole() {
 const touch = matchMedia('(pointer: coarse)');
 /** The smallest text on an instrument, in px; tokens.css has the same for the page. */
 export const smallText = () => (touch.matches ? 12.5 : 12);
+/** Each track's own pattern of dashes, in px, on the chart and in the legend: port and starboard are not told apart by red and green alone. */
+export const ALT_DASH: Record<Alt, number[]> = { current: [], port: [9, 4], stbd: [2, 4], crash: [10, 3, 2, 3], coast: [18, 5] };
+/** What stands at the end of each. */
+export const ALT_END: Record<Alt, string> = { current: 'AS SET', port: 'PORT', stbd: 'STBD', crash: 'CRASH', coast: 'STOP' };
 export const altColor = (a: Alt) => ({ current: C.predict, port: C.port, stbd: C.stbd, crash: C['alt-crash'], coast: C['alt-coast'] })[a];
 
 export const cv = document.getElementById('map') as HTMLCanvasElement;
@@ -420,14 +424,14 @@ export function drawEnvGauge() {
   ENV.peak = Math.max(r.windTrueSpeed, ENV.peak * Math.exp(-dt / 12));             // gust: the recent peak
   const cN = r.curEst[0], cE = r.curEst[1], cs = Math.hypot(cN, cE);
   if (cs > 0.02) ENV.set = smoothAng(ENV.set, Math.atan2(cE, cN), k); ENV.cV += (cs - ENV.cV) * k;
-  const Rg = 34, cw = 116, ch = 2 * Rg + 48;
+  const Rg = 34, cw = 116, ch = 2 * Rg + 56;
   let cx0 = W - LAY.padR - cw; const cy0 = LAY.trayTop - 52 - 13 * (noteLines - 1) - ch;
   // the AIS mini map hangs down the same side: step left of it when they would overlap
   const ais = document.getElementById('ais');
   if (ais && !ais.hidden) { const r = ais.getBoundingClientRect(); if (r.bottom > cy0 - 6) cx0 = Math.min(cx0, r.left - 8 - cw); }
   gauge.on = cy0 >= LAY.chipsBottom + 8 && W >= 300; gauge.x = cx0; gauge.y = cy0;
   if (!gauge.on) return;                                  // no room: the readouts still show it
-  const cx = cx0 + cw / 2, cy = cy0 + Rg + 8, rot = S.view.rot;
+  const cx = cx0 + cw / 2, cy = cy0 + Rg + 15, rot = S.view.rot;
   const g = ctx; g.save(); g.setTransform(DPR, 0, 0, DPR, 0, 0);
   // card
   g.fillStyle = K.card; g.strokeStyle = K['card-rule']; g.lineWidth = 1;
@@ -477,7 +481,8 @@ const REF = () => {
   const xb = SHIP.L / 2 + 4 - SHIP.xg, xs = -SHIP.L / 2 - 1 - SHIP.xg, h = SHIP.B / 2;
   return [[xb, 0, 1.6], [xs, 0, 1.6], [-SHIP.xg, -h, 0.9], [-SHIP.xg, h, 0.9]] as [number, number, number][];
 };
-export const ghostLabels: { n: number; e: number; text: string; color: string }[] = [];
+/** `end`: the name at the end of a what-if track, which steps aside for another rather than give way to it. */
+export const ghostLabels: { n: number; e: number; text: string; color: string; end?: boolean }[] = [];
 
 export function drawPredictions() {
   ghostLabels.length = 0;
@@ -488,10 +493,10 @@ export function drawPredictions() {
   if (S.pred.mode === 2) for (const t of tracks) {
     if (t.alt === 'current' || !S.pred.alts.has(t.alt) || t.poses.length < 2) continue;
     const col = altColor(t.alt);
-    ctx.strokeStyle = col; ctx.lineWidth = px(1.6); ctx.setLineDash([px(7), px(4)]); ctx.globalAlpha = 0.85;
+    ctx.strokeStyle = col; ctx.lineWidth = px(1.8); ctx.setLineDash(ALT_DASH[t.alt].map(px)); ctx.globalAlpha = 0.9;
     ctx.beginPath(); t.poses.forEach((p, i) => (i ? ctx.lineTo(p.e, p.n) : ctx.moveTo(p.e, p.n))); ctx.stroke();
     ctx.setLineDash([]);
-    const end = t.poses[t.poses.length - 1];
+    const end = t.poses[t.poses.length - 1]; ghostLabels.push({ n: end.n, e: end.e, text: ALT_END[t.alt], color: col, end: true });
     ctx.save(); bodyTransform(end); hullPath(); ctx.lineWidth = px(1.2); ctx.globalAlpha = 0.6; ctx.stroke(); ctx.restore();
     ctx.globalAlpha = 1;
     if (t.stopT !== null) {
@@ -500,6 +505,7 @@ export function drawPredictions() {
     }
   }
   if (!cur || cur.poses.length < 2) return;
+  if (ghostLabels.length) { const q = cur.poses[cur.poses.length - 1]; ghostLabels.push({ n: q.n, e: q.e, text: ALT_END.current, color: C.predict, end: true }); }
   // current settings: tracks from bow, stern and both shoulders
   ctx.strokeStyle = C.predict;
   for (const [x, y, w] of REF().filter(r => full() || r[1] === 0)) {
@@ -626,7 +632,7 @@ export function drawIce() {
 }
 
 /** Other ships: hull (or an AIS triangle when she is too small to see), course and speed vector, name and speed.
- *  Dangerous targets (CPA and TCPA inside the limits) in the warning colour; the selected one framed. */
+ *  Dangerous targets (CPA and TCPA inside the limits) in the warning colour, in a ring and with a "!"; the selected one framed. */
 export function drawTraffic() {
   const vecS = S.disp.vecMin * 60;
   for (const tr of S.rt.traffic) {
@@ -661,10 +667,12 @@ export function drawTraffic() {
       ctx.beginPath(); ctx.moveTo(ax, ay - 6); ctx.lineTo(ax, ay + 5); ctx.moveTo(ax - 4, ay - 3); ctx.lineTo(ax + 4, ay - 3);
       ctx.moveTo(ax - 5, ay + 2); ctx.quadraticCurveTo(ax, ay + 8, ax + 5, ay + 2); ctx.stroke();
     }
+    const ring = a.danger ? Math.max(16, small ? 0 : tr.spec.L * S.view.scale / 2 + 9) : 0;
+    if (ring) { ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sx, sy, ring, 0, Math.PI * 2); ctx.stroke(); }
     if (sel) { ctx.strokeStyle = C.own; ctx.lineWidth = 2; const r = small ? 14 : Math.max(14, tr.spec.L * S.view.scale / 2 + 6); ctx.strokeRect(sx - r, sy - r, 2 * r, 2 * r); }
     ctx.font = `600 11px ${C.fontLabel}`; ctx.fillStyle = col; ctx.textAlign = 'left';
-    const name = ai.name ?? tr.setup.label;
-    ctx.fillText(ai.anchor ? `${name} · at anchor` : `${name} · ${(a.sog / KN).toFixed(0)} kn`, sx + 12, sy - 8);
+    const name = (a.danger ? '! ' : '') + (ai.name ?? tr.setup.label);
+    ctx.fillText(ai.anchor ? `${name} · at anchor` : `${name} · ${(a.sog / KN).toFixed(0)} kn`, sx + Math.max(12, ring + 4), sy - 8);
     ctx.restore();
   }
 }
@@ -935,8 +943,9 @@ export function drawOverlay() {
   ctx.font = `500 11px ${C.fontNum}`;
   const placed: [number, number][] = [];
   for (const g of ghostLabels) {
-    const [x, y] = toScr(g.n, g.e);
-    if (placed.some(([px2, py2]) => Math.abs(px2 - x) < 50 && Math.abs(py2 - y) < 18)) continue; // keep labels legible when ghosts bunch up
+    const [x, y0] = toScr(g.n, g.e), clear = (y: number) => !placed.some(([px2, py2]) => Math.abs(px2 - x) < 50 && Math.abs(py2 - y) < 18);
+    const y = (g.end ? [0, -18, 18, -36, 36, -54, 54] : [0]).map(d => y0 + d).find(clear);
+    if (y === undefined) continue;                        // keep labels legible when ghosts bunch up
     placed.push([x, y]); tag(x, y, g.text, g.color);
   }
   // quay distances

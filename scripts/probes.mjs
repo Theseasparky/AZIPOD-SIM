@@ -1251,6 +1251,23 @@ probe('P5-06a', 'nor in the menu, the panels and the traffic plot; the figures t
   const loose = await p.evaluate(() => [...document.querySelectorAll('.hud b, .hud .val, .tray .mono, .podread, .stat .v')].filter(e => e.getClientRects().length && /\d/.test(e.textContent) && !getComputedStyle(e).fontVariantNumeric.includes('tabular-nums')).map(e => `${e.className || e.tagName} ${e.textContent.slice(0, 16)}`)); ok(!loose.length, loose.join(' | '));
 });
 
+// what is written and dashed on the chart from here on, by canvas text and pattern
+const inked = p => p.evaluate(() => { const g = CanvasRenderingContext2D.prototype, t = g.__ft ??= g.fillText, d = g.__sd ??= g.setLineDash, T = globalThis.__ink = { text: new Set(), dash: new Set() }; g.fillText = function (s, ...a) { if (this.canvas.id === 'map' || this.canvas.closest?.('.ais')) T.text.add(s); return t.call(this, s, ...a); }; g.setLineDash = function (a) { if (this.canvas.id === 'map') T.dash.add(a.map(v => Math.round(v * globalThis.__azb.S.view.scale * 10) / 10).join(' ')); return d.call(this, a); }; });
+const ink = async p => { await p.waitForTimeout(600); return p.evaluate(() => ({ text: [...globalThis.__ink.text], dash: [...globalThis.__ink.dash] })); };
+probe('P5-06b', 'what-if tracks: each has its own dash, the same in the legend, and its name at the end', async open => {
+  const p = await open('?scenario=trials&ship=spirit'); await inked(p); await p.evaluate(() => { globalThis.__azb.S.pred.mode = 2; });
+  await p.waitForFunction(() => document.querySelectorAll('#legend .sw path').length === 5, null, { timeout: 15000 }); const i = await ink(p);
+  const sw = await p.$$eval('#legend .row', r => r.filter(e => e.querySelector('.sw')).map(e => [e.querySelector('.nm').textContent, e.querySelector('path').getAttribute('stroke-dasharray')]));
+  ok(new Set(sw.map(s => s[1])).size === 5, `the same dash twice: ${JSON.stringify(sw)}`); for (const [n, d] of sw) if (d) ok(i.dash.includes(d), `${n}: ${d} is not on the chart (${i.dash.join(' | ')})`);
+  for (const n of ['PORT', 'STBD', 'CRASH', 'STOP', 'AS SET']) ok(i.text.includes(n), `no ${n} at the end of a track`);
+});
+probe('P5-06b', 'a ship that will pass too close has a "!" on the chart, on the plot and under it', async open => {
+  const p = await open('?scenario=meet&ship=spirit'); await inked(p); const mine = async () => (await ink(p)).text.filter(t => /CONTAINER/.test(t));
+  await p.evaluate(() => { const S = globalThis.__azb.S; S.traffic.open = true; S.traffic.sel = S.rt.traffic[0]; }); await p.click('#ais-head[aria-expanded=false]'); await p.waitForTimeout(400);
+  await p.evaluate(() => { const S = globalThis.__azb.S, t = S.rt.traffic[0]; t.st.n = S.rt.state.n + 900; t.st.e = 0; }); await p.waitForFunction(() => globalThis.__azb.S.rt.traffic[0].ais.danger, null, { timeout: 8000 });
+  await p.evaluate(() => globalThis.__ink.text.clear()); const m = await mine(); ok(m.length >= 2 && m.every(t => t.startsWith('! ')), m.join(' | ')); await p.waitForFunction(() => /^! /.test(document.querySelector('.ais-info b')?.textContent ?? ''), null, { timeout: 5000 });
+});
+
 // ---------------------------------------------------------------- run them, a few pages at a time
 const only = process.env.ONLY?.split(','), list = probes.filter(p => !only || only.some(o => p.id.startsWith(o)));
 let failed = 0, next = 0; const lines = [];

@@ -1,6 +1,6 @@
 // AIS mini map: a small plot round own ship, turning with the chart (north-up or head-up), with the
 // coastline from the traffic's navigation grid, range rings, and every AIS target as a triangle with its
-// course-and-speed vector. Targets that will pass too close too soon are red, here and on the chart.
+// course-and-speed vector. Targets that will pass too close too soon are red, in a ring and with a "!", here and on the chart.
 // Tap a target to select it: its details show under the plot and it is framed on the chart.
 import { pad3 } from './format';
 import { S } from './state';
@@ -117,8 +117,14 @@ export class AisMap {
       }
       if (anch) { g.strokeStyle = col; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, 4.5, 0, Math.PI * 2); g.stroke(); g.fillStyle = col; g.beginPath(); g.arc(x, y, 1.5, 0, Math.PI * 2); g.fill(); }
       else this.hull(g, x, y, t.st.psi - rot, Math.max(11, t.spec.L * k), Math.max(7, t.spec.B * k * 1.6), col, null);
+      if (a.danger) { g.strokeStyle = col; g.lineWidth = 1.6; g.beginPath(); g.arc(x, y, 11, 0, Math.PI * 2); g.stroke(); }
       if (sel) { g.strokeStyle = K.own; g.lineWidth = 1.8; g.strokeRect(x - 9, y - 9, 18, 18); }
-      if (sel || a.danger) { g.font = `600 ${D.smallText()}px ${K.fontLabel}`; g.fillStyle = sel ? K.own : col; g.textAlign = x > cx ? 'right' : 'left'; g.fillText(nameOf(t), x + (x > cx ? -12 : 12), y - 9); }
+      if (sel || a.danger) {
+        g.font = `600 ${D.smallText()}px ${K.fontLabel}`; g.fillStyle = sel ? K.own : col; 
+        // beside her if the name fits there, or else over or under her, inside the plot
+        const name = (a.danger ? '! ' : '') + nameOf(t), wn = g.measureText(name).width, left = x > cx ? x - 14 - wn : x + 14, fits = left > 2 && left + wn < w - 2;
+        g.textAlign = 'left'; g.fillText(name, fits ? left : Math.max(2, Math.min(w - 2 - wn, x - wn / 2)), fits ? y - 9 : y + (y > 30 ? -20 : 20));
+      }
     }
     this.text();
   }
@@ -136,7 +142,7 @@ export class AisMap {
     if (t) {
       const a = t.ais, ai = t instanceof TrafficAI ? t : null, st = statusOf(t);
       const cpaTxt = a.tcpa > 0 && a.tcpa < 3600 ? `CPA ${(a.cpa / NM).toFixed(2)} nm in ${(a.tcpa / 60).toFixed(1)} min` : 'opening';
-      html = `<b class="${a.danger ? 'warn' : ''}">${nameOf(t)}</b><span>${ai?.kind ?? 'Vessel'} · ${t.spec.LOA.toFixed(0)} × ${t.spec.B.toFixed(0)} m<span class="xt"> · T ${t.spec.T.toFixed(1)} m${ai ? ` · MMSI ${ai.mmsi}` : ''}</span></span>`
+      html = `<b class="${a.danger ? 'warn' : ''}">${a.danger ? '! ' : ''}${nameOf(t)}</b><span>${ai?.kind ?? 'Vessel'} · ${t.spec.LOA.toFixed(0)} × ${t.spec.B.toFixed(0)} m<span class="xt"> · T ${t.spec.T.toFixed(1)} m${ai ? ` · MMSI ${ai.mmsi}` : ''}</span></span>`
         + `<span>${(a.range / NM).toFixed(2)} nm ${p3(a.brg)}° · ${st === 'Under way using engine' ? `${(a.sog / KN).toFixed(1)} kn ${p3(a.cog)}°` : st === 'At anchor' ? 'at anchor' : st.toLowerCase()}</span>`
         + `<span class="${a.danger ? 'warn' : ''}">${cpaTxt}${ai?.dest ? `<span class="xt"> · bound ${ai.dest}</span>` : ''}</span>`;
     } else {

@@ -468,7 +468,7 @@ function updateLegend() {
   if (rt.sq > 0.15) fx.push(`Squat ${rt.sq.toFixed(2)} m, UKC ${Math.max(0, rt.ukc).toFixed(2)} m`);
   if (rt.nearCritical) fx.push(`Approaching critical speed for this depth: ${Math.round(rt.fnh * 100)} %`);
   const shown = S.pred.mode ? S.pred.tracks.filter(t => t.alt === 'current' || (S.pred.mode === 2 && S.pred.alts.has(t.alt))) : [];
-  const row = (t: Track) => { const o = D.trackOutcome(t); return `<span class="row"><span class="sw" style="background:${D.altColor(t.alt)}"></span><span class="nm">${D.ALT_SHORT[t.alt]}</span><span class="oc${o.bad ? ' bad' : ''}">${o.text}</span></span>`; };
+  const row = (t: Track) => { const o = D.trackOutcome(t); return `<span class="row"><svg class="sw" viewBox="0 0 30 4" aria-hidden="true"><path d="M0 2h30" style="stroke:${D.altColor(t.alt)}" stroke-dasharray="${D.ALT_DASH[t.alt].join(' ')}"/></svg><span class="nm">${D.ALT_SHORT[t.alt]}</span><span class="oc${o.bad ? ' bad' : ''}">${o.text}</span></span>`; };
   if (legendOpen) {
     if (S.pred.mode) { rows.push(`<span class="hd">Prediction ${S.pred.count} × ${S.pred.interval} s, ${S.pred.source === 'onboard' ? 'onboard' : 'ideal'} <i aria-hidden="true">▴</i></span>`); shown.forEach(t => rows.push(row(t))); }
     if (fx.length) rows.push(`<span class="hd">Effects</span>` + fx.map(t => `<span class="row"><span class="oc">${t}</span></span>`).join(''));
