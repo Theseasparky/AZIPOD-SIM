@@ -705,14 +705,23 @@ function mountStation() {
 
 function setLever(m: LeverMode) {
   if (m === 'joy' && !S.rt.canJoy) m = 'twin';
+  const was = S.rt.lever, pods = S.cmd.pods;
   S.rt.setLever(m);
+  // The joystick leaves the pods wherever it was pushing last, sideways as often as not: whoever takes the levers
+  // takes them at zero. Linking levers that were set apart is the same: nobody ordered both pods what one of them does.
+  let stopped = was === 'joy' && m !== 'joy';
+  if (m === 'twin' && was === 'indep' && pods.length > 1) {
+    if (Math.abs(wrap(pods[1].alpha - pods[0].alpha)) > 5 * DEG || Math.abs(pods[1].rpm - pods[0].rpm) > 0.02) stopped = true;
+    else pods[1].rpm = pods[0].rpm;
+    pods[1].alpha = pods[0].alpha;
+  }
+  if (stopped) { pods.forEach(p => (p.rpm = 0)); toast('Levers taken over: rpm 0'); }
   const joy = m === 'joy';
   $('b-mode').textContent = { twin: 'LINKED', indep: 'INDEP', joy: 'JOY' }[m];
   $('b-mode').setAttribute('aria-pressed', String(m === 'twin'));
   document.querySelectorAll<HTMLElement>('.joyonly').forEach(b => (b.hidden = !joy));
   $('bt-label').textContent = joy ? 'Yaw' : 'Bow thruster';
   btIn.value = '0';
-  if (m === 'twin' && S.rt.canJoy) { S.cmd.pods[1].alpha = S.cmd.pods[0].alpha; S.cmd.pods[1].rpm = S.cmd.pods[0].rpm; }
   if (!joy) S.cmd.bt = 0;
   syncButtons();
 }
