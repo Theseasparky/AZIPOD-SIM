@@ -1544,7 +1544,7 @@ for (const [vp, dpr] of [[{ width: 1280, height: 800 }, 'a desk'], [{ width: 390
   }
 });
 probe('P6-06', 'the predicted contact is readable wherever it lies on the chart: not under the readouts, the buttons, the console or a card', async open => {
-  const p = await open('?scenario=aci-pier&ship=my40&capture', { vp: { width: 1280, height: 800 } }); await ticks(p, 30); await p.waitForFunction(() => { globalThis.__azb.tick(33); return globalThis.__azb.S.pred.tracks.some(t => t.contactT !== null); }, null, { timeout: 10000 });
+  const p = await open('?scenario=quai27&ship=my40&capture', { vp: { width: 1280, height: 800 } }); await ticks(p, 5); await offBerth(p, 0, 60, 2, -90); await p.evaluate(() => globalThis.__azb.S.cmd.pods.forEach(c => (c.rpm = 0.4))); await ticks(p, 30); await p.waitForFunction(() => { globalThis.__azb.tick(33); return globalThis.__azb.S.pred.tracks.some(t => t.contactT !== null); }, null, { timeout: 10000 });
   for (const [x, y] of [[640, 60], [640, 160], [100, 200], [1200, 420], [640, 700], [20, 480], [640, 300]]) {
     const r = await p.evaluate(([x, y]) => { const a = globalThis.__azb, v = a.S.view, q = a.S.pred.tracks.find(t => t.alt === 'current').poses.at(-1); v.follow = false; a.D.setWorld(); a.D.pin(q.n, q.e, x, y); a.tick(300); a.tick(33); const w = a.D.words.find(o => /^CONTACT/.test(o.text)); if (!w) return null; const at = [[w.x - w.w / 2 + 2, w.y], [w.x, w.y], [w.x + w.w / 2 - 2, w.y]].map(([x, y]) => document.elementFromPoint(x, y)?.id); return { x: w.x, y: w.y, at }; }, [x, y]);
     ok(r && r.at.every(id => id === 'map') && r.y < 503, `contact at ${x},${y}: ${JSON.stringify(r)}`);
@@ -1576,6 +1576,26 @@ probe('P6-07', 'another wind set from the menu is on the readouts at once, while
   await p.waitForTimeout(500); let t = await says(); ok(/^Wind (19[789]|20[0123])° (39|4[01]) kn, rel/.test(t), `at the start: ${t}`); t = await p.textContent('#r-cur'); ok(/^Current est 0(89|9[01])° 1\.[456] kn/.test(t), t);
   await set(10); await p.waitForTimeout(500); t = await says(); ok(/^Wind \d{3}° (9|1[01]) kn, rel/.test(t), `under way: ${t}`);
   await p.keyboard.press('Space'); await p.waitForTimeout(300); await set(25); await p.waitForTimeout(500); t = await says(); ok(/^Wind \d{3}° 2[456] kn, rel/.test(t), `held: ${t}`);
+});
+
+// ---------------------------------------------------------------- P7-01: the places
+probe('P7-01', 'the marina places open quietly: no contact called out in the first ten seconds, the levers in neutral where she starts stopped', async open => {
+  for (const id of ['mbm-practice', 'dk-pile', 'aci-pier', 'aci-sternto']) {
+    const p = await open(`?scenario=${id}`); await p.waitForFunction(i => globalThis.__azb.S.sc.id === i, id); let t = 0; const heard = new Set();
+    while (t < 9.5) { await p.waitForTimeout(250); const a = await p.evaluate(() => [globalThis.__azb.S.rt.state.t, document.getElementById('alerts').textContent, globalThis.__azb.S.rt.contactLog.length]); t = a[0]; if (t < 10 && /Predicted contact/.test(a[1])) heard.add(a[1]); ok(!a[2], `${id}: touched by ${t} s`); }
+    ok(!heard.size, `${id}: ${[...heard]}`); if (id === 'mbm-practice') ok(await p.evaluate(() => globalThis.__azb.S.cmd.pods.every(c => c.rpm === 0)), 'in gear'); await p.context().close();
+  }
+});
+probe('P7-01', 'a contact ahead is held back for ten seconds from the start, and called out after them', async open => {
+  const p = await open('?scenario=quai27&ship=spirit'); await p.waitForFunction(() => globalThis.__azb.S.pred.tracks.length); await p.evaluate(() => {
+    const { S } = globalThis.__azb, t = [{ ...S.pred.tracks[0], contactT: 25, groundT: null }]; S.paused = true; S.pred.pending = true; Object.defineProperty(S.pred, 'tracks', { get: () => t, set() {} }); S.rt.state.t = 3;
+  });
+  await p.waitForTimeout(1500); ok(!/Predicted contact/.test(await p.textContent('#alerts')), 'at 3 s'); await p.evaluate(() => (globalThis.__azb.S.rt.state.t = 11)); await p.waitForTimeout(1500); const t = await p.textContent('#alerts-shown'); ok(/Predicted contact in 25 s/.test(t), t);
+});
+probe('P7-01', 'Dinner Key: she starts on her lines and stays there; let go, she is free', async open => {
+  const p = await open('?scenario=dk-shift'); await p.waitForFunction(() => globalThis.__azb.S.sc.id === 'dk-shift'); const fast = () => p.evaluate(() => globalThis.__azb.S.rt.lines.filter(l => l.state === 'fast').length), n = await fast(); ok(n >= 4, `${n} lines fast`);
+  const at = () => p.evaluate(() => { const s = globalThis.__azb.S.rt.state; return [s.n, s.e]; }), a = await at(); await run(p, 40); const b = await at(); ok(Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.3, `moved ${Math.hypot(b[0] - a[0], b[1] - a[1])} m`); ok(await p.evaluate(() => !globalThis.__azb.S.rt.contactLog.length), 'touched');
+  ok(/on her lines/.test(await p.evaluate(() => globalThis.__azb.S.sc.brief)), 'the brief'); await p.evaluate(() => { const r = globalThis.__azb.S.rt; r.lines.forEach((l, i) => l.state === 'fast' && r.letGo(i)); }); ok(await fast() === 0, 'still fast');
 });
 
 // ---------------------------------------------------------------- run them, a few pages at a time

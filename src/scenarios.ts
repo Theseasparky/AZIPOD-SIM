@@ -102,6 +102,7 @@ export interface Scenario {
   pose?: (sp: ShipSpec) => { n: number; e: number; psi: number; side: -1 | 1 };
   berthName?: string;                             // what the berth is called (a marina slot is no charted face)
   linesBoth?: boolean;                            // rig lines from both sides (Mediterranean moor, a slip between pilings)
+  moored?: boolean;                               // she starts with her lines fast
 }
 
 // Hull-on-structure: stiff while loading, little stored energy returned (plating crush) → e ≈ 0.2

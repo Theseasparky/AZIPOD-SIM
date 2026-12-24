@@ -30,7 +30,7 @@ export const GOALS: Record<string, Goal> = {
   'mbm-thead': { goal: 'Stop abreast the T-head of dock A and walk her sideways onto it.', level: 'medium', mins: 5 },
   'mbm-practice': { goal: 'Practise what you like. Pick a berth in Menu → Settings → Berth to have a mark to aim for.', level: 'easy' },
   'dk-pile': { goal: 'Back in between the pilings and lie port side to the finger pier.', level: 'expert', mins: 10 },
-  'dk-shift': { goal: 'Leave the slip without touching, then go bow first into the one across the fairway.', level: 'expert', mins: 10 },
+  'dk-shift': { goal: 'Let go, leave the slip without touching, then go bow first into the one across the fairway.', level: 'expert', mins: 10 },
   'dk-practice': { goal: 'Practise what you like. Pick a berth in Menu → Settings → Berth to have a mark to aim for.', level: 'medium' },
   'ftl-bahia-wharf': { goal: 'Turn to stem the ebb and lie port side to in the gap on the outer wharf.', level: 'medium', mins: 10 },
   'ftl-bahia-basin': { goal: 'Go round into the north basin and back into the empty slip on the second pier.', level: 'expert', mins: 10 },

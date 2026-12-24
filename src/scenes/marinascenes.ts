@@ -14,14 +14,15 @@ const ftl = { shoals: [], obstacles: [], fenders: [], bollards: [], landHeight: 
 const miami = { shoals: [], obstacles: [], fenders: [], bollards: [], landHeight: 1.2, chart: 'miami', area: 'miami', ...florida, needsData: true as const, depth: 12 };
 
 // ---------------------------------------------------------------- ACI Marina Split: Mediterranean moor
-const ACI_IN = at(ACI.D.at(102, -20), ACI.D.psi(-1, 0), 1);           // in the mouth of the C–D fairway
+// Exercises start slow and out of gear, well short of anything she could drift on to; free practice starts stopped.
+const aciIn = (s: number, w: number, kn: number) => at(ACI.D.at(s, w), ACI.D.psi(-1, 0), kn);    // in the mouth of the C–D fairway
 export const ACI_STERNTO = {
   ...split,
   id: 'aci-sternto', name: 'ACI Marina Split · stern-to between two boats',
   brief: 'Mediterranean moor, the everyday way into a berth here. Bring the 50 ft twin-screw yacht down the fairway between pontoons C and D, turn her in her own length and back into the gap on D, stern-to, 1 m off the pontoon. A 12 kn bura blows down the fairway, across the slot: hold her straight with the engines split and the thrusters, pick up the lazy line forward and the stern lines to the cleats. Water about 3 m (published), 40 m between the rows. Lines from both sides are rigged.',
   ship: 'my50', berthName: 'Pontoon D · stern-to',
   pose: (sp: typeof MY50) => aciPose.dSE(sp, 'stern'),
-  start: ACI_IN, windKn: 12, windFrom: 55, gusts: true, currentKn: 0, currentSet: 0,
+  start: aciIn(102, -23, 1), windKn: 12, windFrom: 55, gusts: true, currentKn: 0, currentSet: 0,
   mooringSide: 1 as const, zoom: 11,
   traffic: aciMoored({ dSE: ACI_TARGET.dSE }),
 };
@@ -31,7 +32,7 @@ export const ACI_BOWTO = {
   brief: 'Bow-to, as boats with a bathing platform aft sometimes lie for privacy, or where the stern would touch a shoal. Go in bow first to the empty slot on pontoon C, among the 40-footers, 1.4 m off the pontoon. Steering going ahead is easy; stopping is not: take the way off early, then a touch astern on both engines. A 10 kn jugo (south-easterly) on the beam of the slot. Lazy line aft, bow lines to the cleats.',
   ship: 'my50', berthName: 'Pontoon C · bow-to',
   pose: (sp: typeof MY50) => aciPose.cNW(sp, 'bow'),
-  start: ACI_IN, windKn: 10, windFrom: 140, gusts: true, currentKn: 0, currentSet: 0,
+  start: aciIn(108, -26, 1), windKn: 10, windFrom: 140, gusts: true, currentKn: 0, currentSet: 0,
   mooringSide: 1 as const, zoom: 11,
   traffic: aciMoored({ cNW: ACI_TARGET.cNW }),
 };
@@ -41,7 +42,7 @@ export const ACI_PIER = {
   brief: 'The big yachts lie stern-to along the inside of the outer pier. Come in past its head with the 90 ft yacht, swing to put her stern to the gap between two others and back down, 1 m off, with the hydraulic thrusters holding the bow up to a 15 kn maestral (north-westerly) setting her along the pier. About 4.5 m alongside. Lines from both quarters, lazy line forward.',
   ship: 'my90', berthName: 'Outer pier · stern-to',
   pose: (sp: typeof MY90) => aciPose.pier(sp),
-  start: at(ACI.PIER.at(18, -30), ACI.PIER.psi(1, 0), 2), windKn: 15, windFrom: 305, gusts: true, currentKn: 0, currentSet: 0,
+  start: at(ACI.PIER.at(-15, -34), ACI.PIER.psi(1, 0), 1.5), windKn: 15, windFrom: 305, gusts: true, currentKn: 0, currentSet: 0,
   mooringSide: 1 as const, zoom: 7,
   traffic: aciMoored({ pier: ACI_TARGET.pier }),
 };
@@ -50,7 +51,7 @@ export const ACI_PRACTICE = {
   id: 'aci-practice', name: 'ACI Marina Split · free practice',
   brief: 'The marina to yourself: the fairways between the pontoons, the slots along them and the outer pier. Choose the yacht, the wind and the berth (Berth menu), and practise spinning on the engines, walking her sideways and backing in.',
   ship: 'my50',
-  start: ACI_IN, windKn: 8, windFrom: 300, gusts: true, currentKn: 0, currentSet: 0,
+  start: aciIn(102, -23, 0), windKn: 8, windFrom: 300, gusts: true, currentKn: 0, currentSet: 0,
   mooringSide: 1 as const, zoom: 9,
   traffic: aciMoored({ dSE: ACI_TARGET.dSE, cNW: ACI_TARGET.cNW, pier: ACI_TARGET.pier }),
 };
@@ -92,13 +93,13 @@ export const MBM_PRACTICE = {
   id: 'mbm-practice', name: 'Miami Beach Marina · free practice',
   brief: 'Real chart: NOAA ENC. The docks, slips and T-heads of the marina, boats in most of the slips. Choose the yacht, the wind and the berth, and practise in a real US marina.',
   ship: 'my50',
-  start: MBM_IN, windKn: 10, windFrom: 110, gusts: true, currentKn: 0.2, currentSet: 150,
+  start: { ...MBM_IN, kn: 0 }, windKn: 10, windFrom: 110, gusts: true, currentKn: 0.2, currentSet: 150,
   mooringSide: -1 as const, zoom: 9,
   traffic: mbmMoored({ a: [MBM_TARGET.a, 1], b: [MBM_TARGET.b, 1] }),
 };
 
 // ---------------------------------------------------------------- Dinner Key Marina: slips with a finger and pilings
-const DK_IN = at(DK.P.at(-30, -33), DK.P.psi(1, 0), 1.5);             // off the pier heads, between the rows
+const DK_IN = at(DK.P.at(-30, -26), DK.P.psi(1, 0), 1);             // off the pier heads, between the rows
 const dkStart = dkPose.p(MY50);
 export const DK_PILE = {
   ...miami,
@@ -113,10 +114,10 @@ export const DK_PILE = {
 export const DK_SHIFT = {
   ...miami,
   id: 'dk-shift', name: 'Dinner Key Marina · out of a slip in a crosswind',
-  brief: 'Real chart: NOAA ENC. She lies stern-in in a slip between two fixed fingers, the 14 kn trade wind across her. Leave without touching the finger to leeward, the pilings or the boat beyond: keep her straight until her stern is clear of the pilings (a line round the windward piling to pivot on, or both engines ahead and the thrusters), turn up the fairway and go in bow first to the slip waiting across it, on pier Q.',
+  brief: 'Real chart: NOAA ENC. She lies stern-in on her lines in a slip between two fixed fingers, the 14 kn trade wind across her. Let go when you are ready (LINES), the windward ones last, for she drifts down at once. Leave without touching the finger to leeward, the pilings or the boat beyond: keep her straight until her stern is clear of the pilings (a line round the windward piling to pivot on, or both engines ahead and the thrusters), turn up the fairway and go in bow first to the slip waiting across it, on pier Q.',
   ship: 'my50', berthName: 'Pier Q · slip, bow-in', linesBoth: true,
   pose: (sp: typeof MY50) => dkPose.q(sp, 'bow'),
-  start: at([dkStart.n, dkStart.e], dkStart.psi, 0), windKn: 14, windFrom: 130, gusts: true, currentKn: 0, currentSet: 0,
+  start: at([dkStart.n, dkStart.e], dkStart.psi, 0), moored: true, windKn: 14, windFrom: 130, gusts: true, currentKn: 0, currentSet: 0,
   mooringSide: 1 as const, zoom: 10,
   traffic: dkMoored({ p: DK_TARGET.p, q: DK_TARGET.q }),
 };
@@ -125,7 +126,7 @@ export const DK_PRACTICE = {
   id: 'dk-practice', name: 'Dinner Key Marina · free practice',
   brief: 'Real chart: NOAA ENC. Two rows of slips facing each other across a 24 m fairway, fixed fingers between them and pilings at their mouths, 6–7 ft of water. Choose the yacht and the wind and practise backing in between the pilings.',
   ship: 'my50',
-  start: DK_IN, windKn: 10, windFrom: 130, gusts: true, currentKn: 0, currentSet: 0,
+  start: { ...DK_IN, kn: 0 }, windKn: 10, windFrom: 130, gusts: true, currentKn: 0, currentSet: 0,
   mooringSide: 1 as const, zoom: 9,
   traffic: dkMoored({ p: DK_TARGET.p, q: DK_TARGET.q }),
 };
@@ -197,7 +198,7 @@ export const FTL_PRACTICE = {
   id: 'ftl-practice', name: 'Fort Lauderdale · free practice',
   brief: 'Real chart: NOAA ENC. Port Everglades, the Intracoastal Waterway from Bahia Mar to the Las Olas canals, and the New River up through downtown to the South Fork and Marina Bay. Choose the yacht, the wind and the berth (Berth menu).',
   ship: 'my50',
-  start: ICW_N, windKn: 10, windFrom: 110, gusts: true, currentKn: 0.4, currentSet: 190,
+  start: { ...ICW_N, kn: 0 }, windKn: 10, windFrom: 110, gusts: true, currentKn: 0.4, currentSet: 190,
   mooringSide: -1 as const, zoom: 8,
   traffic: ftlMoored({}),
 };

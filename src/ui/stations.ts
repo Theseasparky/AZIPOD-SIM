@@ -4,7 +4,7 @@
 // machinery is actually doing, dashed or hatched marks are limits.
 import { SHIFT_IN, rpmToShift, shiftToRpm, sideTag, telegraphSteps } from './orders';
 import { fmtDeg, fmtKn, fmtPct, fmtPower, fmtPowerOf, sgn } from './fmt';
-import { DEG, SHIP, ShipSpec } from '../physics/ship';
+import { DEG, SHIP } from '../physics/ship';
 import type { PodSpec } from '../physics/ship';
 import { S } from './state';
 import * as D from './draw';
@@ -474,28 +474,6 @@ export const POD_ROWS: readonly KeyRow[] = [
   { k: ['i', 'k'], say: 'Starboard pod: power ahead, astern' }, { k: ['j', 'l'], say: 'Starboard pod: turn left, right' },
   { k: ['arrowup', 'arrowdown', 'arrowleft', 'arrowright'], say: 'Both pods, or the joystick: ahead, astern, left, right' }, { k: ['m'], say: 'Levers linked, independent, joystick' }, { k: ['x'], say: 'All power off' },
 ];
-
-/** Initial lever settings for a ship starting at a given speed. */
-export function initialOrders(spec: ShipSpec, kn: number) {
-  return spec.pods.map((p): { rpm: number; pitch?: number; bucket?: number } | null => {
-    if (p.kind === 'waterjet') {
-      // impeller speed for a speed, through the resistance hump (fractions of full speed → rpm, from trials)
-      const f = Math.min(1, kn / spec.vmaxKn), idle = p.jet!.idle;
-      if (f <= 0) return { rpm: idle, bucket: 0 };
-      const pts: [number, number][] = [[0, idle], [0.42, 0.4], [0.51, 0.55], [0.59, 0.7], [0.7, 0.85], [1, 1]];
-      let k = 1; while (k < pts.length - 1 && pts[k][0] < f) k++;
-      const [a, b] = [pts[k - 1], pts[k]];
-      return { rpm: a[1] + (b[1] - a[1]) * (f - a[0]) / (b[0] - a[0]), bucket: 1 };
-    }
-    if (p.kind !== 'shaft') return null;
-    const sh = p.shaft!, f = Math.min(1, kn / spec.vmaxKn);
-    if (sh.prop.cpp) return { rpm: 1, pitch: f };
-    if (sh.engine.type !== 'direct2s') return { rpm: f };
-    if (f <= 0) return { rpm: 0 };
-    // nearest telegraph step
-    return { rpm: sh.telegraph.ahead.reduce((b, v) => (Math.abs(v - f) < Math.abs(b - f) ? v : b), sh.telegraph.ahead[0]) };
-  });
-}
 
 // ================================================================ tugs and azimuth ships
 /** Keys for a unit that takes a direction and a power: left and right turn it, up and down set the power. */

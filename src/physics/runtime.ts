@@ -169,10 +169,10 @@ export class Runtime {
     if (m !== 'joy') { this.dp.hdgHold = this.dp.posHold = false; this.joy = { x: 0, y: 0, r: 0 }; }
     else if (!this.dp.hdgHold) this.setHdgHold(true);   // joystick starts in auto heading; HDG HOLD off is the plain joystick
   }
-  /** Auto heading: stops any swing, then keeps the heading she settles on (the twist still turns her). */
   /** The bridge instruments read again with no time passing, after the wind or the current was set. At the start the
    *  filters begin from there. */
   look() { const st = this.state; if (!st.t) this.sensors.reset(); this.sensors.step(st, 0, this.env.current(st.n, st.e), this.wind()); }
+  /** Auto heading: stops any swing, then keeps the heading she settles on (the twist still turns her). */
   setHdgHold(on: boolean) { this.dp.hdgHold = on; this.dp.psiRef = this.sensors.out.est.psi; this.hdgLatched = false; }
   setPosHold(on: boolean) { const e = this.sensors.out.est; this.dp.posHold = on; this.dp.nRef = e.n; this.dp.eRef = e.e; }
 
@@ -221,6 +221,8 @@ export class Runtime {
     this.world.lineT = this.lines.map(l => l.T);
     return true;
   }
+  /** She lies moored where she is: every line that reaches something is fast to it, with no slack, on the brake. */
+  moor() { for (const l of this.lines) if (l.state === 'stowed' && passLine(this.state, l, this.harbour.bollards, this.index, this.harbour.lineZ?.(this.state), 0)) l.mode = 'brake'; }
   /** Which sides are rigged: −1, +1, or 0 for both. */
   get linesRigged(): -1 | 0 | 1 { const s = new Set(this.lines.map(lineSide)); return s.size === 2 ? 0 : (s.has(-1) ? -1 : 1); }
   /** One order to every line on a side (or on both, side 0): send them all ashore, set every winch, or let them all go.

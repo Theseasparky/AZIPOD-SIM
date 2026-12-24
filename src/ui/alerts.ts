@@ -14,6 +14,7 @@ import { S } from './state';
 
 const $ = (id: string) => document.getElementById(id)!;
 const BERTH_EVERY = 5000;                                 // between two readings of the way to the berth [ms]
+const SETTLE = 10;                                        // from the start of a run before a contact ahead is called out: nobody has had time to give an order [s]
 const narrow = matchMedia('(max-width: 600px)');
 /** Alerts shown at once: on an upright phone one, while the card of the place is open under them. */
 const most = () => (narrow.matches && !$('goal').hidden ? 1 : 2);
@@ -59,7 +60,7 @@ function collect(rt: Runtime): Alarm[] {
   if (S.pred.mode && cur && !rt.ci.active && !rt.aground) {
     const p = cur.poses.at(-1), at: [number, number] = p ? [p.n, p.e] : here, c = cur.contactT, g = cur.groundT;
     if (c !== null && landing(cur, S.berth.target, SHIP)) out.push({ id: 'landing', tier: 'advisory', text: `Landing in ${c.toFixed(0)} s`, say: `Landing ${soon(c)}`, at, ...wait });
-    else if (c !== null) out.push({ id: 'contact ahead', tier: near.below(c) ? 'caution' : 'advisory', text: `Predicted contact in ${c.toFixed(0)} s`, say: `Predicted contact ${soon(c)}`, at, ...wait });
+    else if (c !== null) { if (st.t >= SETTLE) out.push({ id: 'contact ahead', tier: near.below(c) ? 'caution' : 'advisory', text: `Predicted contact in ${c.toFixed(0)} s`, say: `Predicted contact ${soon(c)}`, at, ...wait }); }
     else if (g !== null) out.push({ id: 'ground ahead', tier: 'caution', text: `Predicted grounding in ${g.toFixed(0)} s`, say: `Predicted grounding ${soon(g)}`, at, ...wait });
   }
   return out;

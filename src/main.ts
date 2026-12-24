@@ -33,7 +33,7 @@ import type { Exercise } from './guide/types';
 import { small, takesTugs } from './guide/families';
 import { displacement, type BerthSpec } from './physics/berths';
 import { IceState } from './physics/ice';
-import { HeelGauge, buildDpStation, buildJetStation, buildStation, buildTugStation, initialOrders, Station, POD_ROWS, thrusterSaid } from './ui/stations';
+import { HeelGauge, buildDpStation, buildJetStation, buildStation, buildTugStation, Station, POD_ROWS, thrusterSaid } from './ui/stations';
 import { buildHull, setHull } from './physics/contact';
 import { AZ_LIMIT, makeState, thrusterWeak, wrap } from './physics/sim';
 import { DT, LeverMode, Runtime } from './physics/runtime';
@@ -61,6 +61,7 @@ import { renderModel, renderNone, renderPoster, renderTrials, renderValidation, 
 import { predictWorker, trialsWorker } from './workers';
 import { Helper, neverCame } from './helper';
 import { envWatch } from './ui/telemetry';
+import { initialOrders } from './physics/startorders';
 
 setHull(buildHull(SHIP.L, SHIP.B, SHIP.xg, SHIP.LOA));
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -131,6 +132,7 @@ function loadScenario(sc: Scenario, at?: { n: number; e: number; psi: number; kn
       mooringSide: S.berth.target?.side ?? sc.mooringSide ?? (sc.bollards.length ? -1 : undefined),
       tugSide: !takesTugs(SHIP) || !sc.tugSide ? undefined : S.berth.pick?.sc === sc.id ? (-S.berth.pick.side as -1 | 1) : sc.tugSide });
   if (sc.linesBoth) S.rt.setMooringSide(0);
+  if (sc.moored && !at && !mine && s0.moved < 1) S.rt.moor();
   S.rt.sensors.mode = S.sensMode;
   loadShipFenders();                                      // the fenders this device hangs over her side
   if (sc.escort) S.rt.attachEscort(sc.escort, SHIPS[sc.escort.ship]);

@@ -97,12 +97,12 @@ export function pickBollard(st: ShipState, line: MooringLine, bollards: Pt[], id
   return best;
 }
 
-export function passLine(st: ShipState, line: MooringLine, bollards: Pt[], idx?: HarbourIndex, z?: { fair: number; bol: (i: number) => number }): boolean {
+export function passLine(st: ShipState, line: MooringLine, bollards: Pt[], idx?: HarbourIndex, z?: { fair: number; bol: (i: number) => number }, slack = 3): boolean {
   const b = pickBollard(st, line, bollards, idx);
   if (b < 0) return false;
   const [fn, fe] = fairWorld(st, line.fair);
   line.bollard = b; line.state = 'fast'; line.mode = 'slack';
-  line.L0 = (z ? Math.hypot(bollards[b][0] - fn, bollards[b][1] - fe, z.bol(b) - z.fair) : Math.hypot(bollards[b][0] - fn, bollards[b][1] - fe)) + 3;
+  line.L0 = (z ? Math.hypot(bollards[b][0] - fn, bollards[b][1] - fe, z.bol(b) - z.fair) : Math.hypot(bollards[b][0] - fn, bollards[b][1] - fe)) + slack;
   line.T = 0; line.peakT = 0;
   return true;
 }
