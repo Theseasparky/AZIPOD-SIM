@@ -265,12 +265,14 @@ async function startExercise(ex: Exercise) {
   if (w) { if (w.windKn !== undefined) S.env.windKn = w.windKn; if (w.windFrom !== undefined) S.env.windFrom = w.windFrom; if (w.curKn !== undefined) S.env.curKn = w.curKn; if (w.curSet !== undefined) S.env.curSet = w.curSet; applyEnv(); }
   pause.drop('user'); syncButtons();
 }
-let onScenarioLoaded = () => { v3?.build(); set3dTag(); };
+let onScenarioLoaded = () => { build3d(); set3dTag(); };
 let creditFn: ((id: string) => string) | null = null;
 function set3dTag() { if (v3) $('v3d-tag').textContent = [v3.backend, creditFn?.(S.sc.id)].filter(Boolean).join(' · '); }
 
 // ---------------------------------------------------------------- 3D view (lazy)
 let v3: View3D | null = null, v3Loading = false;
+/** Behind the chart nothing is built: what has changed meanwhile waits until the 3D view is looked at again. */
+function build3d() { if (S.disp.view !== '2d') v3?.build(); }
 (globalThis as unknown as { __azb: unknown }).__azb = { S, D, get v3() { return v3; }, tick(ms: number) { capT += ms; frame(capT); } };   // console / test handle
 const CAMS: [typeof S.disp.cam, string][] = [['bridge', 'BRIDGE'], ['port', 'PORT WING'], ['stbd', 'STBD WING'], ['chase', 'CHASE'], ['pods', 'PODS']];
 function timeOfDay(): 'day' | 'dusk' | 'night' {
@@ -321,25 +323,26 @@ function gfxQuality(backend: string): 'low' | 'high' {
 }
 async function ensure3d() {
   if (v3 || v3Loading) return;
-  v3Loading = true; $('v3d-tag').textContent = 'LOADING 3D…';
+  v3Loading = true; const wait = (on: boolean) => { $('v3d-wait').hidden = !on; }; wait(true);
   let got = false;
   try {
     const m = await import('./view3d/view'); got = true;
     const v = await m.createView($<HTMLCanvasElement>('c3d'));
     v.cam = S.disp.cam;
     v.setQuality(gfxQuality(v.backend));
-    v3 = v; v.build(); layout3d();
+    v.onBusy = wait;
+    v3 = v; v.setTime(timeOfDay()); layout3d(); v.build();
     creditFn = m.sceneryCredit; set3dTag();
   } catch (err) {
     console.error(err);
-    S.disp.view = '2d'; layout3d(); syncButtons(); $('v3d-tag').textContent = '';
+    S.disp.view = '2d'; layout3d(); syncButtons(); wait(false);
     toast(got ? `3D view could not start on this device (${(err as Error).message || err}). Staying on the chart.`
       : !navigator.onLine ? '3D needs a connection the first time. Try again when online.' : '3D could not be loaded. Try again; if it still fails, reload the page.');
   } finally { v3Loading = false; }
 }
 function set3d(mode: typeof S.disp.view) {
   S.disp.view = mode;
-  if (mode !== '2d') ensure3d();
+  if (mode !== '2d') { ensure3d(); build3d(); }
   layout3d(); syncButtons();
   if (mode !== '2d') $('b-cam').scrollIntoView({ block: 'nearest', inline: 'nearest' });    // the chip that comes with the view
   requestAnimationFrame(() => { D.refreshLayout(); layout3d(); placePanels(); });
@@ -813,7 +816,7 @@ function onRewound(kept: unknown) {
   if (lostShown && !rt.damage.lost) { lostShown = false; pause.drop('user'); $('toast').hidden = true; }
   S.pred.tracks = []; S.quay.forEach(q => { q.d = Infinity; q.rate = 0; });
   buildLines(); buildTugs(); anchorSig = ''; if (!$('p-anchor').hidden) buildAnchors();
-  const fleet = rt.traffic.map(t => t.setup.label).join(); if (fleet !== fleetDrawn) { fleetDrawn = fleet; v3?.build(); }
+  const fleet = rt.traffic.map(t => t.setup.label).join(); if (fleet !== fleetDrawn) { fleetDrawn = fleet; build3d(); }
   if (S.traffic.sel && !rt.traffic.includes(S.traffic.sel)) S.traffic.sel = null;
   syncAis(); syncEnvUI(); uiSyncs.forEach(f => f());
   resetEnd(); updateHud();
@@ -854,7 +857,7 @@ function buildLines() {
   if (l0) $('lines-hint').textContent = `${byHand(SHIP.L) ? `Hand the lines over within ${LINE.toss} m of a cleat.` : `Lines go ashore when the fairlead is within ${Math.round(l0.reach ?? LINE.reach)} m of a bollard.`} AUTO-T takes them up gently and keeps a light pull, HEAVE stalls at ${linePull(l0, LINE.stall * (l0.pull ?? 1))}, the brake renders above ${linePull(l0, LINE.brake * (l0.k ?? 1))}, lines part at ${linePull(l0, lineMBL(l0))}.`;
   box.querySelectorAll<HTMLButtonElement>('button[data-side]').forEach(b => b.onclick = () => {
     if (!S.rt.setMooringSide(+b.dataset.side! as -1 | 0 | 1)) toast('Lines are fast on the other side: let them go first.');
-    v3?.build(); buildLines();
+    build3d(); buildLines();
   });
   box.querySelectorAll<HTMLButtonElement>('button[data-all]').forEach(b => b.onclick = () => {
     const n = S.rt.allLines(+b.dataset.all! as -1 | 0 | 1, b.dataset.m as 'pass'); uiTick('step'); buildLines();
@@ -949,7 +952,7 @@ function setRandomTraffic(rebuild3d = true) {
   if (S.traffic.sel && !rt.traffic.includes(S.traffic.sel)) S.traffic.sel = null;
   fleetDrawn = rt.traffic.map(t => t.setup.label).join();
   syncAis();
-  if (rebuild3d) v3?.build();
+  if (rebuild3d) build3d();
 }
 function syncAis() {
   const any = S.rt.traffic.some(t => !t.setup.moored);
@@ -979,7 +982,7 @@ function setEdit(m: AnyEdit | null) {
   document.querySelectorAll<HTMLButtonElement>('[data-em]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.em === m)));
   if (m) $('edit-hint').textContent = m === 'remove' ? 'Tap a bollard or fender (on the quay or on her side) to take it away.'
     : m === 'shipfender' ? `Tap close to her side to hang a fender there (${shipFenderCount()} on board).` : `Tap near a quay edge to put a ${m} there.`;
-  if (was && !m) { v3?.harbourChanged(); S.rt.reindex(); postHarbour(); clearTape(); }
+  if (was && !m) { v3?.harbourChanged(); build3d(); S.rt.reindex(); postHarbour(); clearTape(); }
 }
 document.querySelectorAll<HTMLButtonElement>('[data-em]').forEach(b => (b.onclick = () => setEdit(b.dataset.em as AnyEdit)));
 $('edit-fsize').onclick = () => { $('edit-fsize').textContent = cycleShipFenderSize(); setEdit('shipfender'); };

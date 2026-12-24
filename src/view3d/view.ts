@@ -4,7 +4,7 @@
 // local (x = y_b, y = z, z = −x_b), group rotation.y = −psi.
 import { ANCHOR } from '../physics/anchor';
 import * as THREE from 'three/webgpu';
-import { abs, builtinAOContext, clamp, color, float, fract, mix, mrt, normalLocal, normalView, pass, positionLocal, screenUV, step, uniform } from 'three/tsl';
+import { abs, builtinAOContext, clamp, color, context, float, fract, mix, mrt, normalLocal, normalView, pass, positionLocal, screenUV, step, uniform } from 'three/tsl';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import spiritUrl from './spirit.bin?url';
@@ -175,13 +175,21 @@ export class View3D {
   private track: THREE.Line;
   private trackEnd: THREE.Line;
   private sky = new SkyMesh();
-  private water: ReturnType<typeof makeWater> | null = null;
+  /** The same sky, without its sun: what lights the scene is taken from it. */
+  private lightSky = new SkyMesh();
+  private water: ReturnType<typeof makeWater> | null = null; private waterEnv = false;
   private waterNormals = waterNormals();
   private wake!: Wake;
   private env: THREE.Texture | null = null;
-  private envRT: { texture: THREE.Texture; dispose(): void } | null = null;
+  private envRT: THREE.RenderTarget | null = null;
   private pmrem: THREE.PMREMGenerator | null = null;
   private pipeline: THREE.RenderPipeline | null = null;
+  private passes: THREE.PassNode[] = [];
+  /** Materials are being prepared for a new place, ship or quality: nothing is drawn, or the page would stand still for it. */
+  onBusy: (busy: boolean) => void = () => {};
+  private wanted: TimeOfDay = 'day';
+  private turn = 0; private ready = false; private loads = new Set<Promise<unknown>>();       // the models and scenery still on their way
+  private loading(p: Promise<unknown>) { const all = this.loads; p = p.catch(e => console.error('3D', e)).then(() => { all.delete(p); }); all.add(p); }
   private preCam = new THREE.PerspectiveCamera();
   quality: Quality = 'low';
   private sunDir = new THREE.Vector3(0, 1, 0);
@@ -190,9 +198,11 @@ export class View3D {
   private bubbles!: THREE.InstancedMesh;
   private bub = { p: new Float32Array(600 * 3), v: new Float32Array(600 * 3), age: new Float32Array(600).fill(99), next: 0, acc: [0, 0] };
   private seabed!: THREE.Mesh;
-  private aboveFog: THREE.Fog | null = null;
+  /** The one fog of the scene, and what it is above the water and below. A second Fog object, or a second environment,
+   *  has the renderer build every material again: over a second each time the camera went through the surface. */
+  private fog = new THREE.Fog(0x1f6670, 6, 120);
+  private haze = { above: { color: new THREE.Color(), near: 900, far: 7000 }, under: { color: new THREE.Color(0x1f6670), near: 6, far: 120 } };
   private aboveBg: THREE.Color | null = null;
-  private underFog = new THREE.Fog(0x1f6670, 6, 120);
   private submerged = false;
   private sun = new THREE.DirectionalLight(0xffffff, 2);
   private hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
@@ -250,7 +260,8 @@ export class View3D {
     const tl = new THREE.LineBasicNodeMaterial({ color: 0xc4489a, transparent: true, opacity: 0.9, depthTest: true });
     this.track = new THREE.Line(new THREE.BufferGeometry(), tl);
     this.trackEnd = new THREE.Line(new THREE.BufferGeometry(), tl);
-    this.track.frustumCulled = this.trackEnd.frustumCulled = false;
+    for (const t of [this.track, this.trackEnd]) setLine(t.geometry, [new THREE.Vector3(), new THREE.Vector3()]);
+    this.track.frustumCulled = this.trackEnd.frustumCulled = this.track.visible = this.trackEnd.visible = false;
     this.scene.add(this.track, this.trackEnd);
   }
 
@@ -273,7 +284,7 @@ export class View3D {
     this.wake = new Wake(high ? 1800 : 700);
     this.scene.add(this.wake.mesh);
     this.makeWater();
-    this.pipeline?.dispose(); this.pipeline = null;
+    this.pipeline?.dispose(); this.pipeline = null; this.passes = [];
     if (high) {
       // ambient occlusion: normals/depth pre-pass (without sky and water), GTAO at half resolution,
       // applied to the indirect light of the main pass
@@ -286,13 +297,55 @@ export class View3D {
       const scenePass = pass(this.scene, this.camera);
       scenePass.contextNode = builtinAOContext(aoPass.getTextureNode().sample(screenUV).r);
       this.pipeline = new THREE.RenderPipeline(this.renderer);
-      this.pipeline.outputNode = scenePass;
+      this.pipeline.outputNode = scenePass; this.passes = [prePass, scenePass];
     }
     if (this.tod) { const t = this.tod; this.tod = null; this.setTime(t); }
+    if (this.builtFor) this.prepare();
+  }
+
+  /** Builds the shaders of everything in the scene a piece at a time, seen or not, above the water or below, and draws a
+   *  first picture. Only then is the view shown: what the camera meets for the first time later on is ready.
+   *  `wait`: how long for the ship's model and the scenery; on a slow line she is shown in blocks till they come. */
+  private async prepare(wait = 4000) {
+    const turn = ++this.turn, now = () => turn === this.turn;
+    this.ready = false; this.onBusy(true);
+    await Promise.race([Promise.allSettled(this.loads), new Promise(r => setTimeout(r, wait))]);
+    if (!now()) return;                                    // something newer is being prepared
+    try {
+      this.setTime(this.wanted);
+      for (const p of this.passes.length ? this.passes : [null]) { await this.compile(p); if (!now()) return; }
+      // the shadows and the mirror of the water take their shaders from a real picture, drawn behind the cover: one with
+      // everything in it, then one as she is. Each in a frame of its own: the library updates them once a frame
+      for (const all of [true, false]) {
+        await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
+        if (!now()) return;
+        this.update(); if (all) this.withAll(() => this.draw()); else this.draw();
+      }
+    } catch (e) { console.warn('3D: not prepared', e); if (!now()) return; }   // then the first pictures take their time
+    this.ready = true; this.onBusy(false);
+    for (const l of this.loads) l.then(() => { if (now()) this.prepare(0); });       // one that came later than that
+  }
+  /** One pass of the picture (null: straight to the screen), with all there is in the scene, hidden or out of sight too. */
+  private async compile(p: THREE.PassNode | null) {
+    const r = this.renderer, was = [r.getRenderTarget(), r.getMRT(), r.contextNode] as const;
+    if (p) {
+      r.setRenderTarget(p.renderTarget); r.setMRT(p.getMRT() as THREE.MRTNode);
+      // the very context the pass will draw with, or what is built here would not be found then
+      const flow = (c: unknown) => (c as { getFlowContextData(): object }).getFlowContextData(), q = p as unknown as { version: number; _contextNodeCache?: { version: number; context: THREE.ContextNode<unknown> } | null };
+      if (p.contextNode) { q._contextNodeCache ??= { version: q.version, context: context({ ...flow(r.contextNode), ...flow(p.contextNode) }) }; r.contextNode = q._contextNodeCache.context; }
+    }
+    try { let job: Promise<void> | undefined; this.withAll(() => { job = r.compileAsync(this.scene, p?.camera ?? this.camera); }); await job; }   // it has made its list by then
+    finally { r.setRenderTarget(was[0]); r.setMRT(was[1]); r.contextNode = was[2]; }
+  }
+  /** With everything in the scene in sight. */
+  private withAll(work: () => void) {
+    const hid: THREE.Object3D[] = [], cut: THREE.Object3D[] = [];
+    this.scene.traverse(o => { if (!o.visible) { o.visible = true; hid.push(o); } if (o.frustumCulled) { o.frustumCulled = false; cut.push(o); } });
+    try { work(); } finally { for (const o of hid) o.visible = false; for (const o of cut) o.frustumCulled = true; }
   }
   private makeWater() {
     if (this.water) { this.scene.remove(this.water.mesh); this.water.mesh.geometry.dispose(); }
-    this.water = makeWater(this.waterNormals, this.env, this.quality === 'high');
+    this.water = makeWater(this.waterNormals, this.env, this.quality === 'high'); this.waterEnv = !!this.env;
     this.holeAt = '';                                     // a fresh plane: the lock's hole is cut again
     this.water.mesh.layers.set(1);
     const s = S.sc?.start;
@@ -330,9 +383,8 @@ export class View3D {
     g.userData.gen = -1;                                   // a ship model still loading for this group must not land
   }
 
-  /** The harbour changed (fenders and bollards edited): rebuild it on the next build. */
-  harbourChanged() { this.harbourFor = ''; this.builtFor = ''; this.build(); }
-  /** Rebuild for the current scenario and ship (cheap; called on scenario load). */
+  /** The harbour changed (fenders and bollards edited): the next build makes it anew. */
+  harbourChanged() { this.harbourFor = ''; this.builtFor = ''; }
   /** One three.js line per mooring line (rebuilt when lines are rigged on another side, or on both). */
   private buildLines() {
     for (const l of this.lines) { this.scene.remove(l); l.geometry.dispose(); }
@@ -344,11 +396,12 @@ export class View3D {
       return l;
     });
   }
+  /** The scenario, the ships and the harbour as they are now; nothing to do if they are what stands there. */
   build() {
     const key = S.sc.id + '|' + SHIP.id + '|' + (S.rt.escort?.spec.id ?? '') + '|' + S.rt.traffic.map(t => t.spec.id).join(',');
     if (key === this.builtFor) return;
     this.builtFor = key;
-    this.lit = []; this.lamps = []; this.navLights = [];
+    this.lit = []; this.lamps = []; this.navLights = []; this.loads = new Set();
     this.tod = null;
     // the harbour (and its scenery download) depends on the scenario only: keep it when just the ships change
     if (S.sc.id !== this.harbourFor) {
@@ -376,6 +429,7 @@ export class View3D {
     const s = S.sc.start;
     this.water?.mesh.position.set(s.e, 0, -s.n);
     this.wake?.reset();
+    this.prepare();
   }
 
   private harbourFor = '';
@@ -395,7 +449,7 @@ export class View3D {
       m.receiveShadow = true; g.add(m);
     }
     const chartLand = !SCENERY[sc.id] && sc.area ? chartOf(sc)?.land : undefined;
-    if (SCENERY[sc.id]) this.loadScenery(sc.id, LH);
+    if (SCENERY[sc.id]) this.loading(this.loadScenery(sc.id, LH));
     else if (chartLand?.length) {
       // a real-chart area without its own scenery: the chart's land (all of it, not only the quays the contact
       // model holds), and the structures the berth rules put up (a jetty's dolphins)
@@ -757,7 +811,7 @@ export class View3D {
     this.clear(g);
     const gen = g.userData.gen = ++this.shipGen;       // a model still loading for the previous ship must not land
     this.buildPods(g);
-    if (own && SHIP.look.model && !this.modelFailed.has(SHIP.look.model.id)) { this.buildModelShip(SHIP.look.model, gen); return; }
+    if (own && SHIP.look.model && !this.modelFailed.has(SHIP.look.model.id)) { this.loading(this.buildModelShip(SHIP.look.model, gen)); return; }
     const L = SHIP.look, T = SHIP.T, fb = L.freeboard;
     const outline = HULL as [number, number][];
     const boot = Math.min(fb - 1, 3);
@@ -864,7 +918,7 @@ export class View3D {
       this.modelCache.set(name, job);
       job.catch(() => this.modelCache.delete(name));
     }
-    job.then(scene => {
+    this.loading(job.then(scene => {
       if (g.userData.gen !== gen) return;                         // ship changed while loading
       const obj = scene.clone();
       // the model is fitted to its reference ship: stretch it to this one (length, beam, draught)
@@ -887,7 +941,7 @@ export class View3D {
       console.warn('ship model', name, err);
       // the ship stays drawn in plain blocks: say so, rather than leave a wrong-looking ship unexplained
       if (own && g.userData.gen === gen) dispatchEvent(new CustomEvent('azb-model-failed', { detail: spec.name }));
-    });
+    }));
   }
 
   /** Detailed ship from a converted STL, painted per pixel (see tools/ship/stl_to_ship.py). */
@@ -1000,6 +1054,7 @@ export class View3D {
 
   // ---------------------------------------------------------------- per frame
   setTime(tod: TimeOfDay) {
+    this.wanted = tod;
     if (tod === this.tod) return;
     this.tod = tod;
     const p = TOD[tod], DEG = Math.PI / 180;
@@ -1012,8 +1067,8 @@ export class View3D {
     this.renderer.toneMappingExposure = p.exposure;
     // the physical sky has nothing to show after dusk: a deep navy night sky instead
     this.aboveBg = tod === 'night' ? new THREE.Color(0x0a1420) : null;
-    this.aboveFog = new THREE.Fog(p.fog, p.fogD[0], p.fogD[1]);
-    this.underFog.color.set(tod === 'night' ? 0x041318 : tod === 'dusk' ? 0x163f47 : 0x1f6670);
+    this.haze.above.color.set(p.fog); [this.haze.above.near, this.haze.above.far] = p.fogD;
+    this.haze.under.color.set(tod === 'night' ? 0x041318 : tod === 'dusk' ? 0x163f47 : 0x1f6670);
     this.submerged = !this.submerged; this.setSubmerged(!this.submerged);   // re-apply for this light
     // key light: the sun, or the moon at night
     this.keyDir = p.sunEl > 0 ? this.sunDir.clone() : new THREE.Vector3(0.55, 0.6, 0.35).normalize();
@@ -1021,21 +1076,18 @@ export class View3D {
     this.hemi.color.set(0x8fa6c4); this.hemi.groundColor.set(0x1a1c20); this.hemi.intensity = p.hemi;
     // image-based lighting from the same sky
     if (this.pmrem) {
-      const envScene = new THREE.Scene(), envSky = new SkyMesh();
-      const es = envSky as unknown as Record<string, { value: number | THREE.Vector3 }>;
+      const es = this.lightSky as unknown as Record<string, { value: number | THREE.Vector3 }>;
       (es.sunPosition.value as THREE.Vector3).copy(this.sunDir); es.turbidity.value = p.turb; es.rayleigh.value = p.ray;
       if (es.cloudCoverage) es.cloudCoverage.value = p.clouds;
       if (es.showSunDisc) es.showSunDisc.value = 0;
-      envSky.scale.setScalar(900); envScene.add(envSky);
-      const rt = this.pmrem.fromScene(envScene, 0, 0.5, 2000);
-      this.envRT?.dispose(); this.envRT = rt; this.env = rt.texture;
+      if (!this.lightSky.parent) { this.lightSky.scale.setScalar(900); new THREE.Scene().add(this.lightSky); }
+      this.envRT = this.pmrem.fromScene(this.lightSky.parent as THREE.Scene, 0, 0.5, 2000, { renderTarget: this.envRT }); this.env = this.envRT.texture;
       this.scene.environment = this.env;
       (this.scene as unknown as { environmentIntensity: number }).environmentIntensity = p.env;
-      envSky.geometry.dispose();
     }
-    if (this.quality === 'low') this.makeWater(); else this.applyWaterTod(p);
+    if (this.quality === 'low' && !this.waterEnv) this.makeWater(); else this.applyWaterTod(p);       // its first sky
     if (this.wake) this.wake.tint.value.setScalar(p.foam);
-    for (const m of this.lit) m.emissiveIntensity = p.lit;
+    for (const m of this.lit) m.emissiveIntensity = p.lit || 1e-4;        // never quite 0: that is another shader
     if (this.modelLit) this.modelLit.value = p.lit;
     if (this.sceneryLit) this.sceneryLit.value = p.lit;
     for (const l of this.navLights) l.visible = tod !== 'day';
@@ -1082,8 +1134,9 @@ export class View3D {
     this.sky.visible = !on && !night;
     if (this.water) this.water.mesh.visible = !on;
     this.underSurf.visible = on; this.seabed.visible = on; this.bubbles.visible = on;
-    this.scene.fog = on ? this.underFog : this.aboveFog;
-    this.scene.background = on ? this.underFog.color : this.aboveBg;
+    const h = on ? this.haze.under : this.haze.above;
+    this.fog.color.copy(h.color); this.fog.near = h.near; this.fog.far = h.far; this.scene.fog = this.fog;
+    this.scene.background = on ? this.haze.under.color : this.aboveBg;
   }
 
   /** Her own pneumatic fenders: floating at the waterline against her side, flattened by the load on them. */
@@ -1117,7 +1170,14 @@ export class View3D {
       pod.scale.set(k, 1, 1);
     });
   }
-  render() {
+  render() { if (this.ready) { this.update(); this.draw(); } }
+  private draw() {
+    if (this.pipeline) {
+      this.preCam.copy(this.camera); this.preCam.layers.set(0);
+      this.pipeline.render();
+    } else this.renderer.render(this.scene, this.camera);
+  }
+  private update() {
     const rt = S.rt, st = rt.state, psi = st.psi;
     const now = performance.now(), dtReal = this.lastT ? Math.min(0.1, (now - this.lastT) / 1000) : 0;
     this.lastT = now;
@@ -1289,10 +1349,6 @@ export class View3D {
     }
     // lights of the buoys and beacons: flashing at dusk and night, a few pixels across however far
     this.aids?.update(rt.state.t, this.camera.position, this.tod !== 'day', this.renderer.domElement.clientHeight / (this.camera.fov * Math.PI / 180));
-    if (this.pipeline) {
-      this.preCam.copy(this.camera); this.preCam.layers.set(0);
-      this.pipeline.render();
-    } else this.renderer.render(this.scene, this.camera);
   }
 
   private placeCamera(w2: (x: number, y: number, z?: number) => THREE.Vector3, psi: number) {

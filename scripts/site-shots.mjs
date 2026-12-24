@@ -32,6 +32,7 @@ await ctx.addInitScript(() => { try { localStorage.setItem('azb-gate', '1'); loc
 for (const j of jobs) {
   const page = await ctx.newPage();
   await page.goto(`${base}/?capture&${j.q}`); await page.waitForTimeout(3500);
+  await page.waitForFunction(() => document.getElementById('v3d').hidden || (globalThis.__azb.v3 && document.getElementById('v3d-wait').hidden), null, { timeout: 60000 });
   await page.evaluate(sec => { for (let i = 0; i < sec * 20; i++) globalThis.__azb.tick(50); }, j.run);
   await page.waitForTimeout(2500);
   await page.evaluate(() => globalThis.__azb.tick(50));

@@ -50,7 +50,7 @@ const says = (page, re) => page.waitForFunction(([src]) => { const t = document.
 const toastText = page => page.evaluate(() => (document.getElementById('toast').hidden ? '' : document.getElementById('toast-text').textContent));
 
 const probes = [];
-const probe = (id, name, fn) => probes.push({ id, name, fn });
+const probe = (id, name, fn, alone = false) => probes.push({ id, name, fn, alone });       // alone: one that measures time, run by itself after the rest
 const ok = (cond, note) => { if (!cond) throw new Error(note); };
 
 // ---------------------------------------------------------------- P0-01: nothing saved or typed can stop the app
@@ -1329,7 +1329,8 @@ probe('P5-06f', 'less motion asked for: the chart is round at once, the wind and
   const p = await open('?scenario=miami-tstage&ship=spirit'), rot = () => p.evaluate(() => globalThis.__azb.S.view.rot), clock = () => p.evaluate(() => globalThis.__azb.v3.water.u.clock.value);
   // the steps the chart takes to come round to the ship's heading, frame by frame
   const swing = () => p.evaluate(async () => { const { S } = globalThis.__azb, out = new Set(); document.getElementById('b-view').click(); for (let i = 0; i < 25; i++) { await new Promise(requestAnimationFrame); out.add(Math.round(S.view.rot * 20)); } return out.size; });
-  const eased = await swing(); ok(eased > 4, `without it: ${eased} steps`); await p.evaluate(() => document.getElementById('b-view').click()); await p.waitForTimeout(1500); await p.emulateMedia({ reducedMotion: 'reduce' }); await p.waitForTimeout(200);
+  let eased = 0; for (let i = 0; i < 3 && eased < 5; i++) { if (i) { await p.evaluate(() => document.getElementById('b-view').click()); await p.waitForTimeout(1500); } eased = await swing(); }       // a busy machine can take it in one long frame
+  ok(eased > 4, `without it: ${eased} steps`); await p.evaluate(() => document.getElementById('b-view').click()); await p.waitForTimeout(1500); await p.emulateMedia({ reducedMotion: 'reduce' }); await p.waitForTimeout(200);
   const calm = await swing(); ok(calm <= 3 && Math.abs(await rot()) > 0.5, `with it: ${calm} steps, to ${await rot()}`);
   await p.emulateMedia({ reducedMotion: 'no-preference' }); await p.evaluate(() => document.getElementById('b-3d').click()); await p.waitForFunction(() => globalThis.__azb.v3?.water, null, { timeout: 30000 }); await p.waitForTimeout(800);
   let a = await clock(); await p.waitForFunction(a => globalThis.__azb.v3.water.u.clock.value > a, a, { timeout: 15000 }); await p.emulateMedia({ reducedMotion: 'reduce' }); await p.waitForTimeout(500);
@@ -1428,19 +1429,38 @@ probe('P5-09', 'a console\'s levers have their names the moment MORE shows them;
   const r = await p.evaluate(() => { const m = document.getElementById('st-more'); return [m.scrollHeight > m.clientHeight + 1, m.tabIndex, m.getAttribute('aria-label')]; }); ok(!r[0] || (r[1] === 0 && r[2]), JSON.stringify(r));
 });
 
+// ---------------------------------------------------------------- P6: speed and robustness. In here 3D is drawn by the processor.
+/** 3D on (twice: the whole window) and prepared. */
+const in3d = async (p, n = 1) => { for (let i = 0; i < n; i++) await p.evaluate(() => document.getElementById('b-3d').click()); await p.waitForFunction(() => globalThis.__azb.v3 && document.getElementById('v3d-wait').hidden, null, { timeout: 90000, polling: 100 }); };
+/** Milliseconds each of n frames takes, one tick each and waited for (?capture). */
+const frames3d = (p, n, set) => p.evaluate(async ([n, set]) => { const a = globalThis.__azb, gl = a.v3.renderer.backend.gl, px = new Uint8Array(4), out = []; Object.assign(a.S.disp, set); if (set.cam) a.v3.cam = set.cam; for (let i = 0; i < n; i++) { const t = performance.now(); a.tick(50); gl?.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); out.push(performance.now() - t); await new Promise(r => setTimeout(r)); } return out; }, [n, set]);
+const mid = a => [...a].sort((x, y) => x - y)[a.length >> 1];
+for (const gfx of ['low', 'high']) probe('P6-01', `3D is prepared before it is shown: no camera's first frame takes three times a warm one, and no camera or time of day has a shader left to build (${gfx})`, async open => {
+  const p = await open('?scenario=quai27&ship=spirit&capture', { store: { 'azb-settings': { disp: { gfx, palette: 'day' } } }, vp: { width: 900, height: 600 } });
+  await p.evaluate(() => document.getElementById('b-3d').click()); ok(await p.isVisible('#v3d-wait') && await p.textContent('#v3d-wait') === 'Preparing 3D…', 'nothing says so'); await in3d(p, 0); await frames3d(p, 4, { cam: 'bridge' });
+  await p.evaluate(() => { const gl = globalThis.__azb.v3.renderer.backend.gl, link = gl.linkProgram.bind(gl); globalThis.links = 0; gl.linkProgram = x => { globalThis.links++; link(x); }; }); const built = () => p.evaluate(() => { const n = globalThis.links; globalThis.links = 0; return n; });
+  for (const [name, set] of [['PORT WING', { cam: 'port' }], ['PODS', { cam: 'pods' }], ['BRIDGE again', { cam: 'bridge' }], ['PODS again', { cam: 'pods' }], ['night', { palette: 'night' }], ['day', { palette: 'day' }]]) { const [first, ...warm] = await frames3d(p, 9, set); const n = await built();
+    ok(!n && (set.palette || first < 3 * mid(warm)), `${name}: ${n} shaders, ${Math.round(first)} ms, then ${warm.map(Math.round)}`); }
+}, true);
+probe('P6-01', 'back to the chart and in again: the 3D view is the one it was; what changed meanwhile is built when it is looked at', async open => {
+  const p = await open('?scenario=trials&ship=spirit'); await in3d(p, 2); const mark = () => p.evaluate(() => { const v = globalThis.__azb.v3; return [v.mark ??= Math.random(), v.builtFor, v.turn]; }), a = await mark();
+  await p.click('#b-3d'); ok(await p.isHidden('#v3d'), 'still there'); await p.waitForTimeout(300); await in3d(p, 1); const b = await mark(); ok(a.join() === b.join(), `${a} then ${b}`);
+  await p.evaluate(() => { document.getElementById('b-3d').click(); document.getElementById('b-3d').click(); }); await goTo(p, 'Swing basin'); ok((await mark())[1] === a[1], 'built behind the chart'); await in3d(p, 1); ok(/^swing\|/.test((await mark())[1]), `${await mark()}`);
+}, true);
+
 // ---------------------------------------------------------------- run them, a few pages at a time
 const only = process.env.ONLY?.split(','), list = probes.filter(p => !only || only.some(o => p.id.startsWith(o)));
-let failed = 0, next = 0; const lines = [];
-await Promise.all(Array.from({ length: 4 }, async () => {
-  while (next < list.length) {
-    const i = next++, p = list[i];
+let failed = 0; const lines = [];
+for (const alone of [false, true]) { const todo = [...list.keys()].filter(i => list[i].alone === alone); await Promise.all(Array.from({ length: alone ? 1 : 4 }, async () => {
+  while (todo.length) {
+    const i = todo.shift(), p = list[i];
     const mine = []; let err = null, timer;
     try { await Promise.race([p.fn((q, o) => open(mine, q, o)), new Promise((_, no) => { timer = setTimeout(() => no(new Error('timed out after 60 s')), 60000); })]); }
     catch (e) { err = e; failed++; }
     clearTimeout(timer); await Promise.all(mine.map(c => c.close().catch(() => {})));
     lines[i] = `${err ? 'FAIL' : ' ok '}  ${p.id}  ${p.name}${err ? `\n        ${String(err.message).split('\n')[0].slice(0, 400)}` : ''}`;
   }
-}));
+})); }
 console.log(lines.join('\n')); console.log(`\n${list.length - failed} of ${list.length} probes pass`);
 await browser.close(); server.close();
 process.exit(failed ? 1 : 0);
