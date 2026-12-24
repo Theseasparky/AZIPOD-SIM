@@ -15,7 +15,7 @@ import { Escort, EscortSetup } from './escort';
 import { RollState, deckEdge, rollInit, stepRoll } from './roll';
 import { makeTowline, pointWorld, towForce, updateTowWinch } from './towline';
 import { DpSystem } from './dp';
-import { Traffic, hullsTouch, interaction } from './traffic';
+import { Traffic, hullObstacle, hullsTouch, interaction } from './traffic';
 import { IceState } from './ice';
 import { FNH_ADVISE, depthFroude } from './shallow';
 import { HULL, hullWorld } from './contact';
@@ -82,6 +82,8 @@ export class Runtime {
   bank = { X: 0, Y: 0, N: 0, side: 0, clear: Infinity };
   wash: ReturnType<typeof washReflection> = { X: 0, Y: 0, N: 0, hits: [] };
   sq = 0; depthHere = Infinity; ukc = Infinity;
+  /** 1: near enough to a bank for her squat to be a canal's. */
+  confined = 0;
   fnh = 0;                                 // depth Froude number: speed through the water over the critical speed here
   private critSaid = false;
   /** Near enough the critical speed for the depth that resistance and squat climb steeply (a fast craft past it is clear). */
@@ -418,8 +420,8 @@ export class Runtime {
     this.depthHere = this.harbour.depthAt(st.n, st.e);
     const stw = Math.hypot(st.u - (Math.cos(st.psi) * cur[0] + Math.sin(st.psi) * cur[1]), st.v);
     this.bank = bankEffect(spec, st, this.harbour.obstacles, this.depthHere, this.index);
-    const confined = this.bank.clear < 2 * spec.B ? 1 : 0;
-    this.sq = squat(spec, stw, this.depthHere, confined);
+    this.confined = this.bank.clear < 2 * spec.B ? 1 : 0;
+    this.sq = squat(spec, stw, this.depthHere, this.confined);
     this.fnh = depthFroude(stw, this.depthHere);
     if (this.nearCritical !== this.critSaid && (this.nearCritical || this.fnh < FNH_ADVISE - 0.05 || this.fnh >= 1)) {
       this.critSaid = this.nearCritical;
@@ -446,11 +448,7 @@ export class Runtime {
     const near = this.traffic.filter(t => Math.hypot(t.st.n - st.n, t.st.e - st.e) < (spec.LOA + t.spec.LOA) / 2 + 30);
     const base0 = lock ? this.harbour.obstacles.concat(lock.obstacles()) : this.harbour.obstacles;
     const base = bridgeObs.length ? base0.concat(bridgeObs) : base0;
-    this.world.obstacles = near.length ? base.concat(near.map(t => {
-      const c = Math.cos(t.st.psi), sn = Math.sin(t.st.psi);
-      return { poly: t.hull.map(([x, y]) => [t.st.n + x * c - y * sn, t.st.e + x * sn + y * c] as Pt), k: 4e6, c: 1.2e6, mu: 0.3, unload: 0.05, kind: 'ship' as const,
-        vel: [t.st.u * c, t.st.u * sn] as Pt, name: `collision with ${t.setup.label}` };
-    })) : base;
+    this.world.obstacles = near.length ? base.concat(near.map(hullObstacle)) : base;
     // damage: thrust lost on hit units, flooding sinks and trims her (grounding sees it), and drags
     const dmg = this.damage, dmgX = this.damageOn ? dmg.resistance(st.u) : 0;
     if (this.damageOn) { this.model.health = dmg.health; this.model.btHealth = dmg.btHealth; this.world.dmgDraught = dmg.water > 0 ? (x: number) => dmg.draughtAt(x) : undefined; dmg.room = dmg.water > 0 ? this.roomAt : () => Infinity; }

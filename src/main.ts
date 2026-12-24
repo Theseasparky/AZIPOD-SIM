@@ -38,7 +38,8 @@ import { buildHull, setHull } from './physics/contact';
 import { AZ_LIMIT, makeState, thrusterWeak, wrap } from './physics/sim';
 import { DT, LeverMode, Runtime } from './physics/runtime';
 import { byHand, LINE, WinchMode, lineMBL, linePull, lineSide } from './physics/mooring';
-import type { Alt, PredictJob, Track } from './physics/predict';
+import { forecastJob } from './forecast';
+import type { Alt, Track } from './physics/predict';
 import { SCENARIOS, OPEN_WATER, safeStart, startDepthOk, Scenario, berthFor, currentField, currentNow, streamFactor, depthAt, canStart, homeOf, placeFor, suits, navDepthAt, waterOf, type Water } from './scenarios';
 import { TIDE_STAGES, type TideStage } from './physics/levels';
 import { ensureScenario } from './scenes/loaders';
@@ -412,24 +413,7 @@ function requestPrediction(now: number) {
   S.pred.interval = ghostInterval(r.sog / KN);
   S.pred.horizon = S.pred.interval * S.pred.count;
   const onboard = S.pred.source === 'onboard';
-  const base = onboard ? { ...rt.state, ...r.est } : rt.state;
-  const alts: Alt[] = ['current', ...(S.pred.mode === 2 ? [...S.pred.alts] : [])];
-  const job: PredictJob = {
-    id: ++S.pred.jobId, shipId: SHIP.id, onboard,
-    state: { ...base, pods: rt.state.pods.map(p => ({ ...p })) },
-    cmd: { pods: rt.cmd.pods.map(p => ({ ...p })), bt: rt.cmd.bt, mode: rt.cmd.mode, azLimit: rt.cmd.azLimit },
-    wind: onboard ? { V: r.windTrueSpeed, from: r.windTrueFrom } : { V: rt.env.windSpeed, from: rt.env.windFrom },
-    current: onboard ? r.curEst : null,
-    scenarioId: S.sc.id, ...(() => { const c = currentNow(S.sc, S.env.curKn, S.env.curSet, rt.state.t); return { curKn: c.kn, curSet: c.set }; })(),
-    depth: isFinite(rt.depthHere) ? rt.depthHere : Infinity,
-    lines: rt.lines.map(l => ({ fair: l.fair, bollard: l.bollard, L0: l.L0, state: l.state, bp: l.state === 'fast' ? rt.harbour.bollards[l.bollard] : undefined })),
-    ext: { ...rt.world.ext! },
-    ...(rt.anchors.some(a => a.pos) ? { anchors: rt.anchors.filter(a => a.pos).map(a => ({ ...a, pos: [...a.pos!] as [number, number], mode: 'brake' as const })) } : {}),
-    horizon: S.pred.horizon, alts,
-    ...(rt.world.shipFenders?.length ? { shipFenders: rt.world.shipFenders } : {}),
-    ...(S.water ? { water: S.water.snap() } : {}),
-    ...(rt.harbour.lineZ ? (() => { const z = rt.harbour.lineZ!(rt.state); return { lineZ: { fair: z.fair, bol: rt.lines.map(l => (l.state === 'fast' ? z.bol(l.bollard) : z.fair)) } }; })() : {}),
-  };
+  const job = forecastJob(rt, S.sc, { id: ++S.pred.jobId, onboard, horizon: S.pred.horizon, alts: ['current', ...(S.pred.mode === 2 ? S.pred.alts : [])], curKn: S.env.curKn, curSet: S.env.curSet, water: S.water?.snap() });
   S.pred.pending = true; S.pred.lastSend = now;
   predictor.ask(job);
 }

@@ -10,7 +10,7 @@
 // grow sharply in shallow water. The shape functions here are of that form with amplitudes typical
 // of the published tests at these gaps, not a fit to one data set.
 import { RHO, ShipSpec } from './ship';
-import { buildHull } from './contact';
+import { buildHull, type Obstacle, type Pt } from './contact';
 import type { Wrench } from './sim';
 
 /** moored: a boat lying in a slot (a neighbour in a marina): never moves, kept off the AIS list. */
@@ -32,6 +32,13 @@ export class Traffic {
     const s = this.st;
     s.n += s.u * Math.cos(s.psi) * dt; s.e += s.u * Math.sin(s.psi) * dt; s.t += dt;
   }
+}
+
+/** Another ship's hull as something to run into: hard, and moving with her. */
+export function hullObstacle(t: Traffic): Obstacle {
+  const c = Math.cos(t.st.psi), sn = Math.sin(t.st.psi);
+  return { poly: t.hull.map(([x, y]) => [t.st.n + x * c - y * sn, t.st.e + x * sn + y * c] as Pt), k: 4e6, c: 1.2e6, mu: 0.3, unload: 0.05, kind: 'ship',
+    vel: [t.st.u * c, t.st.u * sn], name: `collision with ${t.setup.label}` };
 }
 
 /** Relative position of b in a's body axes, and the clear gap between their sides. */

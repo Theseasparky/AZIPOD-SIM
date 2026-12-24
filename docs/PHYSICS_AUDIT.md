@@ -244,6 +244,19 @@ These were looked into but could not be settled from published data. They are li
   The physics keeps the type-correct position; better-matched 3D models would close the gap.
 - **No public trial data** was found for most of these specific ship types (Panamax and VLCC crash stops, tug and yacht turning circles). Their values are typical of their classes, not one ship's measured data, as each ship's notes say.
 
+## The forecast against the simulation
+
+The forecast line runs the same model as the simulation, in larger steps. `scripts/forecast.test.ts` holds one against the other for all 29 ships, with the job the app itself sends (`src/forecast.ts`). Four faults it now guards against, each measured before and after:
+
+| Fault | Example | Was out by | Now |
+| --- | --- | --- | --- |
+| The stern thruster's order was left out | Ro-pax, both thrusters full to one side, 60 s | 5.3 m, 8.9° | 0.2 m, 0.2° |
+| Shafts were stepped too coarsely for small craft, and their rpm swung to and fro | Superyacht at a steady 40 % of full speed, 60 s | 228 m (she makes 271 m) | under 0.1 m |
+| Squat was ignored, and one depth used all along the track | Cruise ship 293 m in 1.2 draughts of water, turning for 180 s | 43.9 m, 7.3° | 0.5 m, 0.1° |
+| Boats lying in their berths were not in it | A yacht drifting onto a moored neighbour | no warning | called 16 to 20 s ahead |
+
+What it still does not know: other ships under way (the AIS list warns of those), gusts to come, and what a DP computer or the joystick's heading hold will order next. It holds the levers as they stand.
+
 ## Where the figures come from
 
 The ships in the simulator carry plain descriptions, not names: nobody at the lines or yards named here has approved or

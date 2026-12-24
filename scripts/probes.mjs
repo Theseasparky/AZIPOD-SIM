@@ -1181,6 +1181,25 @@ probe('NAMES', 'no ship, place or sheet in the menu carries a real ship\u2019s n
   for (const ship of ['spirit', 'lady', 'expedition-yacht', 'tanker-38k']) { const q = await open(`?scenario=trials&ship=${ship}`), a = await q.evaluate(() => document.body.textContent + globalThis.__azb.S.rt.spec.name + globalThis.__azb.S.rt.spec.note); ok(!REAL.test(a), `${ship}: ${REAL.exec(a)?.[0]}`); }
 });
 
+// ---------------------------------------------------------------- the forecast against the simulation
+probe('FORECAST', 'the ro-pax pushed sideways by both thrusters: a minute on, she is where the app’s own forecast put her', async open => {
+  const p = await open('?scenario=trials&ship=ropax');
+  await p.evaluate(() => { const { S } = globalThis.__azb, rt = S.rt; S.paused = true; S.pred.mode = 1; S.pred.source = 'ideal'; S.pred.count = 5; Object.assign(rt.env, { windSpeed: 0, gusts: false }); S.env.curKn = 0; rt.env.current = () => [0, 0];
+    Object.assign(rt.state, { u: 0, v: 0, r: 0 }); rt.state.pods.forEach(x => (x.rpm = 0)); rt.cmd.pods.forEach(x => { x.rpm = 0; if (x.pitch !== undefined) x.pitch = 0; }); rt.cmd.bt = 1; rt.cmd.sbt = 1; globalThis.from = S.pred.jobId; });
+  await p.waitForFunction(() => { const s = globalThis.__azb.S.pred; return s.jobId > globalThis.from + 3 && s.tracks[0]?.poses.at(-1).t >= 60; }, null, { timeout: 20000 });
+  const [m, deg] = await p.evaluate(() => { const { S } = globalThis.__azb, q = S.pred.tracks.find(t => t.alt === 'current').poses.find(x => x.t === 60), rt = S.rt, t0 = rt.state.t; while (rt.state.t < t0 + 60) rt.step(); return [Math.hypot(q.n - rt.state.n, q.e - rt.state.e), Math.abs(q.psi - rt.state.psi) * 57.3]; });
+  ok(m < 1 && deg < 1, `${m.toFixed(1)} m and ${deg.toFixed(1)}° out`);
+});
+probe('FORECAST', 'a yacht drifting onto a moored neighbour is warned of it before she touches', async open => {
+  const p = await open('?scenario=mbm-bowin'); await p.waitForFunction(() => globalThis.__azb.S.rt.traffic.length);
+  await p.evaluate(() => { const { S } = globalThis.__azb, me = S.rt.state, far = a => Math.hypot(a.n - me.n, a.e - me.e), t = S.rt.traffic.map(x => x.st).sort((a, b) => far(a) - far(b))[0], c = Math.cos(t.psi), n = Math.sin(t.psi), d = 24;
+    const k = [1, -1].map(k => ({ n: t.n + k * d * c, e: t.e + k * d * n })).sort((a, b) => far(a) - far(b))[0]; S.pred.mode = 1; Object.assign(me, { n: k.n, e: k.e, psi: Math.atan2(t.e - k.e, t.n - k.n), u: 0.35, v: 0, r: 0 }); S.cmd.pods.forEach(x => (x.rpm = 0)); me.pods.forEach(x => (x.rpm = 0)); });
+  await p.waitForFunction(() => globalThis.__azb.S.pred.tracks.some(t => /^collision with Moored/.test(t.hit?.with ?? '')), null, { timeout: 8000 });
+  const [touched, s] = await p.evaluate(() => [globalThis.__azb.S.rt.contactLog.length, globalThis.__azb.S.pred.tracks[0].contactT]); ok(!touched && s > 2, `${touched} touches, ${s} s ahead`);
+  await p.waitForFunction(() => /Predicted contact/.test([...document.querySelectorAll('#alerts-shown .flag:not([hidden])')].map(b => b.textContent).join(' ')), null, { timeout: 20000 });
+  ok(!await p.evaluate(() => globalThis.__azb.S.rt.contactLog.length), 'said only once she touched');
+});
+
 // ---------------------------------------------------------------- P5-04: names, groups and states
 probe('P5-04a', 'every chip and console button is called by the word on it first, and the word follows its state', async open => {
   const wrong = p => p.evaluate(() => [...document.querySelectorAll('.mapbtns .mb:not(.zoom .mb), .tray .cb, .tray .head')].filter(b => b.getClientRects().length && b.textContent.trim() && b.getAttribute('aria-label') && !b.getAttribute('aria-label').startsWith(b.textContent.trim())).map(b => `${b.textContent.trim()} is called ${b.getAttribute('aria-label')}`));

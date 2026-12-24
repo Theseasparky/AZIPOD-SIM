@@ -1,6 +1,7 @@
 // Every place as it opens, with her own ship, from the chart on disk: she starts where she is put, touches nothing
 // for ten seconds with nobody at the levers, is not told of a contact at once, and lies clear at the berth she makes for.
 import assert from 'node:assert/strict';
+import { forecastJob } from '../src/forecast';
 import { berthPose } from '../src/physics/berths';
 import { buildHull, contactForces, hullWorld, setHull, type ContactInfo } from '../src/physics/contact';
 import { IceState } from '../src/physics/ice';
@@ -41,9 +42,7 @@ function open(sc: Scenario) {
 }
 /** When the predictor sees her touch something, with the levers as they stand [s]. */
 function contactAhead(sc: Scenario, rt: Runtime) {
-  const c = currentNow(sc, sc.currentKn, sc.currentSet, rt.state.t);
-  const job = { id: 1, shipId: rt.spec.id, onboard: false, state: rt.state, cmd: rt.cmd, wind: { V: rt.env.windSpeed, from: rt.env.windFrom }, current: null, scenarioId: sc.id, curKn: c.kn, curSet: c.set, depth: sc.depth,
-    lines: rt.lines.map(l => ({ fair: l.fair, bollard: l.bollard, L0: l.L0, state: l.state, bp: l.state === 'fast' ? sc.bollards[l.bollard] : undefined })), ext: { ...rt.world.ext! }, horizon: 60, alts: ['current' as const] };
+  const job = forecastJob(rt, sc, { id: 1, onboard: false, horizon: 60, alts: ['current'], curKn: sc.currentKn, curSet: sc.currentSet });
   return runPrediction(rt.spec, job, { obstacles: sc.obstacles, fenders: sc.fenders, bollards: sc.bollards, depthAt: rt.harbour.depthAt!, current: (kn, set) => currentField(sc, kn, set), index: indexOf(sc) })[0].contactT;
 }
 
