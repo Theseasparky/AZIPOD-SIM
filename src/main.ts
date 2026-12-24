@@ -35,6 +35,7 @@ import { nudgeButton, nudgeSlider } from './ui/nudge';
 import { countUse } from './stats';
 import { ANCHOR, SHACKLE } from './physics/anchor';
 onFeel(uiTick);
+import { FRAME_BACK, FRAME_MAX, Pace, speedText } from './ui/pace';
 import { pause, S, SPEEDS, ghostInterval } from './ui/state';
 import { sanitizeSettings, type Settings } from './ui/settings-schema';
 import * as D from './ui/draw';
@@ -389,7 +390,7 @@ function updateHud() {
     ? SHIP.pods.reduce((a, p) => a + p.P, 0) + SHIP.bowThruster.P + (SHIP.sternThruster?.P ?? 0) : st.avail;
   $('r-pwr').textContent = `Power ${(used / 1e6).toFixed(1)}/${(avail / 1e6).toFixed(1)} MW${st.limited ? ' limited' : ''}`;
   const t = Math.floor(rt.state.t);
-  $('r-time').textContent = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')} ${SPEEDS[S.speedIdx]}×${S.paused ? ' paused' : ''}`;
+  $('r-time').textContent = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')} ${speedText(SPEEDS[S.speedIdx], pace.slow)}${S.paused ? ' paused' : ''}`;
   updateFlag();
   if (station) station.update(); else updateTray();
   updateLegend();
@@ -1050,6 +1051,14 @@ D.cv.addEventListener('wheel', e => { e.preventDefault(); zoomTo(S.view.scale * 
 function zoomTo(s: number) { S.view.scale = Math.max(0.1, Math.min(SHIP.L < 40 ? 30 : 8, s)); }
 
 // ---------------------------------------------------------------- buttons & keys
+/** The speed chip: the speed chosen, and the one she really makes when this device cannot keep up. */
+const pace = new Pace();
+function showSpeed() {
+  const b = $('b-speed'), v = SPEEDS[S.speedIdx];
+  b.textContent = speedText(v, pace.slow);
+  b.classList.toggle('slow', pace.slow !== null);
+  b.setAttribute('aria-label', `${b.textContent} speed of time${pace.slow === null ? '' : ', this device cannot run it faster'}`);
+}
 function syncButtons() {
   const tog = (id: string, on: boolean) => { const b = $(id); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); };
   $('b-pred').textContent = ['PRED OFF', 'PRED', 'PRED+IF'][S.pred.mode];
@@ -1062,7 +1071,7 @@ function syncButtons() {
   // the button is the player's own hold; while she is being placed there is nothing for it to do
   $('b-pause').textContent = pause.has('user') || pause.has('place') ? 'RUN' : 'PAUSE';
   ($('b-pause') as HTMLButtonElement).disabled = pause.has('place');
-  $('b-speed').textContent = SPEEDS[S.speedIdx] + '×';
+  showSpeed();
   $('b-hdg').setAttribute('aria-pressed', String(S.rt?.dp.hdgHold ?? false));
   $('b-pos').setAttribute('aria-pressed', String(S.rt?.dp.posHold ?? false));
 }
@@ -1360,6 +1369,7 @@ const CAPTURE = new URLSearchParams(location.search).has('capture');
 let capT = 0;
 // ?t=<s>: run on that far before handing over, a slice at a time so that the page stays alive
 let ff = { left: 0, total: 0 };
+let back = false;                                         // the first frame since the page came back into view
 const mmss = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 function fastForward(seconds: number) {
   ff.left = ff.total = Math.round(seconds / DT);
@@ -1373,15 +1383,19 @@ function stepFastForward() {
 function frame(now: number) {
   if (!CAPTURE) requestAnimationFrame(frame);
   if (!S.rt) return;                                      // no place could be opened: the toast says why
-  const dtReal = Math.min(0.1, (now - last) / 1000); last = now;
+  const wall = Math.max(0, (now - last) / 1000), dtReal = Math.min(back ? FRAME_BACK : FRAME_MAX, wall); last = now;
   keyControl(dtReal);
+  const measured = !S.paused && ff.left <= 0 && !back;
+  back = false;
   if (!S.paused && ff.left > 0) stepFastForward();
   else if (!S.paused) {
     acc += dtReal * SPEEDS[S.speedIdx];
     let n = 0;
     while (acc >= DT && n < 200) { S.rt.step(DT); acc -= DT; n++; }
     if (n >= 200) acc = 0;
+    if (measured && pace.step(wall, n * DT, SPEEDS[S.speedIdx])) showSpeed();
   }
+  if (!measured && pace.slow !== null) { pace.reset(); showSpeed(); }
   updateAudio(dtReal);
   // sheet open: nothing on the chart is visible, save the battery
   if (!$('sheet').hidden) return;
@@ -1450,7 +1464,7 @@ document.querySelectorAll('details.sec').forEach(d => d.addEventListener('toggle
 addEventListener('orientationchange', () => setTimeout(resize, 250));
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => setTimeout(() => { D.readTheme(); drawPosterPlots(); }, 30));
 new MutationObserver(() => setTimeout(() => { D.readTheme(); drawPosterPlots(); }, 30)).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { last = performance.now(); suspendAudio(); } syncWakeLock(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { last = performance.now(); suspendAudio(); } else back = true; syncWakeLock(); });
 addEventListener('resize', resize);
 const settingsNow = (): Settings => ({ ship: S.shipId, traffic: S.traffic.level, aisOpen: S.traffic.open, disp: { ...S.disp }, sens: S.sensMode, pred: { mode: S.pred.mode, count: S.pred.count, intervalIdx: S.pred.intervalIdx, source: S.pred.source, staticArc: S.pred.staticArc, alts: [...S.pred.alts] }, speedIdx: S.speedIdx });
 function applySettings(v: Partial<Settings>) {

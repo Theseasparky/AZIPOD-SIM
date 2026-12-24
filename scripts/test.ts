@@ -5,6 +5,7 @@ import { buildHull, setHull } from '../src/physics/contact';
 import { Model, makeState, emptyBreakdown, Env, rk4 } from '../src/physics/sim';
 import { Runtime } from '../src/physics/runtime';
 import { depthFroudeRise } from '../src/physics/shallow';
+import { Pace, speedText } from '../src/ui/pace';
 import { SCENARIOS, currentField, depthAt, berthFor, fits } from '../src/scenarios';
 import type { Scenario } from '../src/scenarios';
 const OPEN = { obstacles: [], fenders: [], bollards: [], depthAt: () => Infinity };
@@ -49,6 +50,16 @@ test('bow thruster: half its side force by 3–4 kn (model tests), a tenth at se
   assert.ok(eff(3) > 0.5 && eff(4) < 0.5, `3 kn ${eff(3).toFixed(2)}, 4 kn ${eff(4).toFixed(2)}`);
   assert.ok(eff(12) > 0.095 && eff(12) < 0.105, `12 kn ${eff(12).toFixed(2)}`);
   for (const kn of [0.5, 1, 1.5, 2]) { const was = 0.5 + 0.5 * Math.exp(-((kn * KN / 1.2) ** 2)); assert.ok(Math.abs(eff(kn) / was - 1) < 0.05, `${kn} kn ${eff(kn).toFixed(3)}, was ${was.toFixed(3)}`); }
+});
+test('the speed chip: says what she really runs at when under 90 % of the chosen speed over 2 s, and drops it when she keeps up', () => {
+  const p = new Pace(), run = (s: number, wall: number, sim: number, speed: number) => { for (let t = 0; t < s; t += wall) p.step(wall, sim, speed); return speedText(speed, p.slow); };
+  assert.equal(run(5, 1 / 60, 1 / 60, 1), '1×');
+  p.reset(); assert.equal(run(1.5, 0.4, 0.25, 1), '1×', 'too soon to say');
+  assert.equal(run(5, 0.4, 0.25, 1), '1×→0.6×');
+  assert.equal(run(5, 0.05, 0.05, 1), '1×');
+  assert.equal(run(5, 0.2, 1.2, 8), '8×→6×');
+  assert.equal(speedText(2, p.slow = null), '2×');
+  assert.equal(run(5, 0.2, 1.6 * 0.95, 8), '8×', '95 % is near enough');
 });
 test('near the critical speed: resistance rises to three times by a depth Froude number of 0.9, squat follows the confined rule from 0.6, a fast craft past it is clear of both', () => {
   const close = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ${b}`);
