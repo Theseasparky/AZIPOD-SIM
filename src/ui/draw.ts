@@ -75,10 +75,10 @@ export function refreshLayout() {
   LAY.trayTop = LAY.overlayTray && kids.length ? Math.min(...kids) : tray.getBoundingClientRect().top;
   LAY.padL = parseFloat(tcs.paddingLeft); LAY.padR = parseFloat(tcs.paddingRight);
 }
-export function chartCentre() {
 /** The lower edge of the chart that can be seen: the console's top, also where it floats over the chart, as its controls
  *  hide what is under them. All of it when the console is hidden. */
 const chartBottom = () => (LAY.trayTop > H * 0.3 ? LAY.trayTop : H);
+export function chartCentre() {
   const bot = chartBottom();
   if (LAY.split === 'top') return [W / 2, (LAY.splitAt + bot) / 2] as const;
   if (LAY.split === 'left') return [(LAY.splitAt + W) / 2, (LAY.chipsBottom + bot) / 2] as const;
@@ -149,17 +149,50 @@ export function drawChartMarks() {
   const model = chartOf(S.sc); if (!model) return;
   ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   drawMarks(model, { ctx, px, scale: S.view.scale, C, bounds: viewBounds, toScr, rot: S.view.rot });
-  // provenance, always on screen
-  ctx.font = `500 10px ${C.fontNum}`; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.fillStyle = C.muted;
+  ctx.restore();
+}
+const DISCLAIMER = 'NOT FOR NAVIGATION';
+let noteLines = 1;
+const flag = document.getElementById('r-flag')!;
+/** Where the chart is from, always on screen. Where it does not fit on one line it is broken between its parts, and the
+ *  disclaimer has the last line to itself. */
+function drawNote() {
+  const model = chartOf(S.sc); if (!model) return;
   const m = model.meta;
   // a tide that runs through the scenario (one water, no lock): the height now, and whether it is falling
   const live = S.water && S.sc.levels?.tide && !S.sc.lockDef ? S.water.level('outer') : null;
   const fall = live !== null && S.sc.levels!.tide ? tideAt(S.sc.levels!.tide, S.rt.state.t + (S.sc.levels!.tideT0 ?? 0) + 60) < live : false;
-  const tide = live !== null ? ` · TIDE +${live.toFixed(2)} m ${fall ? 'FALLING' : 'RISING'}` : S.sc.tide ? ` · TIDE +${S.sc.tide.toFixed(1)} m` : '';
-  const note = `${m.synthetic ? 'SCHEMATIC CHART' : `CHART ${m.source.toUpperCase()}`} · DEPTHS m ${m.datum.toUpperCase()}${tide} · IALA ${m.iala} · NOT FOR NAVIGATION`;
-  const nx0 = LAY.split === 'left' ? LAY.splitAt + 12 : LAY.padL, ny0 = LAY.trayTop - 36;
-  ctx.fillStyle = C['panel-solid']; ctx.globalAlpha = 0.8; ctx.fillRect(nx0 - 3, ny0 - 13, ctx.measureText(note).width + 6, 15); ctx.globalAlpha = 1;
-  ctx.fillStyle = C.muted; ctx.fillText(note, nx0, ny0);
+  const h = (v: number, k: number) => `TIDE ${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(k)} m`;
+  const tide = live !== null ? [`${h(live, 2)} ${fall ? 'FALLING' : 'RISING'}`] : S.sc.tide ? [h(S.sc.tide, 1)] : [];
+  const parts = [m.synthetic ? 'SCHEMATIC CHART' : `CHART ${m.source.toUpperCase()}`, `DEPTHS m ${m.datum.toUpperCase()}`, ...tide, `IALA ${m.iala}`];
+  ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.font = `500 10px ${C.fontNum}`; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+  // Its last line is clear of the north arrow at the right end. A phone on its side has little height: the note stays
+  // left of the own ship there, who lies in the middle.
+  const x = LAY.split === 'left' ? LAY.splitAt + 12 : LAY.padL, y = LAY.trayTop - 36;
+  const full = W - LAY.padR - x, room = H <= 520 && W > H && !LAY.split ? W / 2 - 60 - x : full;
+  const w = (t: string) => ctx.measureText(t).width, one = [...parts, DISCLAIMER].join(' · ');
+  const lines = [one];
+  if (w(one) > Math.min(room, full - 24)) {
+    lines.length = 0;
+    for (const p of parts) {
+      const l = lines.at(-1);
+      if (l !== undefined && w(`${l} · ${p}`) <= room) lines[lines.length - 1] = `${l} · ${p}`;
+      else for (const [i, q] of p.split(' + ').entries()) if (i && w(`${lines.at(-1)} + ${q}`) <= room) lines[lines.length - 1] += ` + ${q}`; else lines.push(i ? `+ ${q}` : q);
+    }
+    lines.push(DISCLAIMER);
+  }
+  // a console that leaves only a strip of chart: what would lie under the chips is left out, never the disclaimer, which
+  // goes down beside the north arrow when there is no room for it above the scale, or an alarm stands there
+  const alarm = H <= 520 && !flag.hidden ? 44 : 0;
+  const low = y - 13 < LAY.chipsBottom + alarm, fits = Math.max(1, Math.floor((y - LAY.chipsBottom - alarm) / 13));
+  if (low) lines.splice(0, lines.length, DISCLAIMER); else lines.splice(0, lines.length - fits);
+  noteLines = lines.length;
+  lines.forEach((l, i) => {
+    const yl = low ? LAY.trayTop - 2 : y - 13 * (lines.length - 1 - i), xl = low ? W - LAY.padR - 26 - w(l) : x;
+    ctx.fillStyle = C['panel-solid']; ctx.globalAlpha = 0.8; ctx.fillRect(xl - 3, yl - 13, w(l) + 6, i < lines.length - 1 ? 13 : 15); ctx.globalAlpha = 1;
+    ctx.fillStyle = C.muted; ctx.fillText(l, xl, yl);
+  });
   ctx.restore();
 }
 export function drawChart() {
@@ -377,7 +410,7 @@ export function drawEnvGauge() {
   const cN = r.curEst[0], cE = r.curEst[1], cs = Math.hypot(cN, cE);
   if (cs > 0.02) ENV.set = smoothAng(ENV.set, Math.atan2(cE, cN), k); ENV.cV += (cs - ENV.cV) * k;
   const Rg = 34, cw = 116, ch = 2 * Rg + 48;
-  let cx0 = W - LAY.padR - cw; const cy0 = LAY.trayTop - 52 - ch;
+  let cx0 = W - LAY.padR - cw; const cy0 = LAY.trayTop - 52 - 13 * (noteLines - 1) - ch;
   // the AIS mini map hangs down the same side: step left of it when they would overlap
   const ais = document.getElementById('ais');
   if (ais && !ais.hidden) { const r = ais.getBoundingClientRect(); if (r.bottom > cy0 - 6) cx0 = Math.min(cx0, r.left - 8 - cw); }
@@ -885,6 +918,7 @@ export function drawOverlay() {
   ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(5, 7); ctx.lineTo(0, 3); ctx.lineTo(-5, 7); ctx.closePath(); ctx.fill();
   ctx.restore();
   ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText('N', nx, ny + 10);
+  drawNote();
 }
 
 export const ALT_SHORT: Record<Alt, string> = { current: 'AS SET', port: 'TURN PORT', stbd: 'TURN STBD', crash: 'CRASH STOP', coast: 'STOP RPM' };

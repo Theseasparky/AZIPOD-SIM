@@ -645,6 +645,37 @@ probe('P3-04g', 'a touch screen: 44 px for a finger on every control in sight, i
   ok(!bad.length, bad.slice(0, 5).join(' | '));
 });
 
+const shipAt = page => page.evaluate(() => { const { S, D } = globalThis.__azb, [x, y] = D.toScr(S.rt.state.n, S.rt.state.e); return { x, y }; });
+for (const [width, height] of [[667, 375], [844, 390], [568, 320], [375, 667], [1280, 720]]) probe('P3-04', `the own ship lies in the part of the chart that can be seen, not under the controls (${width}×${height})`, async open => {
+  const p = await open('', { vp: { width, height }, touch: height < 700 }); await settled(p); await p.waitForTimeout(400);
+  const s = await shipAt(p), L = await p.evaluate(() => { const { chipsBottom, trayTop } = globalThis.__azb.D.LAY; return { chipsBottom, trayTop }; });
+  ok(s.y > L.chipsBottom + 20 && s.y < L.trayTop - 20, `she lies at ${s.y.toFixed(0)}, between ${L.chipsBottom} and ${L.trayTop}`);
+});
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+for (const [width, height] of [[375, 667], [844, 390], [568, 320]]) probe('P3-04h', `iPhone: the install hint goes by itself, is not seen over the menu, and × means never again (${width}×${height})`, async open => {
+  const p = await open('', { vp: { width, height }, touch: true, ua: IPHONE }), there = () => p.isVisible('#toast'), said = () => p.evaluate(() => localStorage.getItem('azb-ios-hint'));
+  ok(await says(p, /Add to Home Screen/), 'no hint'); const t = await box(p, '#toast'), s = await shipAt(p);
+  ok(t.w > 100 && t.t > 0, JSON.stringify(t)); if (width > height) ok(s.x < t.l - 40 || s.x > t.r + 40 || s.y < t.t - 20 || s.y > t.b + 20, `over the ship: ${JSON.stringify([t, s])}`);
+  await p.evaluate(() => document.getElementById('b-menu').click()); ok(!await there(), 'over the menu'); await p.evaluate(() => document.getElementById('b-close').click());
+  await p.waitForFunction(() => document.getElementById('toast').hidden, null, { timeout: 9000 }); ok(await said() === null, 'going by itself is not a no');
+  await p.reload(); ok(await says(p, /Add to Home Screen/), 'and it is back next time'); await p.click('#toast-x'); ok(!await there() && await said() === '1', '× did not store it');
+});
+const NOTE = page => page.evaluate(async () => {
+  // what the chart's note writes in one frame, and where
+  const { D } = globalThis.__azb, g = D.ctx, was = g.fillText, out = []; g.fillText = function (t, x, y) { if (/NOT FOR NAV|DEPTHS m|IALA|^CHART|TIDE/.test(t)) out.push({ t, x, y, w: g.measureText(t).width }); return was.apply(g, arguments); };
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); g.fillText = was; const last = out.findLastIndex(q => /NOT FOR NAV/.test(q.t)), n = out.slice(0, last + 1), first = n.slice(0, -1).findLastIndex(q => /NOT FOR NAV/.test(q.t)); const lines = n.slice(first + 1);
+  return { lines, hid: lines.filter(l => [1, l.w / 2, l.w - 1].some(dx => document.elementFromPoint(l.x + dx, l.y - 5)?.id !== 'map')).map(l => l.t), W: D.W };
+});
+for (const q of ['', '?scenario=ijm-lock-in', '?scenario=trials&ship=kcs', '?scenario=trials&ship=psv']) probe('P3-04i', `“NOT FOR NAVIGATION” is whole on every window, on its own line where the note is broken (${q || 'the first place'})`, async open => {
+  const p = await open(q); const bad = [];
+  for (const [width, height] of [...SIZES, [360, 740], [280, 653]]) {
+    await p.setViewportSize({ width, height }); await p.waitForTimeout(250); const { lines, hid, W } = await NOTE(p), end = lines.at(-1);
+    if (!end || hid.length || lines.some(l => l.x < 0 || l.x + l.w > W)) bad.push(`${width}×${height}: ${JSON.stringify({ lines, hid, W })}`);
+    else if (lines.length > 1 && end.t !== 'NOT FOR NAVIGATION') bad.push(`${width}×${height}: ends in ${end.t}`);
+  }
+  ok(!bad.length, bad.join(' | ').slice(0, 700));
+});
+
 // ---------------------------------------------------------------- run them, a few pages at a time
 const only = process.env.ONLY?.split(','), list = probes.filter(p => !only || only.some(o => p.id.startsWith(o)));
 let failed = 0, next = 0; const lines = [];
