@@ -22,7 +22,7 @@ import { buildDpStation, buildJetStation, buildStation, buildTugStation, initial
 import { buildHull, setHull } from './physics/contact';
 import { makeState, thrusterWeak, wrap } from './physics/sim';
 import { DT, LeverMode, Runtime } from './physics/runtime';
-import { LINE, WinchMode, lineSide } from './physics/mooring';
+import { WinchMode, lineMBL, linePull, lineSide } from './physics/mooring';
 import type { Alt, PredictJob, Track } from './physics/predict';
 import { SCENARIOS, OPEN_WATER, safeStart, startDepthOk, Scenario, berthFor, currentField, currentNow, streamFactor, depthAt, canStart, homeOf, navDepthAt, waterOf, type Water } from './scenarios';
 import { TIDE_STAGES, type TideStage } from './physics/levels';
@@ -797,8 +797,8 @@ function updateLinesPanel() {
   if (sig !== linesSig) buildLines();
   S.rt.lines.forEach((l, i) => {
     const el = document.getElementById('lt-' + i); if (!el) return;
-    el.textContent = l.state === 'fast' ? `${(l.T / 9.81e3).toFixed(1)} t · peak ${(l.peakT / 9.81e3).toFixed(0)} t · ${l.L0.toFixed(0)} m` : l.state.toUpperCase();
-    el.className = 't' + (l.T > 0.6 * LINE.MBL || l.state === 'parted' ? ' hi' : '');
+    el.textContent = l.state === 'fast' ? `${linePull(l, l.T, 1)} · peak ${linePull(l, l.peakT)} · ${l.L0.toFixed(0)} m` : l.state.toUpperCase();
+    el.className = 't' + (l.T > 0.6 * lineMBL(l) || l.state === 'parted' ? ' hi' : '');
   });
 }
 function buildTugs() {

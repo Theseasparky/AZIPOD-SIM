@@ -6,7 +6,7 @@ import { ContactInfo, Fender, Obstacle, Pt } from './contact';
 import { DepthField, bankEffect, groundingForces, squat, washReflection } from './harbour';
 import { Damage, Hit } from './damage';
 import type { WinchMode } from './mooring';
-import { MooringLine, Tug, LINE, lineSide, makeLines, makeTugs, passLine, tugEngaged, tugForces, updateTugs, updateWinches } from './mooring';
+import { MooringLine, Tug, LINE, lineMBL, linePull, lineSide, makeLines, makeTugs, passLine, tugEngaged, tugForces, updateTugs, updateWinches } from './mooring';
 import { type Anchor, type Seabed, type WindlassMode, anchorGear, orderAnchor, stepAnchor } from './anchor';
 import { DPState, Est, JOY_RATE_DEAD, JoyInput, allocate, calmEst, deadzone, dpForces, joyFilterT, joyLimits, steadyOrders } from './allocation';
 import { Sensors } from './sensors';
@@ -478,7 +478,7 @@ export class Runtime {
     for (const a of this.anchors) for (const m of stepAnchor(a, st, this.harbour.depthAt, dt, this.seabed)) this.alert(m, /DRAGGING|PARTED/.test(m) ? 'heavy' : '');
     this.lines.forEach((l, i) => (l.T = this.world.lineT![i]));
     for (const name of updateWinches(this.lines, dt)) this.alert(`${name} PARTED`, 'heavy');
-    for (const l of this.lines) if (l.state === 'fast' && l.T > 0.8 * LINE.MBL && st.t % 2 < dt) this.alert(`${l.name} ${(l.T / 9.81e3).toFixed(0)} t — near breaking`, 'heavy');
+    for (const l of this.lines) if (l.state === 'fast' && l.T > 0.8 * lineMBL(l) && st.t % 2 < dt) this.alert(`${l.name} ${linePull(l, l.T)} — near breaking`, 'heavy');
 
     this.logContact(dt);
     if (this.damageOn) this.stepDamage(dt);

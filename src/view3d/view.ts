@@ -31,7 +31,7 @@ import { SHIP } from '../physics/ship';
 import { HULL, hullOverhang, setHull, type Pt } from '../physics/contact';
 import { marinaGear, PONTOON_DECK } from '../scenes/marinas';
 import { setShip } from '../physics/ship';
-import { LINE, tugEngaged } from '../physics/mooring';
+import { lineMBL, tugEngaged } from '../physics/mooring';
 import { S } from '../ui/state';
 
 export type CamName = 'bridge' | 'port' | 'stbd' | 'chase' | 'pods';
@@ -1174,7 +1174,7 @@ export class View3D {
         pos.setXYZ(k, p.x, Math.max(p.y, y0 + 0.05), p.z);
       }
       pos.needsUpdate = true;
-      const r = Math.min(1, l.T / LINE.MBL);
+      const r = Math.min(1, l.T / lineMBL(l));
       (obj.material as THREE.LineBasicNodeMaterial).color.setRGB(0.91, 0.85 - r * 0.6, 0.63 - r * 0.55);
     });
 

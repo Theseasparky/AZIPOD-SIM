@@ -7,7 +7,7 @@ import { HULL } from '../physics/contact';
 import { unitAxis } from '../physics/units/kinds';
 import { nearestStructure } from '../physics/harbour';
 import { fenIndexed } from '../physics/spatial';
-import { LINE, tugEngaged } from '../physics/mooring';
+import { lineMBL, tugEngaged } from '../physics/mooring';
 import type { Alt, Track } from '../physics/predict';
 import type { Traffic } from '../physics/traffic';
 import { S, SPEEDS, full } from './state';
@@ -483,7 +483,7 @@ export function drawLines() {
   for (const l of rt.lines) {
     if (l.state !== 'fast') continue;
     const [fn, fe] = bodyToWorld(est, l.fair[0], l.fair[1]), [bn, be] = S.sc.bollards[l.bollard];
-    const k = l.T / LINE.MBL;
+    const k = l.T / lineMBL(l);
     ctx.strokeStyle = k > 0.8 ? C.warn : k > 0.3 ? C.own : C.ink;
     ctx.lineWidth = px(k > 0.01 ? 1.8 : 1.2);
     ctx.setLineDash(k > 0.005 ? [] : [px(3), px(3)]);

@@ -3,7 +3,7 @@
 // ν = [u v r] over ground in body axes, ν_r = ν − ν_c (water-relative),
 // ν̇_c = [r v_c, −r u_c, 0] for an earth-fixed current seen from rotating axes.
 import { KN, DEG, Hydro, RHO, RHO_AIR, ShipSpec, deriveHydro, resistanceCt } from './ship';
-import { Obstacle, Fender, contactForces, ContactInfo, Pt, type ShipFender } from './contact';
+import { Obstacle, Fender, contactForces, contactSoft, ContactInfo, Pt, type ShipFender } from './contact';
 import type { HarbourIndex } from './spatial';
 import { MooringLine, lineForces } from './mooring';
 import { type Anchor, anchorsForce } from './anchor';
@@ -350,7 +350,7 @@ export class Model {
     if (obstacles) {
       const w = obstacles;
       if (w.contact !== false && (w.obstacles.length || w.fenders.length)) {   // (her own fenders only ever touch obstacles)
-        const c = contactForces(st, w.obstacles, w.fenders, ci, w.index, w.shipFenders);
+        const c = contactForces(st, w.obstacles, w.fenders, ci, w.index, w.shipFenders, contactSoft(this.h.m));
         X += c.X; Y += c.Y; N += c.N;
         if (bd) { bd.contact.X = c.X; bd.contact.Y = c.Y; bd.contact.N = c.N; }
       }

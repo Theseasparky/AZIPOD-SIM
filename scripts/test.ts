@@ -1166,7 +1166,7 @@ console.log('spatial index');
 import { harbourIndex } from '../src/physics/spatial';
 import { contactForces as cF, type Obstacle as Ob, type Fender as Fd, type Pt as P2 } from '../src/physics/contact';
 import { nearestStructure } from '../src/physics/harbour';
-import { pickBollard, makeLines } from '../src/physics/mooring';
+import { lineMBL, pickBollard, makeLines } from '../src/physics/mooring';
 import { V4_SCENARIOS } from './fixtures/v4/scenarios';
 import V4_MIAMI from './fixtures/v4/miami.physics.json';
 {
@@ -2157,6 +2157,35 @@ console.log('bridges and the tidal stream');
     const flood = currentNow(sc, 0.8, 300, 12.42 * 3600 * 3 / 4);
     assert.ok(flood.kn > 0.7 && Math.abs(flood.set - 120) < 1, `flood runs the other way ${JSON.stringify(flood)}`);
   });
+}
+
+console.log('small craft at a berth');
+{
+  const boat = (id: string, e0: number, v = 0) => {
+    setShip(id); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
+    const st = makeState(ACTIVE, 0, 0, 0, 0); st.v = v;
+    const e = ACTIVE.B / 2 + e0, bollards = Array.from({ length: 41 }, (_, i) => [-80 + i * 4, e + 0.4] as [number, number]);
+    const rt = new Runtime(ACTIVE, st, { pods: ACTIVE.pods.map(() => ({ alpha: 0, rpm: 0 })), bt: 0 }, calm,
+      { obstacles: [{ poly: [[-200, e], [200, e], [200, e + 50], [-200, e + 50]], k: 6e6, c: 1.5e6, mu: 0.45, unload: 0.04, kind: 'quay' }], fenders: [], bollards, depthAt: () => Infinity, mooringSide: 1 });
+    return { rt, st };
+  };
+  for (const id of ['my40', 'my50', 'gb42', 'my90']) test(`${id}: brought against a quay sideways at 0.5 m/s, she comes off it at less than a third of that`, () => {
+    const { rt, st } = boat(id, 0.1, 0.5);
+    let back = 0, touched = false;
+    for (let i = 0; i < 20 * 20; i++) { rt.step(); touched ||= rt.ci.points.length > 0; back = Math.max(back, -st.v); }
+    assert.ok(touched && back < 0.17 && st.e < 0.2, `touched ${touched}, off at ${back.toFixed(2)} m/s, ${st.e.toFixed(2)} m`);
+  });
+  for (const mode of ['heave', 'auto'] as const) test(`50 ft yacht: ALL ASHORE, then ${mode.toUpperCase()}: the lines turn her at under 60°/min, she swings flat onto the quay at under 120, and no line comes near breaking`, () => {
+    const { rt, st } = boat('my50', 2);
+    assert.ok(rt.allLines(0, 'pass') >= 4, 'lines ashore');
+    for (let i = 0; i < 2 * 20; i++) rt.step();
+    rt.allLines(0, mode);
+    let rot = 0, flat = 0, load = 0, touched = false;
+    for (let i = 0; i < 240 * 20; i++) { rt.step(); touched ||= rt.ci.points.length > 0; if (touched) flat = Math.max(flat, Math.abs(st.r)); else rot = Math.max(rot, Math.abs(st.r)); for (const l of rt.lines) load = Math.max(load, l.T / lineMBL(l)); }
+    assert.ok(rot / DEG * 60 < 60 && flat / DEG * 60 < 120 && load < 0.3, `${(rot / DEG * 60).toFixed(0)}°/min, then ${(flat / DEG * 60).toFixed(0)}°/min, ${(load * 100).toFixed(0)} % of the breaking load`);
+    assert.ok(st.e > 1, `drawn in ${st.e.toFixed(1)} m of 2`);
+  });
+  setShip('becancour'); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
 }
 
 console.log(`\n${pass} passed${process.exitCode ? ', some failed' : ''}`);
