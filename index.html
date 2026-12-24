@@ -88,13 +88,14 @@
     <button id="b-place" class="mb" aria-label="Place her anywhere on the chart">PLACE</button>
     <button id="b-rewind" class="mb" aria-label="Rewind: back over the last three minutes">REWIND</button>
     <button id="b-restart" class="mb" aria-label="Restart: back to the start of this scenario">RESTART</button>
+    <button id="b-help" class="mb sq" aria-haspopup="dialog">?</button>
     </span>
     <button id="b-bridge" class="mb" hidden aria-label="Bridges: clearance, air draft, call the tender">BRIDGES</button>
     <button id="b-lock" class="mb" hidden aria-label="The lock: call the lock master, levels and signals">LOCK</button>
     <button id="b-ais" class="mb" hidden aria-label="AIS targets">AIS</button>
     <button id="b-dmg" class="mb" hidden aria-label="Damage control">DAMAGE</button>
     <button id="b-coach" class="mb" hidden aria-label="Training guide: tips, steps and suggestions">COACH</button>
-    <span class="zoom"><button id="b-zin" class="mb sq" aria-label="Zoom in">+</button><button id="b-zout" class="mb sq" aria-label="Zoom out">−</button></span>
+    <span class="zoom"><button id="b-zin" class="mb sq" aria-label="Zoom in" title="Zoom in">+</button><button id="b-zout" class="mb sq" aria-label="Zoom out" title="Zoom out">−</button></span>
     </div>
     <button id="b-more" class="mb" aria-expanded="false" aria-controls="chips-more">MORE</button>
   </nav>
@@ -220,6 +221,11 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden><span id="toast-text"></span><button id="toast-act2" class="cb" hidden></button><button id="toast-act" class="cb" hidden></button><button id="toast-x" class="x" aria-label="Dismiss">×</button></div>
 
+  <div class="gloss" id="gloss" role="tooltip" hidden></div>
+  <dialog class="help" id="help" aria-labelledby="help-h">
+    <div class="help-head"><h2 id="help-h">Buttons, readouts and keys</h2><button class="x" id="help-x" aria-label="Close">×</button></div>
+    <div id="help-body" tabindex="0" role="region" aria-labelledby="help-h"></div>
+  </dialog>
   <dialog class="gate" id="gate" aria-labelledby="gate-h" aria-describedby="gate-note">
     <div class="gate-card">
       <h1 id="gate-h">SHIPSHAPE</h1>

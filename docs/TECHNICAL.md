@@ -60,7 +60,7 @@ The physics, data sources, ship models and developer workflow behind the simulat
 
 ## Keys
 
-Azipod ships: port pod `A` `D` azimuth, `W` `S` rpm · stbd pod `J` `L`, `I` `K` · bow thruster `Q` `E` · joystick arrows. Telegraph and lever ships: `W` `S` engine order, `A` `D` helm, `X` stop, `M` midships. Waterjets: `J` joystick mode. DP: `1` `2` `3` modes, `W` `A` `S` `D` `Q` `E` joystick, `I` `J` `K` `L` `U` `O` move the setpoint. Everywhere: `H` head-up · `V` chart / split / 3D · `C` 3D camera.
+Azipod ships: port pod `A` `D` azimuth, `W` `S` rpm · stbd pod `J` `L`, `I` `K` · bow thruster `Q` `E` · joystick arrows. Telegraph and lever ships: `W` `S` engine order, `A` `D` helm, `X` stop, `M` midships. Waterjets: `J` joystick mode. DP: `1` `2` `3` modes, `W` `A` `S` `D` `Q` `E` joystick, `I` `J` `K` `L` `U` `O` move the setpoint. Everywhere: `Space` pause · `R` restart · `[` `]` speed of time · `P` prediction · `F` follow · `H` head-up · `V` chart / split / 3D · `C` 3D camera · `?` help. A key the console in use has for itself goes to the console; `R`, `F` and `C` then work with Shift. Each console states its keys once (`rows` in `src/ui/stations.ts`): the key handling and the help sheet both read that list.
 
 ## Starting position and berth layout
 

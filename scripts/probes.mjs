@@ -20,17 +20,19 @@ await new Promise(r => server.once('listening', r));
 const base = process.env.BASE_URL ?? `http://127.0.0.1:${server.address().port}/`;
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 
-/** A page with the app running (`ready: false`: do not wait for it), the card with the goal put away unless `card`. `store`: what is saved on the device beforehand.
+/** A page with the app running (`ready: false`: do not wait for it), the card with the goal put away unless `card`, the hints for
+ *  somebody new switched off unless `hints`. `store`: what is saved on the device beforehand.
  *  It belongs to the probe that opened it, and closes with it. */
-async function open(mine, q = '', { store = {}, gate = false, ready = true, card = false, vp = { width: 1280, height: 800 }, touch = false, ua, slow } = {}) {
+async function open(mine, q = '', { store = {}, gate = false, ready = true, card = false, hints = false, vp = { width: 1280, height: 800 }, touch = false, ua, slow } = {}) {
   const ctx = await browser.newContext({ viewport: vp, serviceWorkers: 'block', hasTouch: touch, isMobile: touch, userAgent: ua });
   mine.push(ctx);
-  await ctx.addInitScript(([s, g]) => {
+  await ctx.addInitScript(([s, g, hints]) => {
     if (sessionStorage.getItem('probe')) return;             // once: a reload finds what the app itself left
     sessionStorage.setItem('probe', '1');
     if (!g) localStorage.setItem('azb-gate', '1');
+    if (!hints) { localStorage.setItem('azb-hints', '9'); localStorage.setItem('azb-keys-seen', '*'); }
     for (const [k, v] of Object.entries(s)) localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v));
-  }, [store, gate]);
+  }, [store, gate, hints]);
   const page = await ctx.newPage();
   page.errors = []; page.on('pageerror', e => page.errors.push(e.message));
   if (slow) await page.route(slow, async r => { await new Promise(f => setTimeout(f, 1500)); await r.continue().catch(() => {}); });
@@ -834,6 +836,35 @@ probe('P4-05', 'at every size the rewind panel is whole and clear of the control
   const p = await open('?scenario=quai27'); await runBy(p, 40); await p.evaluate(() => document.getElementById('b-rewind').click()); await p.waitForSelector('#p-replay:not([hidden])');
   for (const [width, height] of SIZES) { await p.setViewportSize({ width, height }); await p.waitForTimeout(300); const b = await p.evaluate(() => { const r = document.getElementById('p-replay').getBoundingClientRect(), t = document.querySelector('.tray').getBoundingClientRect(), g = document.getElementById('rw-go').getBoundingClientRect(); return { r: [r.left, r.top, r.right, r.bottom].map(Math.round), h: document.getElementById('p-replay').hidden, sh: document.getElementById('p-replay').scrollHeight - document.getElementById('p-replay').clientHeight, go: Math.round(g.bottom), top: Math.round(t.top), w: innerWidth, H: innerHeight }; });
     ok(!b.h && b.r[0] >= 0 && b.r[2] <= b.w && b.r[1] >= 0 && b.sh <= 1 && b.go <= b.r[3] + 1, `${width}×${height}: ${JSON.stringify(b)}`); }
+});
+
+// ---------------------------------------------------------------- P4-06: help inside the simulator
+const sheetKeys = p => p.evaluate(() => [...document.querySelectorAll('#help-body h3')].find(h => /^Keys for the/.test(h.textContent)).nextElementSibling.textContent);
+probe('P4-06', 'every chip says what it does and its key, to the eye and to the ear alike', async open => {
+  for (const q of ['?scenario=quai27', '?scenario=ice', '?scenario=river', '?scenario=trials&ship=my50']) { const p = await open(q); await p.evaluate(() => document.getElementById('b-3d').click()); await p.waitForTimeout(400);
+    const bad = await p.evaluate(() => [...document.querySelectorAll('.mapbtns .mb, #b-mode, #b-zero')].filter(b => b.getClientRects().length).filter(b => !b.title || b.title !== b.getAttribute('aria-label') || b.textContent.trim().length > 1 && !b.title.startsWith(b.textContent.trim())).map(b => `${b.id}: ${b.title} | ${b.getAttribute('aria-label')}`)); ok(!bad.length, `${q} ${bad.join('; ')}`); }
+  const p = await open(), t = id => p.getAttribute(id, 'title'); ok(await t('#b-pred') === 'PRED: shows where she will be. Cycles off, track, what-if (P)', await t('#b-pred')); await p.click('#b-pred'); ok((await t('#b-pred')).startsWith('PRED+IF: '), 'its word changed'); ok(await p.getAttribute('#b-pred', 'aria-keyshortcuts') === 'P', 'aria-keyshortcuts');
+});
+probe('P4-06', 'the ? sheet has the keys of the console in use: the yacht’s are not the Spirit’s', async open => {
+  const y = await open('?scenario=trials&ship=my50'), s = await open('?scenario=trials&ship=spirit'); await y.keyboard.press('?'); await s.click('#b-help'); const a = await sheetKeys(y), b = await sheetKeys(s); ok(a !== b && /Throttles/.test(a) && /Port pod/.test(b), `${a} | ${b}`);
+  const t = (await pose(y)).t; await y.waitForTimeout(600); ok((await pose(y)).t === t, 'she runs on behind it'); await y.keyboard.press('x'); ok(await y.evaluate(() => document.getElementById('help').open), 'a key went through'); await y.keyboard.press('Escape'); ok(!await y.evaluate(() => document.getElementById('help').open), 'Esc'); await y.waitForFunction(() => !globalThis.__azb.S.paused, null, { timeout: 3000 });
+  await s.click('#help-x'); ok(await s.evaluate(() => document.activeElement.id === 'b-help'), 'the focus went back'); await s.click('#b-help'); await s.mouse.click(5, 5); ok(!await s.evaluate(() => document.getElementById('help').open), 'a click beside it');
+});
+probe('P4-06', 'the sheet lists every key a console answers to, and no other', async open => {
+  for (const q of ['trials&ship=my50', 'trials&ship=spirit', 'ice', 'escort', 'dp', 'trials&ship=hsc', 'trials&ship=kcs', 'trials&ship=rotor-tug']) { const p = await open(`?scenario=${q}`); await p.evaluate(() => { globalThis.__azb.S.paused = true; }); await p.click('#b-help'); const said = await p.evaluate(() => [...[...document.querySelectorAll('#help-body h3')].find(h => /^Keys for the/.test(h.textContent)).nextElementSibling.querySelectorAll('kbd')].map(k => k.textContent)); await p.keyboard.press('Escape');
+    ok(said.length > 5, `${q}: ${said}`); const kinds = new Set(said); ok(kinds.size === said.length, `${q}: twice ${said}`);
+    if (await p.evaluate(() => !document.getElementById('st-gen').hidden)) for (const k of 'abcdefghijklmnopqrstuvwxyz123') { const took = await p.evaluate(k => { const e = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }); if (/[pvhf]/.test(k)) return null; document.body.dispatchEvent(e); dispatchEvent(new KeyboardEvent('keyup', { key: k })); return e.defaultPrevented; }, k); if (took !== null && (!/[crm]/.test(k) || !took)) ok(took === kinds.has(k.toUpperCase()), `${q}: ${k} ${took}`); } }
+});
+probe('P4-06', 'a console new to the player says its keys once; the three hints come one at a time, and never again', async open => {
+  const p = await open('?scenario=trials&ship=my50', { hints: true }); await p.waitForFunction(() => /^Keys for this ship: W S throttles ahead, astern/.test(document.getElementById('toast-text').textContent), null, { timeout: 15000 }); await p.click('#toast-act'); ok(await p.evaluate(() => document.getElementById('help').open), 'ALL KEYS'); await p.keyboard.press('Escape');
+  await run(p, 50); await p.waitForFunction(() => /^The outlines ahead/.test(document.getElementById('toast-text').textContent) && !document.getElementById('toast').hidden, null, { timeout: 15000 }); ok(await p.evaluate(() => document.getElementById('b-pred').classList.contains('hinted')), 'PRED pointed at'); await p.evaluate(() => { document.getElementById('toast').hidden = true; });
+  await p.waitForFunction(() => /^MENU has more/.test(document.getElementById('toast-text').textContent), null, { timeout: 15000 }); await p.reload(); await p.waitForFunction(() => globalThis.__azb?.S.rt); await run(p, 60); await p.waitForTimeout(3500); ok(!await p.isVisible('#toast'), await toastText(p));
+  const q = await open('?scenario=trials&ship=my50', { hints: true, touch: true, vp: PHONE }); await q.waitForFunction(() => /^Drag a lever/.test(document.getElementById('toast-text').textContent), null, { timeout: 15000 }); await q.click('#toast-x'); await run(q, 60); await q.waitForTimeout(3000); ok(!await q.isVisible('#toast'), 'closed by its ×, and still another came');
+});
+probe('P4-06', 'a readout says what it is: at the mouse, and under a finger held on it', async open => {
+  const p = await open(); await p.hover('#r-long'); await p.waitForSelector('#gloss:not([hidden])'); ok(/^LONG Fore-and-aft speed, in m\/s/.test(await p.textContent('#gloss')), await p.textContent('#gloss')); await p.keyboard.press('Escape'); ok(!await p.isVisible('#gloss'), 'Esc');
+  const q = await open('', { touch: true, vp: PHONE }), f = await finger(q), b = await q.locator('#r-rot').boundingBox(), was = await q.getAttribute('#hud', 'aria-expanded'); await f.tap(b.x + 8, b.y + 8, 700); await q.waitForSelector('#gloss:not([hidden])'); ok(/^ROT Rate of turn/.test(await q.textContent('#gloss')), 'ROT'); ok(await q.getAttribute('#hud', 'aria-expanded') === was, 'the hold opened the readouts');
+  await f.tap(b.x + 8, b.y + 8); await q.waitForTimeout(200); ok(await q.getAttribute('#hud', 'aria-expanded') !== was && !await q.isVisible('#gloss'), 'a tap');
 });
 
 // ---------------------------------------------------------------- run them, a few pages at a time

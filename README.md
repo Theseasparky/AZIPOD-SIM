@@ -81,7 +81,8 @@ On a phone or tablet, drag the levers and wheels on screen by their handles (a d
 
 - **Azipod ships:** `A` `D` turn the left pod, `W` `S` set its power; `J` `L` and `I` `K` do the same for the right pod; `Q` `E` push the bow sideways.
 - **Cargo ships and lever ships:** `W` `S` faster or slower, `A` `D` steer, `X` stop the engine, `M` centre the rudder.
-- **Everywhere:** the arrow keys steer and set the power, `Space` pauses, `Esc` closes what is open; `V` switches between chart, split screen and 3D; `C` changes the 3D camera; `H` turns the chart with the ship.
+- **Everywhere:** the arrow keys steer and set the power, `Space` pauses, `R` restarts, `Esc` closes what is open; `V` switches between chart, split screen and 3D; `C` changes the 3D camera; `H` turns the chart with the ship.
+- **`?`** (the key, or the button) lists the keys of the ship you are on, and says what every button and readout means.
 
 ## What's new
 

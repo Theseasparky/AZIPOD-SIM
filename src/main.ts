@@ -10,6 +10,7 @@ import { AisMap, computeAis } from './ui/ais';
 import { initChips, restartUpFront } from './ui/chips';
 import { drawFold, folded, initFold } from './ui/fold';
 import { atBerth, initEndCard, resetEnd, updateEnd } from './ui/endcard';
+import { consoleUp, helpOpen, initHelp, nameChip, nameChips, openHelp, tickHints } from './ui/help';
 import { cancelReplay, clearTape, initReplay, openReplay, record, rewind } from './ui/replay';
 import { contactText, landing, touchText, worst } from './outcome';
 import { drawGoal, hideGoal, initGoal, showGoal } from './ui/goal';
@@ -21,11 +22,11 @@ import { addShipFenderAt, clearShipFenders, cycleShipFenderSize, loadShipFenders
 import { SPEEDS_KN, pick as startPick, saveStart, savedStart } from './ui/startpick';
 import { initLockPanel, updateLockPanel } from './ui/lockpanel';
 import { initBridgePanel, updateBridgePanel } from './ui/bridgepanel';
-import { exerciseOver, initGuide, resetGuide, updateGuide } from './ui/guide';
+import { exerciseOn, exerciseOver, initGuide, resetGuide, updateGuide } from './ui/guide';
 import type { Exercise } from './guide/types';
 import { displacement, nearestBerth, type BerthSpec } from './physics/berths';
 import { IceState } from './physics/ice';
-import { HeelGauge, buildDpStation, buildJetStation, buildStation, buildTugStation, initialOrders, Station } from './ui/stations';
+import { HeelGauge, buildDpStation, buildJetStation, buildStation, buildTugStation, initialOrders, Station, POD_ROWS } from './ui/stations';
 import { buildHull, setHull } from './physics/contact';
 import { AZ_LIMIT, makeState, thrusterWeak, wrap } from './physics/sim';
 import { DT, LeverMode, Runtime } from './physics/runtime';
@@ -138,7 +139,7 @@ function loadScenario(sc: Scenario, at?: { n: number; e: number; psi: number; kn
   resetGuide();
   ($('bt') as HTMLInputElement).value = '0';
   setLever('twin');
-  mountStation(); crashStop = false; setAzLimit();
+  mountStation(); consoleUp(); crashStop = false; setAzLimit();
   buildLines(); buildTugs(); renderBerthPicker();
   D.initParticles();
   if (shipChanged) renderModel(S.rt.model.h);
@@ -1108,7 +1109,7 @@ function showSpeed() {
   const b = $('b-speed'), v = SPEEDS[S.speedIdx];
   b.textContent = speedText(v, pace.slow);
   b.classList.toggle('slow', pace.slow !== null);
-  b.setAttribute('aria-label', `${b.textContent} speed of time${pace.slow === null ? '' : ', this device cannot run it faster'}`);
+  nameChip('b-speed', pace.slow === null ? '' : 'This device cannot run it faster');
 }
 function syncButtons() {
   const tog = (id: string, on: boolean) => { const b = $(id); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); };
@@ -1125,6 +1126,7 @@ function syncButtons() {
   showSpeed();
   $('b-hdg').setAttribute('aria-pressed', String(S.rt?.dp.hdgHold ?? false));
   $('b-pos').setAttribute('aria-pressed', String(S.rt?.dp.posHold ?? false));
+  nameChips();
 }
 $('b-pred').onclick = () => { S.pred.mode = ((S.pred.mode + 1) % 3) as 0 | 1 | 2; S.pred.tracks = []; syncButtons(); };
 // following her somewhere off the middle, after a zoom: the first press brings her back to it
@@ -1146,6 +1148,7 @@ $('b-pause').onclick = togglePause;
 const restart = () => { void openScenario(S.sc); };
 $('b-restart').onclick = restart;
 $('b-rewind').onclick = openReplay;
+initHelp({ rows: () => station?.rows ?? POD_ROWS, changed: () => syncButtons() });
 initReplay({ console: () => station?.save?.() ?? null, restored: onRewound, opened: () => { onlyPanel(null); syncButtons(); }, closed: syncButtons });
 let askedAt = -Infinity;
 /** The key sits among the keys that steer: with a run worth keeping behind her, a slip only asks. */
@@ -1216,9 +1219,10 @@ const keyClass = (t: EventTarget | null): KeyClass => {
   return 'none';
 };
 /** Something is open over the bridge: the keys belong to it. */
-const modalOpen = () => welcomeOpen() || !$('sheet').hidden || !$('start-bar').hidden;
+const modalOpen = () => welcomeOpen() || helpOpen() || !$('sheet').hidden || !$('start-bar').hidden;
 /** Esc: the topmost thing that can be closed. The first-run card has to be answered. */
 function closeTopmost() {
+  if (helpOpen()) return;                                 // the browser closes it
   if (welcomeOpen()) return;                              // it closes itself, for those who have read it before
   if (!$('sheet').hidden) dismissSheet();
   else if (startPick.on) closeStartPick();
@@ -1230,7 +1234,7 @@ const ONE_SHOT: Record<string, () => void> = {
   ' ': togglePause, x: zeroAll, m: () => { if (!station) $('b-mode').click(); },
   p: () => $('b-pred').click(), h: () => $('b-view').click(), v: () => $('b-3d').click(), f: () => $('b-follow').click(),
   c: () => { if (S.disp.view !== '2d') $('b-cam').click(); },
-  r: restartKey, '[': () => setSpeed(S.speedIdx - 1), ']': () => setSpeed(S.speedIdx + 1),
+  r: restartKey, '?': openHelp, '[': () => setSpeed(S.speedIdx - 1), ']': () => setSpeed(S.speedIdx + 1),
 };
 /** Keys that work the Azipod levers for as long as they are held; the other consoles have their own. */
 const HELD = new Set(['w', 'a', 's', 'd', 'i', 'j', 'k', 'l', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']);
@@ -1587,7 +1591,7 @@ function frame(now: number) {
   if (station && !folded()) station.draw();
   else { for (const d of dials) d.draw(); for (const l of levers) l.draw(); }
   slowT -= dtReal;
-  if (slowT <= 0) { slowT = 0.1; updateHud(); updateEnd(); drawGoal(); updateLinesPanel(); updateTugsPanel(); updateAnchorPanel(); updateLockPanel(); updateBridgePanel(); updateGuide(); updateDamage(); if (S.rt.traffic.length) computeAis(); }
+  if (slowT <= 0) { slowT = 0.1; updateHud(); updateEnd(); drawGoal(); tickHints(CAPTURE || modalOpen() || !!editMode || exerciseOn() || ff.left > 0); updateLinesPanel(); updateTugsPanel(); updateAnchorPanel(); updateLockPanel(); updateBridgePanel(); updateGuide(); updateDamage(); if (S.rt.traffic.length) computeAis(); }
   if (S.rt.traffic.length && !$('ais').hidden && $('ais-head').getAttribute('aria-expanded') === 'true') aisMap.draw();
   // adaptive resolution: if frames run long for 2 s, render at a lower pixel density
   frameEma += (performance.now() - t0 - frameEma) * 0.05;
