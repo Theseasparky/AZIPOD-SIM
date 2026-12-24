@@ -14,7 +14,11 @@ const calm: Env = { windSpeed: 0, windFrom: 0, gusts: false, current: () => [0, 
 const model = new Model(SHIP, Infinity);
 const still = { V: 0, from: 0 };
 let pass = 0;
+// SHARD=k/n runs every nth test from the kth on (0-based), so that n shards can run side by side
+const [shard, shards] = (process.env.SHARD ?? '0/1').split('/').map(Number);
+let nth = 0;
 const test = (name: string, fn: () => void) => {
+  if (nth++ % shards !== shard) return;
   try { fn(); pass++; console.log('  ok  ', name); }
   catch (e) { console.log('  FAIL', name, '\n       ', (e as Error).message); process.exitCode = 1; }
 };
@@ -586,18 +590,25 @@ import { engines, helm, primeRunning } from '../src/physics/pilot';
     const n = st.pods[0].rpm, [lo, hi] = VL.pods[0].shaft!.engine.barred!;
     assert.ok(n < lo || n > hi, `rpm ${n}`);
   });
-  test('STOP from sea speed: the load-down programme brings her to manoeuvring full on fuel before the fuel comes off', () => {
-    const a = go(VL.vmaxKn, 1, c => engines(VL, c, 0), 60);
-    assert.ok(a.st.pods[0].rpm > 0.85, `rpm after 60 s ${a.st.pods[0].rpm.toFixed(2)}`);
-    assert.ok(a.st.pods[0].eng!.mode === 'run' && a.out.msg[0] === 'STOP · LOAD-DOWN', `${a.st.pods[0].eng!.mode} ${a.out.msg[0]}`);
-    const b = go(VL.vmaxKn, 1, c => engines(VL, c, 0), 900);
-    assert.ok(b.st.pods[0].eng!.mode === 'stop', `mode after 15 min ${b.st.pods[0].eng!.mode}`);
+  test('STOP and astern take the fuel off at once from any speed, and the shaft windmills', () => {
+    for (const [kn, n] of [[VL.vmaxKn, 1], [8, 0.6]]) for (const order of [0, -0.8]) {
+      const a = go(kn, n, c => engines(VL, c, order), 1).st.pods[0].eng!;
+      assert.ok(a.mode === 'stop' && a.q === 0, `${order} from ${n}: ${a.mode}, torque ${a.q}`);
+    }
+    const pan = SHIPS.panamax, st = makeState(pan, 0, 0, 0, pan.vmaxKn), out = emptyStatus(1); primeRunning(pan, st, 1);
+    const c: Cmd = { pods: [{ alpha: 0, rpm: 0 }], bt: 0 };
+    for (let t = 0; t < 10; t += 0.1) updateActuators(pan, st, c, 0.1, out);
+    assert.ok(out.msg[0] === 'STOP · SHAFT TURNING' && st.pods[0].rpm > 0.05, `${out.msg[0]} at ${st.pods[0].rpm.toFixed(2)}`);
   });
-  test('STOP from manoeuvring speeds and astern from sea speed still take the fuel off at once', () => {
-    const a = go(8, 0.6, c => engines(VL, c, 0), 1);
-    assert.ok(a.st.pods[0].eng!.mode === 'stop', `stop from 0.6: ${a.st.pods[0].eng!.mode}`);
-    const b = go(VL.vmaxKn, 1, c => engines(VL, c, -0.8), 1);
-    assert.ok(b.st.pods[0].eng!.mode !== 'run', `astern from sea: ${b.st.pods[0].eng!.mode}`);
+  test('load programme: slow between ahead steps above 80 % rpm, and CANCEL LIMITS lifts it', () => {
+    const at = (from: number, order: number, cancelLimits: boolean, T: number) => {
+      const st = makeState(VL, 0, 0, 0, VL.vmaxKn); primeRunning(VL, st, from);
+      const c: Cmd = { pods: [{ alpha: 0, rpm: order, cancelLimits }], bt: 0 };
+      for (let t = 0; t < T; t += 0.1) updateActuators(VL, st, c, 0.1);
+      return st.pods[0].eng!.target;
+    };
+    assert.ok(at(1, 0.5, false, 30) > 0.9 && at(1, 0.5, true, 30) < 0.7, `down ${at(1, 0.5, false, 30).toFixed(2)}, lifted ${at(1, 0.5, true, 30).toFixed(2)}`);
+    assert.ok(at(0.7, 1, false, 30) < 0.85 && at(0.7, 1, true, 30) > 0.99, `up ${at(0.7, 1, false, 30).toFixed(2)}, lifted ${at(0.7, 1, true, 30).toFixed(2)}`);
   });
   test('starting air below the minimum receiver pressure: no start, the engine room says so', () => {
     const { out, st } = go(0, 0, c => engines(VL, c, 0.3), 0.2);
@@ -1847,8 +1858,8 @@ console.log('lines on both sides');
     for (let n = -sp.LOA; n <= sp.LOA; n += 15) bollards.push([n, -half - 1.5], [n, half + 1.5]);
     return { obstacles: [], fenders: [], bollards, depthAt: () => 12, mooringSide: 1 as const };
   };
+  setShip('superyacht'); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
   test('lines can be rigged on port, starboard or both; a side with lines fast cannot be given up', () => {
-    setShip('superyacht'); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
     const rt = new Runtime(ACTIVE, makeState(ACTIVE, 0, 0, 0, 0), idle(ACTIVE.pods.length), calm, slip(ACTIVE));
     assert.equal(rt.lines.length, 6); assert.equal(rt.linesRigged, 1);
     assert.ok(rt.passLine(0), 'starboard head line ashore');

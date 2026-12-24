@@ -29,7 +29,10 @@ export interface ShipState {
   sbt?: number;               // stern tunnel thruster, −1..1 (+ pushes the stern to starboard)
 }
 export type LeverMode = 'twin' | 'indep';
-export interface PodCmd { alpha: number; rpm: number; pitch?: number; bucket?: number }
+export interface PodCmd {
+  alpha: number; rpm: number; pitch?: number; bucket?: number;
+  cancelLimits?: boolean;     // the bridge has lifted the engine's load programme (direct-reversing engines)
+}
 export interface Command { pods: PodCmd[]; bt: number; sbt?: number; mode?: LeverMode }
 
 export { isPod, unitAxis };
@@ -451,7 +454,7 @@ function stepShaft(spec: ShipSpec, ps: PodSpec, p: PodState, c: PodCmd, st: Ship
   const pitch = p.pitch ?? 1, nr = p.rpm * e.n, dn = 0.002 * e.n;
   const Qh = propTorque(pr, nr, Va, pitch);
   const dQ = (propTorque(pr, nr + dn, Va, pitch) - Qh) / dn;
-  p.rpm = stepEngine(e, p.eng, p.rpm, demand, Qh, dQ, dt, lim);
+  p.rpm = stepEngine(e, p.eng, p.rpm, demand, Qh, dQ, dt, lim, c.cancelLimits);
   if (out) {
     out.msg[i] = p.eng.msg; out.rpmLimit[i] = lim; out.revBlocked[i] = false; out.split[i] = false;
     out.podPower[i] = Math.abs(2 * Math.PI * nr * Qh);

@@ -352,7 +352,7 @@ export function buildStation(host: HTMLElement): Station {
   // buttons
   const bc = cell('', '', 'btns');
   const programme = units.some(([p]) => p.shaft!.prop.cpp?.program);
-  bc.innerHTML = `<button class="cb warn" data-a="stop">${cpp ? 'ZERO PITCH' : 'STOP'}</button><button class="cb" data-a="mid">MIDSHIPS</button>${cpp && !programme ? '<button class="cb" data-a="comb">CONST RPM</button>' : ''}${SHIP.rotors ? '<button class="cb on" data-a="rotor">ROTORS ON</button>' : ''}`;
+  bc.innerHTML = `<button class="cb warn" data-a="stop">${cpp ? 'ZERO PITCH' : 'STOP'}</button><button class="cb" data-a="mid">MIDSHIPS</button>${cpp && !programme ? '<button class="cb" data-a="comb">CONST RPM</button>' : ''}${telegraph ? '<button class="cb" data-a="limits" aria-pressed="false" title="Lifts the engine load programme: above 80 % rpm she then answers an ahead order in seconds, not minutes">CANCEL LIMITS</button>' : ''}${SHIP.rotors ? '<button class="cb on" data-a="rotor">ROTORS ON</button>' : ''}`;
   const rotB = bc.querySelector('[data-a=rotor]') as HTMLButtonElement | null;
   if (rotB) rotB.onclick = () => { const m = S.rt.model; m.rotorsOn = !m.rotorsOn; rotB.textContent = m.rotorsOn ? 'ROTORS ON' : 'ROTORS OFF'; rotB.classList.toggle('on', m.rotorsOn); uiTick('detent'); };
   const combB = bc.querySelector('[data-a=comb]') as HTMLButtonElement | null;
@@ -363,6 +363,9 @@ export function buildStation(host: HTMLElement): Station {
       for (const [p, i] of units) if (p.shaft!.prop.cpp) S.cmd.pods[i].rpm = combinatorRpm(S.cmd.pods[i].pitch ?? 0);
     };
   }
+  const limB = bc.querySelector('[data-a=limits]') as HTMLButtonElement | null;
+  const lifted = () => units.some(([, i]) => S.cmd.pods[i].cancelLimits);
+  if (limB) limB.onclick = () => { const on = !lifted(); for (const [, i] of units) S.cmd.pods[i].cancelLimits = on; uiTick('detent'); };
   const zeroEng = () => { for (const [p, i] of units) { if (p.shaft!.prop.cpp) S.cmd.pods[i].pitch = 0; else S.cmd.pods[i].rpm = 0; } uiTick('detent'); };
   const mid = () => { for (const i of ruddered) S.cmd.pods[i].alpha = 0; uiTick('detent'); };
   (bc.querySelector('[data-a=stop]') as HTMLButtonElement).onclick = zeroEng;
@@ -373,6 +376,7 @@ export function buildStation(host: HTMLElement): Station {
     root: host,
     draw() { for (const c of canvases) c.draw(); },
     update() {
+      if (limB) { const on = lifted(); if (limB.classList.contains('on') !== on) { limB.classList.toggle('on', on); limB.setAttribute('aria-pressed', String(on)); } }
       const rows: string[] = [];
       for (const [p, i] of units) {
         const e = p.shaft!.engine, es = S.rt.state.pods[i].eng, msg = S.rt.status.msg[i] || (es?.mode === 'run' ? 'RUNNING' : es?.mode === 'stop' ? 'STOPPED' : '');

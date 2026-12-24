@@ -938,7 +938,7 @@ console.log('specialised cards: what the notes on the model say');
     });
   });
 
-  test('ts-reverse: a stop from sea speed runs the load-down programme on fuel; astern cuts the fuel at once', () => {
+  test('ts-reverse: a stop and an astern order both cut the fuel at once from sea speed, and the shaft turns on', () => {
     withShip(kv, () => {
       const run = (order: number) => {
         const st = makeState(kv, 0, 0, 0, 0.97 * kv.vmaxKn);
@@ -951,13 +951,12 @@ console.log('specialised cards: what the notes on the model say');
         for (let t = 0; t < 1; t += DT) rt.step(DT);
         return st;
       };
-      const stop = run(0);
-      assert.equal(stop.pods[0].eng!.mode, 'run');
-      assert.ok(stop.pods[0].eng!.q > 0 && stop.pods[0].rpm > 0.9, `on fuel, rpm ${stop.pods[0].rpm.toFixed(2)}`);
-      const astern = run(-0.8);
-      assert.equal(astern.pods[0].eng!.mode, 'stop');
-      assert.equal(astern.pods[0].eng!.q, 0);
-      assert.ok(astern.pods[0].rpm > 0.5, 'the shaft should still be turning');
+      for (const order of [0, -0.8]) {
+        const st = run(order);
+        assert.equal(st.pods[0].eng!.mode, 'stop');
+        assert.equal(st.pods[0].eng!.q, 0);
+        assert.ok(st.pods[0].rpm > 0.5, 'the shaft should still be turning');
+      }
     });
   });
   test('ts-reverse: the camshaft change runs during the wait: at sea speed the shaft is the long part, at low speed the camshaft is', () => {
