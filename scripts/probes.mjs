@@ -947,6 +947,17 @@ probe('P4-09c', 'bow and stern speeds: no empty readouts while they are off; no 
   ok(!a.some(t => /^(FWD|AFT)/.test(t)) && a.includes('COG —') && a.includes('UKC —'), a.join(' | ')); await p.evaluate(() => document.getElementById('s-latspd').click()); await p.waitForTimeout(400); const b = await cells(); ok(b.some(t => /^FWD .*m\/s$/.test(t)) && b.some(t => /^AFT .*m\/s$/.test(t)), b.join(' | '));
 });
 
+probe('P4-09d', 'ALL ASHORE takes the lines up gently and says so; a boat out of reach is told to come nearer', async open => {
+  const p = await open('?scenario=mbm-thead&ship=my90'), put = g => p.evaluate(g => { const { S } = globalThis.__azb, t = S.berth.target, a = t.psi * Math.PI / 180, o = -(t.side ?? 1) * g; S.paused = true; S.rt.placeAt(t.n - o * Math.sin(a), t.e + o * Math.cos(a), a, 0); }, g);
+  await p.click('#b-lines'); const hint = await p.textContent('#lines-hint');
+  await put(20); await p.click('[data-all][data-m="pass"]'); const far = await p.evaluate(() => [globalThis.__azb.S.rt.alerts[0]?.text, globalThis.__azb.S.rt.lines.filter(l => l.state === 'fast').length]);
+  const seen = await says(p, /^Too far from the dock/); await p.evaluate(() => (document.getElementById('toast').hidden = true)); await p.click('[data-l="0"][data-m="pass"]'); const one = await says(p, /^Too far from the dock/);
+  await p.evaluate(() => [globalThis.__azb.S.cmd, globalThis.__azb.S.rt.state].forEach(c => c.pods.forEach(q => (q.rpm = 0))));      // out of gear
+  await put(2); await p.click('[data-all][data-m="pass"]'); const said = await toastText(p), modes = await p.evaluate(() => globalThis.__azb.S.rt.lines.filter(l => l.state === 'fast').map(l => l.mode));
+  await run(p, 120); const v = await p.evaluate(() => { const r = globalThis.__azb.S.rt; return { touch: Math.max(0, ...r.contactLog.flatMap(e => e.hits.map(h => h.vn))), n: r.contactLog.length }; });
+  ok(/within 8 m of a cleat/.test(hint) && far[1] === 0 && /^Too far from the dock: come within 8 m/.test(far[0]) && seen && one && /taken up gently/.test(said) && modes.length >= 4 && modes.every(m => m === 'auto') && v.n > 0 && v.touch < 0.25, JSON.stringify({ v, modes, far, seen, one, said, hint }));
+});
+
 // ---------------------------------------------------------------- run them, a few pages at a time
 const only = process.env.ONLY?.split(','), list = probes.filter(p => !only || only.some(o => p.id.startsWith(o)));
 let failed = 0, next = 0; const lines = [];

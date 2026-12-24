@@ -6,7 +6,7 @@ import { ContactInfo, Fender, Obstacle, Pt } from './contact';
 import { DepthField, bankEffect, groundingForces, squat, washReflection } from './harbour';
 import { Damage, Hit } from './damage';
 import type { WinchMode } from './mooring';
-import { MooringLine, Tug, LINE, lineMBL, linePull, lineSide, makeLines, makeTugs, passLine, tugEngaged, tugForces, updateTugs, updateWinches } from './mooring';
+import { MooringLine, Tug, LINE, byHand, lineMBL, linePull, lineSide, makeLines, makeTugs, offBollards, passLine, tugEngaged, tugForces, updateTugs, updateWinches } from './mooring';
 import { type Anchor, type Seabed, type WindlassMode, anchorGear, orderAnchor, stepAnchor } from './anchor';
 import { DPState, Est, JOY_RATE_DEAD, JoyInput, allocate, calmEst, deadzone, dpForces, joyFilterT, joyLimits, steadyOrders } from './allocation';
 import { Sensors } from './sensors';
@@ -182,6 +182,13 @@ export class Runtime {
     this.alert(ok ? `${this.lines[i].name} ashore` : `${this.lines[i].name}: no bollard within ${Math.round(this.lines[i].reach ?? LINE.reach)} m`, ok ? 'good' : '');
     return ok;
   }
+  /** Send one line ashore; it lies slack until its winch is given an order. A boat hands hers over: she must be near a cleat. */
+  sendLine(i: number) {
+    if (this.tooFar()) { this.alert(this.far(), ''); return false; }
+    return this.passLine(i);
+  }
+  private tooFar() { return byHand(this.spec.L) && offBollards(this.state, this.lines, this.harbour.bollards) > LINE.toss; }
+  private far() { return `Too far from the dock: ${byHand(this.spec.L) ? `come within ${LINE.toss} m of a cleat` : `her lines reach ${Math.round(this.lines[0]?.reach ?? LINE.reach)} m`}`; }
   letGo(i: number) { const l = this.lines[i]; l.state = 'stowed'; l.T = 0; }
   /** An order to an anchor's windlass: let go, walk out, hold on the brake or heave in. */
   anchor(i: number, mode: WindlassMode) {
@@ -214,19 +221,20 @@ export class Runtime {
   /** Which sides are rigged: −1, +1, or 0 for both. */
   get linesRigged(): -1 | 0 | 1 { const s = new Set(this.lines.map(lineSide)); return s.size === 2 ? 0 : (s.has(-1) ? -1 : 1); }
   /** One order to every line on a side (or on both, side 0): send them all ashore, set every winch, or let them all go.
-   *  Returns how many lines it was carried out for. */
+   *  Lines sent ashore together are taken up gently (automatic tension). Returns how many lines it was carried out for. */
   allLines(side: -1 | 0 | 1, order: 'pass' | 'go' | WinchMode) {
+    if (order === 'pass' && this.tooFar()) { this.alert(this.far(), ''); return 0; }
     let n = 0, missed = 0;
     this.lines.forEach((l, i) => {
       if (side !== 0 && lineSide(l) !== side) return;
       if (order === 'pass') {
         if (l.state === 'fast') return;
-        if (passLine(this.state, l, this.harbour.bollards, this.index, this.harbour.lineZ?.(this.state))) n++; else missed++;
+        if (passLine(this.state, l, this.harbour.bollards, this.index, this.harbour.lineZ?.(this.state))) { l.mode = 'auto'; n++; } else missed++;
       } else if (order === 'go') { if (l.state === 'fast') { this.letGo(i); n++; } }
       else if (l.state === 'fast') { l.mode = order; n++; }
     });
     const where = side === 0 ? 'both sides' : side < 0 ? 'port side' : 'starboard side';
-    if (order === 'pass') this.alert(n ? `${n} line${n > 1 ? 's' : ''} ashore, ${where}${missed ? `; ${missed} with no bollard within ${Math.round(this.lines[0]?.reach ?? LINE.reach)} m` : ''}` : `No bollard within ${Math.round(this.lines[0]?.reach ?? LINE.reach)} m, ${where}`, n ? 'good' : '');
+    if (order === 'pass') this.alert(n ? `${n} line${n > 1 ? 's' : ''} ashore, ${where}${missed ? `; ${missed} with no bollard within ${Math.round(this.lines[0]?.reach ?? LINE.reach)} m` : ''}` : this.far(), n ? 'good' : '');
     else if (order === 'go' && n) this.alert(`All lines let go, ${where}`, '');
     return n;
   }
@@ -482,7 +490,7 @@ export class Runtime {
     }
     for (const a of this.anchors) for (const m of stepAnchor(a, st, this.harbour.depthAt, dt, this.seabed)) this.alert(m, /DRAGGING|PARTED/.test(m) ? 'heavy' : '');
     this.lines.forEach((l, i) => (l.T = this.world.lineT![i]));
-    for (const name of updateWinches(this.lines, dt)) this.alert(`${name} PARTED`, 'heavy');
+    for (const name of updateWinches(this.lines, dt, this.state, this.harbour.bollards)) this.alert(`${name} PARTED`, 'heavy');
     for (const l of this.lines) if (l.state === 'fast' && l.T > 0.8 * lineMBL(l) && st.t % 2 < dt) this.alert(`${l.name} ${linePull(l, l.T)} — near breaking`, 'heavy');
 
     this.logContact(dt);

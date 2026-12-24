@@ -32,7 +32,7 @@ import { HeelGauge, buildDpStation, buildJetStation, buildStation, buildTugStati
 import { buildHull, setHull } from './physics/contact';
 import { AZ_LIMIT, makeState, thrusterWeak, wrap } from './physics/sim';
 import { DT, LeverMode, Runtime } from './physics/runtime';
-import { WinchMode, lineMBL, linePull, lineSide } from './physics/mooring';
+import { byHand, LINE, WinchMode, lineMBL, linePull, lineSide } from './physics/mooring';
 import type { Alt, PredictJob, Track } from './physics/predict';
 import { SCENARIOS, OPEN_WATER, safeStart, startDepthOk, Scenario, berthFor, currentField, currentNow, streamFactor, depthAt, canStart, homeOf, placeFor, suits, navDepthAt, waterOf, type Water } from './scenarios';
 import { TIDE_STAGES, type TideStage } from './physics/levels';
@@ -833,16 +833,19 @@ function buildLines() {
       <div class="btns">${l.state === 'fast'
         ? MODES.map(([m, lab]) => `<button data-l="${i}" data-m="${m}" aria-pressed="${l.mode === m}">${lab}</button>`).join('') + `<button data-l="${i}" data-m="go">LET GO</button>`
         : `<button data-l="${i}" data-m="pass">${l.state === 'parted' ? 'SEND NEW LINE' : 'SEND ASHORE'}</button>`}</div></div>`).join('');
+  const l0 = rt.lines[0];
+  if (l0) $('lines-hint').textContent = `${byHand(SHIP.L) ? `Hand the lines over within ${LINE.toss} m of a cleat.` : `Lines go ashore when the fairlead is within ${Math.round(l0.reach ?? LINE.reach)} m of a bollard.`} AUTO-T takes them up gently and keeps a light pull, HEAVE stalls at ${linePull(l0, LINE.stall * (l0.pull ?? 1))}, the brake renders above ${linePull(l0, LINE.brake * (l0.k ?? 1))}, lines part at ${linePull(l0, lineMBL(l0))}.`;
   box.querySelectorAll<HTMLButtonElement>('button[data-side]').forEach(b => b.onclick = () => {
     if (!S.rt.setMooringSide(+b.dataset.side! as -1 | 0 | 1)) toast('Lines are fast on the other side: let them go first.');
     v3?.build(); buildLines();
   });
   box.querySelectorAll<HTMLButtonElement>('button[data-all]').forEach(b => b.onclick = () => {
-    S.rt.allLines(+b.dataset.all! as -1 | 0 | 1, b.dataset.m as 'pass'); uiTick('step'); buildLines();
+    const n = S.rt.allLines(+b.dataset.all! as -1 | 0 | 1, b.dataset.m as 'pass'); uiTick('step'); buildLines();
+    if (b.dataset.m === 'pass' && (n || !S.rt.lines.some(l => l.state === 'fast'))) toast(!n ? S.rt.alerts[0].text : 'Lines ashore, and being taken up gently. HEAVE / SLACK to adjust, BRAKE to hold her there.');
   });
   box.querySelectorAll<HTMLButtonElement>('button[data-l]').forEach(b => b.onclick = () => {
     const i = +b.dataset.l!, m = b.dataset.m!;
-    if (m === 'pass') S.rt.passLine(i); else if (m === 'go') S.rt.letGo(i); else S.rt.lines[i].mode = m as WinchMode;
+    if (m === 'pass') { if (!S.rt.sendLine(i)) toast(S.rt.alerts[0].text); } else if (m === 'go') S.rt.letGo(i); else S.rt.lines[i].mode = m as WinchMode;
     buildLines();
   });
 }

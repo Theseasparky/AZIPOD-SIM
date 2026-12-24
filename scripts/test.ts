@@ -1950,7 +1950,7 @@ console.log('lines on both sides');
     assert.ok(rt.lines.filter(l => l.fair[1] > 0).every(l => l.state === 'stowed'), 'starboard untouched');
     assert.equal(rt.allLines(0, 'pass'), 6, 'then the six starboard ones');
     assert.equal(rt.allLines(1, 'heave'), 6);
-    assert.ok(rt.lines.filter(l => l.fair[1] > 0).every(l => l.mode === 'heave') && rt.lines.filter(l => l.fair[1] < 0).every(l => l.mode === 'slack'));
+    assert.ok(rt.lines.filter(l => l.fair[1] > 0).every(l => l.mode === 'heave') && rt.lines.filter(l => l.fair[1] < 0).every(l => l.mode === 'auto'), 'sent ashore together, they are taken up');
     assert.equal(rt.allLines(0, 'go'), 12); assert.ok(rt.lines.every(l => l.state === 'stowed'));
   });
   test('centred in a slip: lines from both sides hold her off both walls in a 25 kn beam wind', () => {
@@ -2160,6 +2160,11 @@ console.log('bridges and the tidal stream');
   });
 }
 
+import { byHand } from '../src/physics/mooring';
+import { suits } from '../src/scenarios';
+import { targetFor } from '../src/ui/berthpicker';
+import { ensureScenario } from '../src/scenes/loaders';
+for (const sc of SCENARIOS) if (['my40', 'my50', 'my90'].some(id => suits(sc, SHIPS[id]))) await ensureScenario(sc);
 console.log('small craft at a berth');
 {
   const boat = (id: string, e0: number, v = 0) => {
@@ -2175,6 +2180,33 @@ console.log('small craft at a berth');
     let back = 0, touched = false;
     for (let i = 0; i < 20 * 20; i++) { rt.step(); touched ||= rt.ci.points.length > 0; back = Math.max(back, -st.v); }
     assert.ok(touched && back < 0.17 && st.e < 0.2, `touched ${touched}, off at ${back.toFixed(2)} m/s, ${st.e.toFixed(2)} m`);
+  });
+  test('50 ft yacht: her lines are handed over by hand: ashore from 3 m off, not from 12 m; a line sent alone lies slack', () => {
+    const far = boat('my50', 12).rt; let said = ''; far.alert = (m: string) => { said = m; };
+    assert.equal(far.allLines(0, 'pass'), 0); assert.match(said, /^Too far from the dock: come within 8 m of a cleat$/);
+    assert.equal(far.sendLine(0), false); assert.ok(far.lines.every(l => l.state === 'stowed'));
+    const near = boat('my50', 3).rt; assert.ok(near.sendLine(0)); assert.equal(near.lines[0].mode, 'slack');
+    assert.ok(near.allLines(0, 'pass') >= 3); assert.equal(near.lines[1].mode, 'auto'); assert.equal(near.lines[0].mode, 'slack', 'the one ashore already keeps its order');
+  });
+  test('every place for boats: lying at her own berth, she gets her lines ashore', () => {
+    let n = 0;
+    for (const sc of SCENARIOS) for (const id of ['my40', 'my50', 'my90']) {
+      const sp = SHIPS[id]; if (!suits(sc, sp) || !byHand(sp.L)) continue;
+      setShip(id); setHull(buildHull(sp.L, sp.B, sp.xg, sp.LOA));
+      if (sc.berthFace) sc.berth = berthFor(sc, sp.B, 0); else if (sc.pose) { const p = sc.pose(sp); sc.berth = { n: p.n, e: p.e, psi: p.psi }; sc.mooringSide = p.side ?? sc.mooringSide; }
+      const tg = targetFor(sc); if (!tg) continue;
+      const rt = new Runtime(sp, makeState(sp, tg.n, tg.e, tg.psi * DEG, 0), { pods: sp.pods.map(() => ({ alpha: 0, rpm: 0 })), bt: 0 }, calm, { ...harbourOf(sc), mooringSide: (tg.side || sc.mooringSide || 1) as 1 });
+      if (sc.linesBoth) rt.setMooringSide(0);
+      assert.ok(rt.allLines(0, 'pass') >= 2, `${sc.id}, ${id}`); n++;
+    }
+    assert.ok(n >= 40, `${n} berths`);
+  });
+  for (const id of ['my50', 'spirit']) test(`${id}: ALL ASHORE from ${id === 'spirit' ? 10 : 3} m off brings her alongside by itself, and softly`, () => {
+    const { rt, st } = boat(id, id === 'spirit' ? 10 : 3); let v = 0, touch = 0;
+    assert.ok(rt.allLines(0, 'pass') >= 4);
+    for (let i = 0; i < 400 * 20; i++) { rt.step(); if (!touch && rt.ci.points.length) touch = st.v; v = Math.max(v, st.v); }
+    assert.ok(touch > 0 && touch < 0.25 && v < 0.3, `touched at ${touch.toFixed(2)} m/s, at most ${v.toFixed(2)}`);
+    assert.ok(rt.lines.every(l => l.state !== 'parted'));
   });
   for (const mode of ['heave', 'auto'] as const) test(`50 ft yacht: ALL ASHORE, then ${mode.toUpperCase()}: the lines turn her at under 60°/min, she swings flat onto the quay at under 120, and no line comes near breaking`, () => {
     const { rt, st } = boat('my50', 2);

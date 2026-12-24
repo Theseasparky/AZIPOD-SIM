@@ -30,6 +30,8 @@ export const LINE = {
   auto: 1.0e5,       // auto-tension target [N]
   heave: 0.3,        // heave / pay-out speed [m/s]
   reach: 60,         // max fairlead–bollard distance to get a line ashore [m]
+  ease: 0.1,         // automatic tension stops heaving while she closes the bollard faster than this [m/s], so she lands softly
+  toss: 8,           // a boat's line goes ashore by hand: she must be this near a cleat [m]
 };
 
 /** A small craft's lines (Lpp under 80 m) against a ship's: with a ship's 16 t winches heaving at 0.3 m/s, a 25 t
@@ -38,6 +40,9 @@ export const LINE = {
  *  by hand: 70 kg at 0.12 m/s.
  *  No reference found for these rules; the ships' own figures are untouched. */
 export const smallGear = (L: number) => { const f = Math.min(1, L / 80); return { k: f ** 1.5, pull: f ** 3, speed: Math.sqrt(f) }; };
+
+/** A boat: no line-throwing gear or shore gang, somebody aboard hands the lines over (Lpp in m). */
+export const byHand = (L: number) => L < 28;
 
 /** Breaking load of this line [N]. */
 export const lineMBL = (l: MooringLine) => LINE.MBL * (l.k ?? 1);
@@ -146,8 +151,17 @@ export function lineForces(st: ShipState, lines: MooringLine[], bollards: Pt[], 
   return { X, Y, N };
 }
 
+/** How fast a fast line's fairlead closes its bollard [m/s]. */
+function closing(st: ShipState, l: MooringLine, bollards: Pt[]) {
+  const c = Math.cos(st.psi), s = Math.sin(st.psi), [fn, fe] = fairWorld(st, l.fair), [bn, be] = bollards[l.bollard], dn = bn - fn, de = be - fe;
+  return ((c * st.u - s * st.v - st.r * (fe - st.e)) * dn + (s * st.u + c * st.v + st.r * (fn - st.n)) * de) / (Math.hypot(dn, de) || 1e-6);
+}
+/** From her nearest fairlead to a bollard [m]. */
+export const offBollards = (st: ShipState, lines: MooringLine[], bollards: Pt[]) =>
+  Math.min(...lines.map(l => { const [n, e] = fairWorld(st, l.fair); return bollards.reduce((a, b) => Math.min(a, Math.hypot(b[0] - n, b[1] - e)), Infinity); }));
+
 /** Winch behaviour per step. Returns names of lines that parted. */
-export function updateWinches(lines: MooringLine[], dt: number): string[] {
+export function updateWinches(lines: MooringLine[], dt: number, st?: ShipState, bollards?: Pt[]): string[] {
   const parted: string[] = [];
   for (const l of lines) {
     if (l.state !== 'fast') continue;
@@ -157,7 +171,7 @@ export function updateWinches(lines: MooringLine[], dt: number): string[] {
     if (l.mode === 'heave' && H < LINE.stall) l.L0 = Math.max(4, l.L0 - LINE.heave * (l.speed ?? 1) * dt);
     else if (l.mode === 'slack') l.L0 += LINE.heave * 1.5 * (l.T > 0 ? 1 : l.speed ?? 1) * dt;   // it runs free if it bears
     else if (l.mode === 'auto') {
-      if (H < LINE.auto * 0.8) l.L0 = Math.max(4, l.L0 - LINE.heave * (l.speed ?? 1) * dt);
+      if (H < LINE.auto * 0.8 && !(st && bollards && closing(st, l, bollards) > LINE.ease)) l.L0 = Math.max(4, l.L0 - LINE.heave * (l.speed ?? 1) * dt);
       else if (H > LINE.auto * 1.4) l.L0 += LINE.heave * dt;
     }
     // brake renders (slips) above holding load in every mode
