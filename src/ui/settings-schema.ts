@@ -9,6 +9,7 @@ import { S } from './state';
 type Disp = typeof S.disp;
 export interface Settings {
   ship: string | null;
+  headUp: boolean;
   traffic: typeof S.traffic.level;
   aisOpen: boolean;
   disp: Partial<Disp>;
@@ -49,8 +50,8 @@ function pickFields<T extends object>(raw: unknown, checks: { [K in keyof T]: Ch
 
 export function sanitizeSettings(raw: unknown): Partial<Settings> {
   if (!isObject(raw)) return {};
-  const out: Partial<Settings> = pickFields<Pick<Settings, 'traffic' | 'aisOpen' | 'sens'>>(raw, {
-    traffic: oneOf('off', 'light', 'busy'), aisOpen: bool, sens: oneOf('ideal', 'real', 'ais'),
+  const out: Partial<Settings> = pickFields<Pick<Settings, 'traffic' | 'aisOpen' | 'sens' | 'headUp'>>(raw, {
+    traffic: oneOf('off', 'light', 'busy'), aisOpen: bool, headUp: bool, sens: oneOf('ideal', 'real', 'ais'),
   });
   if (hasShip(raw.ship)) out.ship = raw.ship;
   if (isObject(raw.disp)) out.disp = pickFields<Disp>(raw.disp, DISP);

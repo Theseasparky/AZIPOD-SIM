@@ -18,13 +18,17 @@ export const welcomeOpen = () => dialog.open;
 /** The easy practice: deep open water, nothing to hit, and a small ship that answers at once. */
 export const EASY = { scenario: 'trials', ship: 'my50' };
 
-export type Way = 'easy' | 'free';
-/** Show the welcome and call `go` with the way in that was chosen, and whether to start paused. */
-export function showWelcome(freePlace: string, go: (way: Way, paused: boolean) => void) {
+export type Way = 'easy' | 'free' | 'fresh';
+/** Show the welcome and call `go` with the way in that was chosen, and whether to start paused. `fresh`: she has been
+ *  somewhere before, so free play goes on there, and this is where a fresh start would take her. */
+export function showWelcome(freePlace: string, fresh: string | null, go: (way: Way, paused: boolean) => void) {
   const met = store.get('azb-met') === '1';               // has it been answered here before?
   $('gate-ships').textContent = String(Object.keys(SHIPS).length);
   $('gate-places').textContent = String(SCENARIOS.length);
   $('gate-free-at').textContent = freePlace;
+  $('gate-free-word').textContent = fresh ? 'Resume' : 'Free play';
+  $('gate-fresh').hidden = !fresh; $('gate-fresh-at').textContent = fresh ?? '';
+  $('gate-easy').autofocus = !fresh; $('gate-free').autofocus = !!fresh;
   let done = false;
   const answer = (way: Way) => {
     if (done) return;
@@ -35,6 +39,7 @@ export function showWelcome(freePlace: string, go: (way: Way, paused: boolean) =
   };
   $('gate-easy').onclick = () => answer('easy');
   $('gate-free').onclick = () => answer('free');
+  $('gate-fresh').onclick = () => answer('fresh');
   // Esc (or Back on a phone) is an answer only from somebody who has read it before
   dialog.onkeydown = e => { if (e.key === 'Escape' && !met) e.preventDefault(); };
   dialog.oncancel = e => { if (!met) e.preventDefault(); };

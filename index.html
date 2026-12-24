@@ -237,7 +237,8 @@
       <p>Take the controls of a ship and bring her safely in: <span id="gate-ships">29</span> ships, from harbour tugs to container giants, and <span id="gate-places">48</span> places. Wind, current and shallow water push her about, and a forecast line shows where she is heading.</p>
       <div class="gate-go">
         <button id="gate-easy" class="cb" autofocus>Start the easy practice<small>Open water, 50 ft yacht</small></button>
-        <button id="gate-free" class="cb">Free play<small id="gate-free-at"></small></button>
+        <button id="gate-free" class="cb"><span id="gate-free-word">Free play</span><small id="gate-free-at"></small></button>
+        <button id="gate-fresh" class="cb" hidden>Start fresh<small id="gate-fresh-at"></small></button>
       </div>
       <div class="gate-opts">
         <label class="chk"><input type="checkbox" id="gate-paused" checked /> Start paused</label>
@@ -276,6 +277,7 @@
         <label for="s-cd"><span id="l-cd">Current sets to</span> <output id="o-cd"></output></label><input type="range" id="s-cd" min="0" max="355" step="5" />
         <label for="s-tide" class="tide-row">Tide now <output id="o-tide"></output></label><select id="s-tide" class="tide-row"><option value="hw">High water</option><option value="ebb">Ebbing, half-way down</option><option value="lw">Low water</option><option value="flood">Flooding, half-way up</option></select>
         <label class="chk"><input type="checkbox" id="s-gu" /> Gusts (σ 17 %, 12 s)</label>
+        <button class="cb wide" id="b-link">Copy a link to this place, ship and weather</button>
       </div>
       </details>
       <details class="sec"><summary><h2>Berth</h2></summary>

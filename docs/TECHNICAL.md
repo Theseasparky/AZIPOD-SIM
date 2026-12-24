@@ -122,9 +122,11 @@ A scenario's own gear (and the charted bollards of an area) is kept first and as
 
 ## Deep links
 
-`?scenario=<id>&ship=<id>&view=2d|split|3d&cam=bridge|port|stbd|chase|pods&tod=day|dusk|night&t=<seconds to run on>&zoom=<× the scenario's>`, for example `?scenario=ijm-lock-in&view=3d&cam=chase`.
+`?scenario=<id>&ship=<id>&wind=<kn>@<from>&current=<kn>@<set>&gusts=on|off&tide=hw|ebb|lw|flood&view=2d|split|3d&cam=bridge|port|stbd|chase|pods&tod=day|dusk|night&t=<seconds to run on>&zoom=<× the scenario's>`, for example `?scenario=ijm-lock-in&view=3d&cam=chase`.
 
-`&guide=on[,vectors][,explain][,notips][,nosteps]` turns the training guide on and sets those options (saved like any other change), for example `?scenario=trials&guide=on,vectors`.
+`&guide=on[,vectors][,explain][,notips][,nosteps]` turns the training guide on and sets those options, for example `?scenario=trials&guide=on,vectors`.
+
+Every value is checked (`src/link.ts`); what the app does not know is left out. A link sets things for the visit only: what the player had saved stays saved until the player changes it. The address follows each place and ship that is picked, so a reload comes back to them; Settings → Environment copies a link with the weather as well. Opened without a place in the address, the app goes on at the last one.
 
 ## Damage
 

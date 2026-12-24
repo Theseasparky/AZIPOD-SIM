@@ -3,13 +3,14 @@ import { afterWelcome, forget, forgetAll, initApp, persist, toast } from './app'
 addEventListener('azb-model-failed', e => toast(`Couldn't download the 3D model of ${(e as CustomEvent<string>).detail}, so it is drawn in plain shapes. Check the connection${location.hostname === 'volartech.github.io' ? ', and open SHIPSHAPE from its new address' : ''}.`,
   location.hostname === 'volartech.github.io' ? { label: 'OPEN', run: () => location.assign('https://shipshape.skipjack.app/') } : undefined, 9000));
 import type { View3D } from './view3d/view';
-import { DEG, KN, SHIP, SHIPS, hasShip, propulsionKind, propulsionSummary, setShip, type ShipSpec } from './physics/ship';
+import { DEG, KN, SHIP, SHIPS, propulsionKind, propulsionSummary, setShip, type ShipSpec } from './physics/ship';
 import { Traffic } from './physics/traffic';
 import { TrafficAI, groundVel, makeTraffic } from './physics/aitraffic';
 import { AisMap, computeAis } from './ui/ais';
 import { initChips, restartUpFront } from './ui/chips';
 import { drawFold, folded, initFold } from './ui/fold';
 import { atBerth, initEndCard, resetEnd, updateEnd } from './ui/endcard';
+import { keepOwn, linkTo, readLink, savedLast, saveLast, shipOf, type Weather } from './link';
 import { askOpen, askPlace } from './ui/suit';
 import { consoleUp, helpOpen, initHelp, nameChip, nameChips, openHelp, tickHints } from './ui/help';
 import { cancelReplay, clearTape, initReplay, openReplay, record, rewind } from './ui/replay';
@@ -107,7 +108,7 @@ function loadScenario(sc: Scenario, at?: { n: number; e: number; psi: number; kn
     Object.assign(S.cmd.pods[i], o); st.pods[i].rpm = o.rpm; if (o.pitch !== undefined) st.pods[i].pitch = o.pitch; if (o.bucket !== undefined) st.pods[i].bucket = o.bucket;
   });
   if (SHIP.sternThruster) S.cmd.sbt = 0;
-  Object.assign(S.env, { windKn: sc.windKn, windFrom: sc.windFrom, curKn: sc.currentKn, curSet: sc.currentSet, gusts: sc.gusts });
+  Object.assign(S.env, { windKn: sc.windKn, windFrom: sc.windFrom, curKn: sc.currentKn, curSet: sc.currentSet, gusts: sc.gusts }, asLinked);
   // the tide where the player last put it (high water unless they chose otherwise)
   if (sc.tidalStream && sc.levels) sc.levels.tideT0 = TIDE_STAGES.find(x => x.id === S.env.tide)?.t0 ?? 0;
   // tide, canal and lock: the level where the ship is, and the lock master
@@ -182,14 +183,19 @@ function cancelLoad() {
   openSeq++; toast(`Loading ${loading} was cancelled`);
   loading = ''; pause.drop('load'); syncButtons();
 }
+/** Weather from the link she was opened with, for as long as she stays in its place; and the player's own ship meanwhile. */
+let asLinked: Partial<Weather> | null = null, linkedShip: { own: string | null } | undefined;
+/** The address says where she is. (Some browsers refuse it in a page opened from a file.) */
+const address = (q: string) => { if (location.protocol !== 'file:') try { history.replaceState(null, '', q); } catch { /* it stays as it was */ } };
 const tooShallow = (sp: ShipSpec, at: Scenario) => (at.tugsOnly && !sp.towPoints ? `${at.name} needs a tug` : at.dpOnly && sp.station !== 'dp' ? `${at.name} needs a ship with a DP system` : `The ${sp.name} needs ${sp.T} m; ${at.name} is too shallow`);
 /**
  * Load a scenario, fetching its chart and depth data first if it has any. `ship`: the ship to take (null: the
  * scenario's own; left out: the one in use). A ship that cannot float there goes to a place of her own instead;
  * with `keep: 'place'` (the player picked the place) she stays behind and the scenario's own ship is taken.
+ * `pick: false`: not chosen now (the first place, a restart), so the address and what is saved stay as they are.
  * False when nothing was loaded: the chart did not come, or a later pick took over.
  */
-async function openScenario(sc: Scenario, { at, ship: shipId = S.shipId, keep = 'ship' }: { at?: { n: number; e: number; psi: number; kn: number }; ship?: string | null; keep?: 'ship' | 'place' } = {}) {
+async function openScenario(sc: Scenario, { at, ship: shipId = S.shipId, keep = 'ship', pick = true }: { at?: { n: number; e: number; psi: number; kn: number }; ship?: string | null; keep?: 'ship' | 'place'; pick?: boolean } = {}) {
   const seq = ++openSeq;                                  // a later pick wins over a download still in flight
   const done = () => { if (seq === openSeq) { loading = ''; pause.drop('load'); syncButtons(); } };
   let said = '';
@@ -223,6 +229,7 @@ async function openScenario(sc: Scenario, { at, ship: shipId = S.shipId, keep = 
   }
   done();
   S.shipId = shipId;
+  if (pick) { asLinked = null; linkedShip = undefined; saveLast(sc, shipId); address(linkTo(sc, shipOf(sc, shipId).id)); }
   loadScenario(sc, at);
   if (said) setTimeout(() => toast(said, undefined, 9000), 320);          // after what loading has to say
   countUse(SHIP.id, sc.id);
@@ -1149,7 +1156,7 @@ $('b-zin').onclick = () => zoomTo(S.view.scale * 1.4);
 $('b-zout').onclick = () => zoomTo(S.view.scale / 1.4);
 const togglePause = () => { if (pause.has('place') || pause.has('replay')) return; if (pause.has('user')) pause.drop('user'); else pause.add('user'); syncButtons(); };
 $('b-pause').onclick = togglePause;
-const restart = () => { void openScenario(S.sc); };
+const restart = () => { void openScenario(S.sc, { pick: false }); };
 $('b-restart').onclick = restart;
 $('b-rewind').onclick = openReplay;
 initHelp({ rows: () => station?.rows ?? POD_ROWS, changed: () => syncButtons() });
@@ -1430,6 +1437,12 @@ const syncers = [
   bindRange('s-gi', () => S.pred.intervalIdx, v => (S.pred.intervalIdx = v), syncEnvUI),
   bindRange('s-vec', () => S.disp.vecMin, v => (S.disp.vecMin = v), syncEnvUI),
 ];
+$('b-link').hidden = location.protocol === 'file:';
+$('b-link').onclick = async () => {
+  const url = new URL(linkTo(S.sc, SHIP.id, S.env), location.href).href;
+  try { await navigator.clipboard.writeText(url); toast('Link copied. Whoever opens it starts here, with this ship and this weather.'); }
+  catch { toast(`Copy this link: ${url}`, undefined, 0); }
+};
 // where the tide is now: it moves the tide (and its stream) on to that point at once
 ($('s-tide') as HTMLSelectElement).onchange = e => {
   const id = (e.target as HTMLSelectElement).value as TideStage, st = TIDE_STAGES.find(x => x.id === id);
@@ -1446,7 +1459,7 @@ const syncers = [
 ($('s-latspd') as HTMLInputElement).onchange = e => { S.disp.latSpd = (e.target as HTMLInputElement).checked; };
 $('b-forget').onclick = () => {
   if (!confirm('Reset all settings? Your ship, display choices, own starting places, berth edits and fenders on this device go back to how the app comes.')) return;
-  forgetAll(); location.reload();
+  forgetAll(); address(location.pathname); location.reload();
 };
 // sound & haptics
 const sndIn = $<HTMLInputElement>('s-sound'), volIn = $<HTMLInputElement>('s-vol'), hapIn = $<HTMLInputElement>('s-hap');
@@ -1637,9 +1650,10 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => setT
 new MutationObserver(() => setTimeout(() => { D.readTheme(); drawPosterPlots(); }, 30)).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { last = performance.now(); suspendAudio(); } else back = true; syncWakeLock(); });
 addEventListener('resize', resize);
-const settingsNow = (): Settings => ({ ship: S.shipId, traffic: S.traffic.level, aisOpen: S.traffic.open, disp: { ...S.disp }, sens: S.sensMode, pred: { mode: S.pred.mode, count: S.pred.count, intervalIdx: S.pred.intervalIdx, source: S.pred.source, staticArc: S.pred.staticArc, alts: [...S.pred.alts] } });
+const settingsNow = (): Settings => ({ ship: S.shipId, headUp: S.view.headUp, traffic: S.traffic.level, aisOpen: S.traffic.open, disp: { ...S.disp }, sens: S.sensMode, pred: { mode: S.pred.mode, count: S.pred.count, intervalIdx: S.pred.intervalIdx, source: S.pred.source, staticArc: S.pred.staticArc, alts: [...S.pred.alts] } });
 function applySettings(v: Partial<Settings>) {
   if (v.ship !== undefined) S.shipId = v.ship;
+  if (v.headUp !== undefined) S.view.headUp = v.headUp;
   if (v.traffic) S.traffic.level = v.traffic;
   if (v.aisOpen !== undefined) S.traffic.open = v.aisOpen;
   Object.assign(S.disp, v.disp);
@@ -1650,15 +1664,18 @@ function applySettings(v: Partial<Settings>) {
   showHud();
 }
 const factorySettings = settingsNow();                    // as the app comes, before anything saved is read
-persist('azb-settings', settingsNow, v => applySettings(sanitizeSettings(v)));
+let ownDisp = (d: Settings['disp']) => d;                  // see `lent` below
+persist('azb-settings', () => { const s = settingsNow(); return { ...s, ship: linkedShip ? linkedShip.own : s.ship, disp: ownDisp(s.disp) }; }, v => applySettings(sanitizeSettings(v)));
 persist('azb-menu', () => ({ tab: menu.tab, open: menu.open }),
   v => {
     if (typeof v.open === 'object' && v.open) for (const [k, o] of Object.entries(v.open)) if (typeof o === 'boolean') menu.open[k] = o;
     if (v.tab === 'places' || v.tab === 'settings') menu.tab = v.tab;
   });
 setMenuTab(menu.tab);                                     // also when nothing was saved yet
+const guideNow = () => ({ on: S.guide.on, tips: S.guide.tips, steps: S.guide.steps, vectors: S.guide.vectors, level: S.guide.level, seen: [...S.guide.seen] });
+let ownGuide = (g: ReturnType<typeof guideNow>) => g;
 persist('azb-guide',
-  () => ({ on: S.guide.on, tips: S.guide.tips, steps: S.guide.steps, vectors: S.guide.vectors, level: S.guide.level, seen: [...S.guide.seen] }),
+  () => ownGuide(guideNow()),
   v => {
     const g = S.guide;
     if (typeof v.on === 'boolean') g.on = v.on;
@@ -1670,12 +1687,11 @@ persist('azb-guide',
   });
 D.readTheme();
 resize();
-// deep links: ?scenario=<id>&ship=<id>&view=2d|split|3d&cam=bridge|port|stbd|chase|pods&tod=day|dusk|night
-// &t=<s to run on>&zoom=<× the scenario's>
-const Q = new URLSearchParams(location.search);
-const qShip = Q.get('ship'), qView = Q.get('view'), qCam = Q.get('cam'), qTod = Q.get('tod');
+// deep links: ?scenario=<id>&ship=<id>&wind=<kn>@<from>&current=<kn>@<set>&gusts=on|off&tide=hw|ebb|lw|flood
+// &view=2d|split|3d&cam=bridge|port|stbd|chase|pods&tod=day|dusk|night&t=<s to run on>&zoom=<× the scenario's>
+const link = readLink(location.search);
 // &guide=on[,vectors][,explain][,notips][,nosteps] turns the training guide on for this visit
-const qGuide = Q.get('guide');
+const qGuide = new URLSearchParams(location.search).get('guide'), mine = { ship: S.shipId, disp: { ...S.disp }, guide: guideNow() };
 if (qGuide) {
   const f = new Set(qGuide.split(',')), g = S.guide;
   g.on = true; g.seen.add('intro');
@@ -1690,10 +1706,19 @@ initGuide({
   openMenu: () => { if ($('sheet').hidden) $('b-menu').click(); },
   startExercise,
 });
-if (hasShip(qShip)) S.shipId = qShip;
-if (qView === '2d' || qView === 'split' || qView === '3d') S.disp.view = qView;
-if (qCam && CAMS.some(([c]) => c === qCam)) S.disp.cam = qCam as typeof S.disp.cam;
-if (qTod === 'day' || qTod === 'dusk' || qTod === 'night') { S.disp.palette = qTod; document.documentElement.setAttribute('data-palette', qTod); D.readTheme(); }
+// nothing asked for in the address: on where she was last time
+const lastTime = link.scenario || link.ship || CAPTURE ? null : savedLast();
+const asked = link.scenario ?? lastTime?.sc ?? SCENARIOS[0];
+if (lastTime) S.shipId = lastTime.ship;
+// a place's own ship in a link is only that: the next place brings its own again
+if (link.ship) S.shipId = S.shipId === null && link.ship === shipOf(asked, null).id ? null : link.ship;
+if (link.view) S.disp.view = link.view;
+if (link.cam) S.disp.cam = link.cam;
+if (link.tod) { S.disp.palette = link.tod; document.documentElement.setAttribute('data-palette', link.tod); D.readTheme(); }
+// lent: none of it is saved over what the player had
+asLinked = link.weather;
+if (S.shipId !== mine.ship && !lastTime) linkedShip = { own: mine.ship };
+ownDisp = keepOwn<Settings['disp']>(mine.disp, { ...S.disp }); ownGuide = keepOwn(mine.guide, guideNow());
 /** The controls and the menu show what was read back, or asked for in the address. */
 function syncSettingsUI() {
   uiSyncs.forEach(f => f());
@@ -1706,31 +1731,36 @@ function syncSettingsUI() {
   renderModel(S.rt.model.h);
   syncEnvUI();
 }
+/** As for somebody new: the first place, with its own ship. */
+const startFresh = () => openScenario(SCENARIOS[0], { ship: null });
 async function start() {
   try {
-    const came = await openScenario(asked);
+    const came = await openScenario(asked, { pick: false });
     while (!S.rt) await new Promise(r => setTimeout(r, 50));                  // another place was picked meanwhile: it is on its way
-    const qt = +(Q.get('t') ?? 0), qz = +(Q.get('zoom') ?? 0);
-    if (came && Number.isFinite(qt) && qt > 0) fastForward(Math.min(1800, qt));
-    if (came && Number.isFinite(qz) && qz > 0) zoomTo(S.view.scale * qz);
+    // the address had not said this place and ship (she went on at the last place, or could not float in the one asked for)
+    const from = link.scenario ?? SCENARIOS[0];
+    if (came && linkTo(S.sc, SHIP.id) !== linkTo(from, link.ship ?? shipOf(from, null).id)) { const q = new URLSearchParams(location.search); q.set('scenario', S.sc.id); q.set('ship', SHIP.id); address(`?${q}`); }
+    if (came && link.t) fastForward(link.t);
+    if (came && link.zoom) zoomTo(S.view.scale * link.zoom);
+    if (came && lastTime && welcomeSkipped()) setTimeout(() => toast(`Back at ${asked.name}, with the ${SHIP.name}.`, { label: 'START FRESH', run: () => { void startFresh(); } }, 9000), 400);
     syncSettingsUI();
   } catch (err) {
     // whatever it was, it must not come back on every reload: start again as the app comes
     console.error(err);
-    forget('azb-settings'); applySettings(factorySettings); D.readTheme();
-    await openScenario(SCENARIOS[0]);
+    forget('azb-settings'); forget('azb-last'); applySettings(factorySettings); D.readTheme();
+    await startFresh();
     syncSettingsUI();
     toast('Your saved settings could not be read and were reset.');
   }
 }
-const asked = SCENARIOS.find(s => s.id === Q.get('scenario')) ?? SCENARIOS[0];
 if (welcomeSkipped()) afterWelcome();
 else {
   pause.add('gate');                                      // nothing moves until it is answered
-  showWelcome(`${asked.name}, ${SHIPS[S.shipId ?? asked.ship ?? 'becancour'].name}`, (way, paused) => {
+  showWelcome(`${asked.name}, ${shipOf(asked, S.shipId).name}`, lastTime && (lastTime.sc !== SCENARIOS[0] || lastTime.ship) ? SCENARIOS[0].name : null, (way, paused) => {
     if (paused) pause.add('user'); else pause.drop('user');
     const go = () => { pause.drop('gate'); last = performance.now(); acc = 0; syncButtons(); afterWelcome(); };
     if (way === 'free') go();
+    else if (way === 'fresh') startFresh().then(syncSettingsUI).finally(go);
     else openScenario(SCENARIOS.find(s => s.id === EASY.scenario)!, { ship: EASY.ship }).then(syncSettingsUI).finally(go);
   });
 }

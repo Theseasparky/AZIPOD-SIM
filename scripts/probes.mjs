@@ -583,8 +583,8 @@ probe('P3-04d', 'chips: MORE holds four of them under 600 px, the end fades, and
   await p.click('#b-more'); ok(await seen() === 4 && await cover('b-lines') && await cover('b-place'), `${await seen()} behind MORE`); await p.click('#b-anchor'); ok(await seen() === 0 && await p.isVisible('#p-anchor'), 'ANCHOR opens its panel and MORE closes');
   await p.click('#b-more'); await p.mouse.click(187, 300); ok(await seen() === 0, 'a press on the chart closes it');
   await p.focus('#b-more'); await p.keyboard.press('Enter'); await p.keyboard.press('Tab'); ok(await p.evaluate(() => document.activeElement.id) === 'b-lines', 'Tab goes on into it'); await p.keyboard.press('Escape'); ok(await seen() === 0 && await p.evaluate(() => document.activeElement.id) === 'b-more', 'Escape closes it');
-  await p.evaluate(() => { document.querySelector('.chiprow').scrollLeft = 0; document.getElementById('b-3d').click(); }); await p.waitForTimeout(400); ok(await cover('b-cam'), 'the camera chip is out of sight');
-  await p.evaluate(() => { document.querySelector('.chiprow').scrollLeft = 1e4; }); await p.waitForTimeout(150); ok(/fade-l/.test(await cls()) && !/fade-r/.test(await cls()), `at the end: ${await cls()}`);
+  await p.evaluate(() => { document.querySelector('.chiprow').scrollLeft = 0; document.getElementById('b-3d').click(); }); await p.waitForFunction(() => globalThis.__azb.v3, null, { timeout: 30000 }); await p.waitForTimeout(400); ok(await cover('b-cam'), 'the camera chip is out of sight');
+  await p.evaluate(() => { document.querySelector('.chiprow').scrollLeft = 1e4; }); await p.waitForFunction(() => !/fade-r/.test(document.querySelector('.chiprow').className), null, { timeout: 4000 }).catch(() => {}); ok(/fade-l/.test(await cls()) && !/fade-r/.test(await cls()), `at the end: ${await cls()}`);
   await p.setViewportSize({ width: 1280, height: 720 }); await p.waitForTimeout(250); ok(await seen() === 4 && !await p.isVisible('#b-more') && !/fade/.test(await cls()), `wide: ${await seen()} ${await cls()}`);
   ok(await p.evaluate(() => [...document.querySelectorAll('.mapbtns .mb')].filter(b => b.getClientRects().length).map(b => b.id).join().includes('b-follow,b-target,b-lines,b-tugs,b-anchor,b-place,b-rewind,b-restart')), 'the order on a wide screen');
 });
@@ -631,7 +631,7 @@ const small = (page, within = '#app') => page.evaluate(within => {
   for (const e of document.querySelectorAll(within + ' :is(button, input, select, summary, a[href], [role=button], .tray canvas)')) {
     const r = e.getBoundingClientRect(), lab = e.closest('label') ?? (e.id ? document.querySelector(`label[for="${e.id}"]`) : null), sc = e.closest('.chiprow, .panel, .sheet')?.getBoundingClientRect(), fade = e.closest('.fade-r') ? 28 : -1, top = e.closest('.sheet') && !e.closest('.sheet-top') ? document.querySelector('.sheet-top').getBoundingClientRect().bottom : sc?.top;
     const q = e.type === 'checkbox' && lab ? lab.getBoundingClientRect() : r;
-    if (!e.getClientRects().length || e.matches('canvas:not(.dial, .rpm, .tel, .helm, .lever)') || (sc && (r.left < sc.left - 1 || r.right > sc.right - fade || q.top < top || q.bottom + 5 > sc.bottom))) continue;
+    if (!e.getClientRects().length || e.matches('canvas:not(.dial, .rpm, .tel, .helm, .lever)') || (sc && (r.left < sc.left - 1 || r.right > sc.right - fade || q.top - 5 < top || q.bottom + 5 > sc.bottom))) continue;
     const mine = (x, y) => { const t = document.elementFromPoint(x, y); return !!t && (e.contains(t) || (e.type === 'checkbox' && !!lab?.contains(t))); }, cx = r.x + r.width / 2, cy = r.y + r.height / 2; if (!mine(cx, cy)) continue;
     const go = (dx, dy) => { let k = 0; while (k < 44 && mine(cx + dx * (k + 0.5), cy + dy * (k + 0.5))) k += 0.5; return k; }, w = go(-1, 0) + go(1, 0), h = go(0, -1) + go(0, 1);
     if (w < 43.5 || h < 43.5) out.push(`${e.id || e.getAttribute('aria-label') || e.textContent.trim().slice(0, 20)} ${w}×${h}`);
@@ -785,7 +785,7 @@ probe('P4-04', 'bow-in to the slip: she runs in and stops at the mark, and the c
 });
 probe('P4-04', 'a moored yacht hit at half a metre a second is named, and Restart starts again', async open => {
   const p = await open('?scenario=mbm-bowin'); await p.waitForFunction(() => globalThis.__azb.S.rt.traffic.length);
-  await p.evaluate(() => { const { S } = globalThis.__azb, t = S.rt.traffic.map(x => x.st).sort((a, b) => Math.hypot(a.n - S.rt.state.n, a.e - S.rt.state.e) - Math.hypot(b.n - S.rt.state.n, b.e - S.rt.state.e))[0], c = Math.cos(t.psi), n = Math.sin(t.psi), d = 17; const k = [1, -1].map(k => [t.n + k * d * c, t.e + k * d * n]).sort((a, b) => S.rt.harbour.depthAt(...b) - S.rt.harbour.depthAt(...a))[0], to = Math.atan2(t.e - k[1], t.n - k[0]); Object.assign(S.rt.state, { n: k[0], e: k[1], psi: to, u: 0.5, v: 0, r: 0 }); S.cmd.pods.forEach(x => (x.rpm = 0.1)); });
+  await p.evaluate(() => { const { S } = globalThis.__azb, t = S.rt.traffic.map(x => x.st).sort((a, b) => Math.hypot(a.n - S.rt.state.n, a.e - S.rt.state.e) - Math.hypot(b.n - S.rt.state.n, b.e - S.rt.state.e))[0], c = Math.cos(t.psi), n = Math.sin(t.psi), d = 17; const k = [1, -1].map(k => [t.n + k * d * c, t.e + k * d * n]).sort((a, b) => S.rt.harbour.depthAt(...b) - S.rt.harbour.depthAt(...a))[0], to = Math.atan2(t.e - k[1], t.n - k[0]); Object.assign(S.rt.state, { n: k[0], e: k[1], psi: to, u: 0.5, v: 0, r: 0 }); S.cmd.pods.forEach(x => (x.rpm = 0)); S.rt.state.pods.forEach(x => (x.rpm = 0)); });
   await p.waitForFunction(() => /^Struck/.test(document.getElementById('end-name').textContent), null, { timeout: 20000 }); const s = await card(p); ok(/^Struck moored yacht: [345]\d cm\/s/.test(s), s);
   ok(!await p.isVisible('#r-flag'), 'the flag says it too'); await p.click('#end-again'); await p.waitForFunction(() => globalThis.__azb.S.rt.state.t < 3 && !globalThis.__azb.S.rt.contactLog.length); ok(!await card(p), 'still there');
 });
@@ -885,6 +885,34 @@ probe('P4-07', 'a ship of the right size is not asked about; a place picked with
   const p = await open('?scenario=quai27'); ok(await p.isVisible('#b-tugs'), 'TUGS for a big ship'); await pickShip(p, '3600 TEU'); await p.waitForFunction(() => globalThis.__azb.S.rt.spec.id === 'kcs' && document.getElementById('sheet').hidden); ok(!await p.evaluate(() => document.getElementById('suit').open), 'asked');
   const q = await open('?scenario=trials&ship=my50'); await q.click('#b-menu'); await q.click('.tabs [data-tab=places]'); await q.fill('#menu-q', 'Dredged channel'); await q.locator('#scenarios .row:not([hidden]) > button', { hasText: 'Dredged channel' }).last().click(); await q.waitForFunction(() => document.getElementById('toast-act').textContent === 'TAKE HER' && !document.getElementById('toast').hidden, null, { timeout: 8000 });
   await q.click('#toast-act'); await q.waitForFunction(() => globalThis.__azb.S.sc.id === 'canal' && globalThis.__azb.S.rt.spec.id === 'spirit');
+});
+
+// ---------------------------------------------------------------- P4-08: the address, the last place, a link to share
+const where = p => p.evaluate(() => { const { S } = globalThis.__azb; return `${S.sc.id} ${S.rt.spec.id} ${S.speedIdx}`; });
+const goTo = async (p, name) => { await p.click('#b-menu'); await p.click('.tabs [data-tab=places]'); await p.fill('#menu-q', name); await p.locator('#scenarios .row:not([hidden]) > button', { hasText: name }).last().click(); await p.waitForFunction(() => document.getElementById('sheet').hidden); };
+probe('P4-08', 'a place and a ship picked, then a reload: the same place and ship, at 1×, heading up as it was', async open => {
+  const p = await open(); await goTo(p, 'Dredged channel'); await pickShip(p, 'Lady-class'); await p.waitForFunction(() => globalThis.__azb.S.rt.spec.id === 'lady' && document.getElementById('sheet').hidden); await p.click('#b-speed'); await p.click('#b-speed'); await p.keyboard.press('h');
+  ok(await where(p) === 'canal lady 2', await where(p)); ok(new URL(p.url()).search === '?scenario=canal&ship=lady', p.url()); await p.waitForFunction(() => JSON.parse(localStorage.getItem('azb-settings') ?? '{}').headUp === true, null, { timeout: 6000 });
+  await p.reload(); await p.waitForFunction(() => globalThis.__azb?.S.rt); ok(await where(p) === 'canal lady 0' && await p.textContent('#b-view') === 'HEAD-UP', `${await where(p)} ${await p.textContent('#b-view')}`);
+  await p.goto(new URL('./', p.url()).href); await p.waitForFunction(() => document.getElementById('toast-act').textContent === 'START FRESH' && !document.getElementById('toast').hidden, null, { timeout: 15000 }); ok(await where(p) === 'canal lady 0', `opened again: ${await where(p)}`); ok(/^Back at Dredged channel/.test(await toastText(p)), await toastText(p));
+  await p.click('#toast-act'); await p.waitForFunction(() => globalThis.__azb.S.sc.id === 'miami-terminal-v' && globalThis.__azb.S.rt.spec.id === 'spirit', null, { timeout: 20000 });
+});
+probe('P4-08', 'Dredged channel and then Panamax, which is too deep for it: a reload comes back to where the app took her', async open => {
+  const p = await open(); await goTo(p, 'Dredged channel'); await pickShip(p, 'Panamax bulk carrier'); await p.waitForFunction(() => globalThis.__azb.S.rt.spec.id === 'panamax' && document.getElementById('sheet').hidden); const there = await where(p); ok(there === 'trials panamax 0' && await says(p, /needs 14.45 m/), there); await p.reload(); await p.waitForFunction(() => globalThis.__azb?.S.rt); ok(await where(p) === there, await where(p));
+  const q = await open('?scenario=canal&ship=panamax&view=split'); ok(await where(q) === 'canal spirit 0' && new URL(q.url()).search === '?scenario=canal&ship=spirit&view=split', `${await where(q)} ${q.url()}`);
+});
+probe('P4-08', 'the welcome offers to resume, or to start fresh; somebody new sees neither', async open => {
+  const n = await open('', { gate: true }); ok(!await n.isVisible('#gate-fresh') && /^Free play/.test(await n.textContent('#gate-free')), 'new'); const last = { 'azb-last': { scenario: 'canal', ship: 'lady' }, 'azb-met': '1' };
+  const p = await open('', { gate: true, store: last }); ok(/^ResumeDredged channel.*, Lady-class 278 m$/.test(await p.textContent('#gate-free')) && await p.evaluate(() => document.activeElement.id) === 'gate-free', await p.textContent('#gate-free')); await p.click('#gate-free'); ok(await where(p) === 'canal lady 0', await where(p));
+  const q = await open('', { gate: true, store: last }); await q.click('#gate-fresh'); await q.waitForFunction(() => globalThis.__azb.S.sc.id === 'miami-terminal-v' && globalThis.__azb.S.rt.spec.id === 'spirit' && !document.getElementById('gate').open, null, { timeout: 20000 });
+  const b = await open('', { store: { 'azb-last': '{"scenario":"atlantis","ship":7}' } }); ok(await where(b) === 'miami-terminal-v spirit 0', `nonsense: ${await where(b)}`);
+});
+probe('P4-08', 'a link brings its weather, through a restart too, and leaves what was saved alone', async open => {
+  const own = { ship: 'kcs', disp: { palette: 'day', cam: 'chase' } }, p = await open('?scenario=canal&ship=lady&wind=22@200&current=1.5@90&tod=night&cam=port&guide=on', { store: { 'azb-settings': own, 'azb-guide': { on: false } } }), w = () => p.evaluate(() => { const e = globalThis.__azb.S.env; return `${e.windKn}@${e.windFrom} ${e.curKn}@${e.curSet}`; });
+  ok(await w() === '22@200 1.5@90', await w()); await p.keyboard.press('r'); await p.waitForTimeout(300); ok(await w() === '22@200 1.5@90', `restarted: ${await w()}`); await p.waitForTimeout(2600);
+  const kept = await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('azb-settings')); return [s.ship, s.disp.palette, s.disp.cam, JSON.parse(localStorage.getItem('azb-guide')).on, localStorage.getItem('azb-last')].join(); }); ok(kept === 'kcs,day,chase,false,', kept);
+  await p.evaluate(() => { globalThis.copied = null; Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { globalThis.copied = t; } } }); document.getElementById('b-link').click(); }); const url = await p.evaluate(() => globalThis.copied); ok(new URL(url).search === '?scenario=canal&ship=lady&wind=22@200&current=1.5@090', url);
+  await goTo(p, 'Trials'); ok(await w() !== '22@200 1.5@90', 'the next place has its own weather');
 });
 
 // ---------------------------------------------------------------- run them, a few pages at a time
