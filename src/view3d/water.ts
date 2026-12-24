@@ -37,10 +37,10 @@ export function makeWater(normals: THREE.Texture, env: THREE.Texture | null, hig
   const spec = pow(max(dot(eye, sunRef), 0), 400).mul(u.sunColor).mul(4);
   const scatter = u.waterColor.mul(max(u.sunDir.y, 0.05).mul(0.9).add(0.15));
 
+  const mirror = high ? reflector({ resolutionScale: 0.5 }) : null;
   mat.colorNode = Fn(() => {
     let refl;
-    if (high) {
-      const mirror = reflector({ resolutionScale: 0.5 });
+    if (mirror) {
       const distortion = nrm.xz.mul(float(0.001).add(float(1).div(dist))).mul(26);
       mirror.uvNode = mirror.uvNode!.add(distortion);
       mesh.add(mirror.target);
@@ -51,5 +51,5 @@ export function makeWater(normals: THREE.Texture, env: THREE.Texture | null, hig
     }
     return mix(scatter, refl.add(spec), fresnel);
   })();
-  return { mesh, u };
+  return { mesh, u, mirror };
 }

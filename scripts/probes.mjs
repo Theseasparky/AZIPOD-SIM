@@ -1448,6 +1448,24 @@ probe('P6-01', 'back to the chart and in again: the 3D view is the one it was; w
   await p.evaluate(() => { document.getElementById('b-3d').click(); document.getElementById('b-3d').click(); }); await goTo(p, 'Swing basin'); ok((await mark())[1] === a[1], 'built behind the chart'); await in3d(p, 1); ok(/^swing\|/.test((await mark())[1]), `${await mark()}`);
 }, true);
 
+const PLACE3D = { 'azb-settings': { disp: { gfx: 'low', palette: 'day' } } };
+/** Another place, by its row in the menu, and its 3D view prepared. */
+const place3d = async (p, id) => { await p.evaluate(id => document.querySelector(`#scenarios [data-place="${id}"] button`).click(), id); await p.waitForFunction(id => globalThis.__azb.S.sc.id === id, id); await p.waitForTimeout(80); await in3d(p, 0); };
+probe('P6-02', 'to and fro between two places in 3D: the graphics memory and the heap stay where they are', async open => {
+  const p = await open('?scenario=quai27&ship=spirit&capture', { store: PLACE3D, vp: { width: 500, height: 320 } }); await in3d(p, 2); const cdp = await p.context().newCDPSession(p);
+  const holds = async () => { await frames3d(p, 2, { cam: 'pods' }); await frames3d(p, 2, { cam: 'chase' }); for (let i = 0; i < 3; i++) await cdp.send('HeapProfiler.collectGarbage'); const { usedSize } = await cdp.send('Runtime.getHeapUsage'); return { mb: usedSize / 1048576, ...await p.evaluate(() => { const r = globalThis.__azb.v3.renderer, m = r.info.memory; return { textures: m.textures, geometries: m.geometries, drawn: r._objects._renderObjects.size, shaders: r._pipelines.caches.size }; }) }; };
+  for (const id of ['canal', 'quai27', 'canal', 'quai27']) await place3d(p, id); const a = await holds(); for (let i = 0; i < 12; i++) await place3d(p, i % 2 ? 'quai27' : 'canal'); const b = await holds();
+  for (const k of ['textures', 'geometries', 'drawn', 'shaders']) ok(a[k] === b[k], `${k}: ${a[k]}, 12 places on ${b[k]}`); ok(b.mb - a.mb < 2, `heap: ${a.mb.toFixed(1)} MB, 12 places on ${b.mb.toFixed(1)}`);
+}, true);
+probe('P6-02', "3D quality turned up and down, her own fenders hung twice, a lock and back: nothing breaks and nothing is left behind", async open => {
+  const p = await open('?scenario=quai27&ship=spirit&capture', { store: PLACE3D, vp: { width: 500, height: 320 } }), errors = []; p.on('pageerror', e => errors.push(e.message)); await in3d(p, 2); await frames3d(p, 2, { cam: 'chase' });
+  const tex = () => p.evaluate(() => globalThis.__azb.v3.renderer.info.memory.textures), gfx = async q => { await p.evaluate(q => globalThis.__azb.v3.setQuality(q), q); await in3d(p, 0); await frames3d(p, 2, {}); return tex(); };
+  const high = await gfx('high'), low = await gfx('low');       // the library's placeholder for a mirror stays from the first time on
+  ok(await gfx('high') === high, `high ${high}, then ${await tex()}`); ok(await gfx('low') === low, `low ${low}, then ${await tex()}`);
+  for (const n of [1, 2, 0]) { await p.evaluate(n => { globalThis.__azb.S.rt.world.shipFenders = Array.from({ length: n }, (_, i) => ({ x: i * 20, y: 16, height: 3, width: 5, k: 1, c: 0, maxDefl: 1 })); }, n); await frames3d(p, 2, {}); ok(await p.evaluate(() => globalThis.__azb.v3.shipFenderG.children.length) === n, `${n} fenders: ${errors}`); }
+  await place3d(p, 'ijm-lock-in'); await frames3d(p, 2, { cam: 'bridge' }); await place3d(p, 'quai27'); await frames3d(p, 2, { cam: 'chase' }); ok(await tex() === low && !errors.length, `${await tex()} textures, ${errors}`);
+}, true);
+
 // ---------------------------------------------------------------- run them, a few pages at a time
 const only = process.env.ONLY?.split(','), list = probes.filter(p => !only || only.some(o => p.id.startsWith(o)));
 let failed = 0; const lines = [];
