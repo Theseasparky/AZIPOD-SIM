@@ -35,7 +35,7 @@ async function open(mine, q = '', { store = {}, gate = false, ready = true, card
   }, [store, gate, hints]);
   const page = await ctx.newPage();
   page.errors = []; page.on('pageerror', e => page.errors.push(e.message));
-  if (slow) await page.route(slow, async r => { await new Promise(f => setTimeout(f, 1500)); await r.continue().catch(() => {}); });
+  if (slow) await page.route(slow.what ?? slow, async r => { await (slow.until ?? new Promise(f => setTimeout(f, 1500))); await r.continue().catch(() => {}); });   // 1.5 s, or until the check says so
   await page.goto(base + q);
   if (ready) { await page.waitForFunction(() => globalThis.__azb?.S.rt, null, { timeout: 30000 }); if (!card) await page.evaluate(() => document.getElementById('goal-x').click()); }
   return page;
@@ -154,7 +154,7 @@ probe('P0-04', 'a saved deep ship is not restored aground', async open => {
 });
 probe('P0-04', 'the ships list says which are too deep for a real-chart place', async open => {
   const p = await open(); await p.click('#b-menu');
-  const t = await p.evaluate(() => [...document.querySelectorAll('#ships button')].filter(b => /Too deep for this place/.test(b.textContent)).map(b => b.querySelector('b').textContent));
+  const t = await p.evaluate(() => [...document.querySelectorAll('#ships .row')].filter(r => /Too deep for this place/.test(r.textContent)).map(r => r.querySelector('button').textContent));
   ok(t.some(x => /KVLCC2/i.test(x)), `marked: ${t.join(', ') || 'none'}`);
 });
 
@@ -238,7 +238,8 @@ for (const vp of [PHONE, { width: 1440, height: 900 }]) probe('P1-01', `reverse 
   const a = await drawn(p, '.pod.port canvas'); await run(p, 3.5); const b = await drawn(p, '.pod.port canvas');
   for (const [d, want] of [[a, 'REV BLOCKED'], [b, 'TAKING RPM OFF']]) {
     const mine = Object.keys(d).filter(t => want.includes(t)); ok(mine.join(' ') === want, `drew ${Object.keys(d)}, not ${want}`);
-    for (const t of mine) ok(d[t][0] + 8 < 0.75 * d[t][1], `${t}: ${d[t][0].toFixed(0)} px of text in a ${d[t][1]} px dial`);
+    for (const t of mine) ok(Math.hypot(d[t][0] / 2, 13) < 0.375 * d[t][1],       // the corners of either line, inside the ring
+      `${t}: ${d[t][0].toFixed(0)} px of text in a ${d[t][1]} px dial`);
   }
 });
 probe('P1-03', 'CANCEL LIMITS lifts the load programme and puts it back', async open => {
@@ -930,7 +931,7 @@ probe('P4-09a', 'a chart on a slow line: its row says how far it is; opened with
   const far = async () => { const m = /^Loading chart… (\d\.\d) \/ (\d\.\d) MB$/.exec(await p.evaluate(() => document.querySelector('#scenarios .row:has(button[aria-busy]) .who')?.textContent ?? '')); return m && [+m[1], +m[2]]; };
   let a, b; for (let k = 0; k < 60 && !(a = await far()); k++) await p.waitForTimeout(80); await p.waitForTimeout(700); b = await far(); ok(a && b && b[0] > a[0] && a[1] === 1.6 && b[1] === 1.6, `${a} then ${b}`); ok(!await p.isVisible('#loading'), 'said twice');
   await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.querySelector('#scenarios button[aria-busy]')); ok(await who.textContent() === was && /^trials/.test(await where(p)), 'given up, and the row still says so');
-  const q = await open('?scenario=la-cruise', { ready: false, slow: /\.az[cp]/ }); await q.waitForFunction(() => /^Loading the chart: Los Angeles/.test(document.getElementById('loading').textContent) && !document.getElementById('loading').hidden); await q.waitForFunction(() => globalThis.__azb.S.rt && document.getElementById('loading').hidden, null, { timeout: 20000 });
+  let go; const q = await open('?scenario=la-cruise', { ready: false, slow: { what: /\.az[cp]/, until: new Promise(r => { go = r; }) } }); await q.waitForFunction(() => /^Loading the chart: Los Angeles/.test(document.getElementById('loading').textContent) && !document.getElementById('loading').hidden); go(); await q.waitForFunction(() => globalThis.__azb.S.rt && document.getElementById('loading').hidden, null, { timeout: 20000 });
 });
 probe('P4-09a', 'a place under the mouse, or with the focus, is fetched ahead; passing over a row is not enough', async open => {
   const p = await open('?scenario=trials'), got = []; p.on('request', r => { const m = /(\w+)-[^/]*\.az[pc]/.exec(r.url()); if (m) got.push(m[1]); }); await p.click('#b-menu'); await p.click('.tabs [data-tab=places]'); await p.fill('#menu-q', 'Split'); const row = p.locator('#scenarios .row:not([hidden]) > button').last();
@@ -1177,7 +1178,7 @@ probe('P5-04a', 'every chip and console button is called by the word on it first
 probe('P5-04b', 'lines and anchors: a named group each, what is on is pressed, and the focus stays where it was when the row changes', async open => {
   const p = await open('?scenario=quai27&ship=spirit'); await p.evaluate(() => { const { S } = globalThis.__azb, t = S.berth.target; Object.assign(S.rt.state, { n: t.n, e: t.e, psi: t.psi * Math.PI / 180, u: 0, v: 0, r: 0 }); S.cmd.pods.forEach(q => { q.rpm = 0; }); S.rt.state.pods.forEach(q => { q.rpm = 0; }); });
   await p.click('#b-lines'); const names = await p.evaluate(() => [...document.querySelectorAll('#lines [role=group]')].map(g => document.getElementById(g.getAttribute('aria-labelledby')).textContent)); ok(names.length >= 8 && new Set(names).size === names.length, names.join());
-  const one = names.find(n => !/SIDE|All/.test(n)), g = p.getByRole('group', { name: one, exact: true }); await g.getByRole('button', { name: 'SEND ASHORE' }).focus(); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
+  const one = names.find(n => !/^(Rig lines on:|All lines)$/.test(n)), g = p.getByRole('group', { name: one, exact: true }); await g.getByRole('button', { name: 'SEND ASHORE' }).focus(); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
   ok(await p.evaluate(() => document.activeElement.closest('.lrow')?.querySelector('.nm').textContent) === one, `the focus went to ${await at(p)}`);
   await p.waitForFunction(n => globalThis.__azb.S.rt.lines.some(l => l.name === n && l.state === 'fast'), one, { timeout: 40000 }).catch(() => {}); if (await p.evaluate(n => globalThis.__azb.S.rt.lines.some(l => l.name === n && l.state === 'fast'), one)) {
     await p.waitForTimeout(300); await g.getByRole('button', { name: 'BRAKE' }).focus(); await p.keyboard.press('Enter'); await p.waitForTimeout(200); ok(await g.getByRole('button', { name: 'BRAKE', pressed: true }).count() === 1 && await p.evaluate(() => document.activeElement.textContent) === 'BRAKE', 'BRAKE is not pressed, or the focus is gone');
