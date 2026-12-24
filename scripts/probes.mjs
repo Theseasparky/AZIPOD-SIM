@@ -51,7 +51,8 @@ const says = (page, re) => page.waitForFunction(([src]) => { const t = document.
 const toastText = page => page.evaluate(() => (document.getElementById('toast').hidden ? '' : document.getElementById('toast-text').textContent));
 
 const probes = [];
-const probe = (id, name, fn, alone = false) => probes.push({ id, name, fn, alone });       // alone: one that measures time, run by itself after the rest
+// alone: one that measures time, or opens the 3D view, run by itself after the rest: the pages share one browser, and where 3D is drawn in software its start stops every page's drawing for up to some seconds
+const probe = (id, name, fn, alone = /b-3d/.test(String(fn))) => probes.push({ id, name, fn, alone });
 const ok = (cond, note) => { if (!cond) throw new Error(note); };
 
 // ---------------------------------------------------------------- P0-01: nothing saved or typed can stop the app
@@ -1162,9 +1163,9 @@ probe('P5-03', 'a mouse on a lever does not take the arrows with it: they go on 
 });
 
 probe('P5-03', 'waterjets linked: the other lever moves with the one that is worked', async open => {
-  const p = await open('?scenario=trials&ship=hsc-cat'); await p.waitForFunction(() => document.querySelector('.tray .lev[aria-valuenow]')); const now = async () => { await p.waitForTimeout(700); return p.evaluate(() => [...document.querySelectorAll('.tray .lev')].map(e => +e.getAttribute('aria-valuenow'))); };
-  const a = await now(); await p.focus('.tray .lev'); await p.keyboard.press('PageUp'); const b = await now(); ok(b[0] === a[0] + 25 && b[1] === b[0], `${a} -> ${b}`);
-  await p.evaluate(() => document.activeElement.blur()); await p.keyboard.down('s'); await p.waitForTimeout(600); await p.keyboard.up('s'); const c = await now(); ok(c[0] < b[0] - 5 && c[1] === c[0], `${b} -> ${c}`);
+  const p = await open('?scenario=trials&ship=hsc-cat'); await p.waitForFunction(() => document.querySelector('.tray .lev[aria-valuenow]')); const read = () => p.evaluate(() => [...document.querySelectorAll('.tray .lev')].map(e => +e.getAttribute('aria-valuenow'))), now = async was => { for (let i = 0; i < 40; i++) { await p.waitForTimeout(250); const v = await read(); if (i > 1 && (!was || v.every((x, k) => x !== was[k]))) return v; } return read(); };   // what is read out follows a few times a second
+  const a = await now(); await p.focus('.tray .lev'); await p.keyboard.press('PageUp'); const b = await now(a); ok(b[0] === a[0] + 25 && b[1] === b[0], `${a} -> ${b}`);
+  await p.evaluate(() => document.activeElement.blur()); await p.keyboard.down('s'); await p.waitForTimeout(600); await p.keyboard.up('s'); const c = await now(b); ok(c[0] < b[0] - 5 && c[1] === c[0], `${b} -> ${c}`);
 });
 
 // ---------------------------------------------------------------- P5-04: names, groups and states
@@ -1231,7 +1232,8 @@ probe('P5-05', 'by night the console is amber on black, no blue-white anywhere i
 });
 probe('P5-05', 'auto follows the device, and the light console goes with it', async open => {
   const p = await open('?scenario=trials&ship=spirit', { store: { 'azb-settings': JSON.stringify({ disp: { palette: 'auto', dayConsole: 'light' } }) } }), con = () => p.evaluate(() => document.documentElement.getAttribute('data-console'));
-  await p.emulateMedia({ colorScheme: 'light' }); await p.waitForTimeout(200); ok(await con() === 'light', `light device: ${await con()}`); await p.emulateMedia({ colorScheme: 'dark' }); await p.waitForTimeout(200); ok(await con() === null, `dark device: ${await con()}`);
+  const comes = v => p.waitForFunction(v => document.documentElement.getAttribute('data-console') === v, v, { timeout: 10000 }).then(() => true, () => false);
+  await p.emulateMedia({ colorScheme: 'light' }); ok(await comes('light'), `light device: ${await con()}`); await p.emulateMedia({ colorScheme: 'dark' }); ok(await comes(null), `dark device: ${await con()}`);
 });
 
 // ---------------------------------------------------------------- P5-06: type, cues that are not a colour, forced colours, zoom
