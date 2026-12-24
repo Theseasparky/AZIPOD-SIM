@@ -117,7 +117,7 @@ class Telegraph extends Canvas {
   nudge(dir: number) { this.step(-dir); }
   draw() {
     if (this.h < 60) return;
-    const g = this.begin(), x = this.x, i0 = this.units[0], short = this.w < 96;
+    const g = this.begin(), x = this.x, i0 = this.units[0];
     const order = this.index(S.cmd.pods[i0].rpm);
     const eng = S.rt.state.pods[i0].eng, rpm = S.rt.state.pods[i0].rpm;
     const answer = !eng || eng.mode === 'stop' || eng.mode === 'wait' ? this.index(0) : this.index(rpm);
@@ -126,6 +126,8 @@ class Telegraph extends Canvas {
     g.beginPath(); g.roundRect(x - 6, this.top - 8, 12, this.bot - this.top + 16, 6); g.fill(); g.stroke();
     g.fillStyle = D.K.rule; g.fillRect(x - 2, this.y(stop), 4, this.bot - this.y(stop));          // astern half of the slot
     const fs = Math.max(9, Math.min(12, (this.bot - this.top) / this.steps.length * 0.8));
+    this.font(fs + 1, 700);
+    const short = Math.max(...this.steps.map(s => g.measureText(s.name).width)) > this.w - x - 24;        // all in full, or all shortened
     // too close to write them all: the order in force, STOP and the two ends first
     const last = this.steps.length - 1, written = clearOf([order, stop, 0, last, ...this.steps.keys()].map(k => [k, this.y(k)]));
     this.steps.forEach((s, k) => {
@@ -1078,7 +1080,7 @@ class CapPlot extends Canvas {
   constructor() { super('capplot', 'DP capability: wind speed held by direction, intact and after the worst failure'); }
   draw() {
     if (!this.cap || this.w < 60) return;
-    const g = this.begin(), cx = this.w / 2, cy = this.h / 2 - 6, R = Math.min(this.w, this.h - 16) / 2 - 8, vmax = 70;
+    const g = this.begin(), cx = this.w / 2, cy = (this.h - 26) / 2, R = Math.min(this.w - 12, this.h - 28) / 2, vmax = 70;
     g.strokeStyle = D.K.rule; g.lineWidth = 1;
     for (const v of [20, 40, 60]) { g.beginPath(); g.arc(cx, cy, v / vmax * R, 0, Math.PI * 2); g.stroke(); }
     // hull outline at the centre
@@ -1094,7 +1096,7 @@ class CapPlot extends Canvas {
     const w = S.rt.env.windSpeed / 0.514444, rel = S.rt.env.windFrom - S.rt.state.psi, rw = Math.min(vmax, w) / vmax * R;
     g.fillStyle = D.K.own; g.beginPath(); g.arc(cx + Math.sin(rel) * rw, cy - Math.cos(rel) * rw, 4.5, 0, Math.PI * 2); g.fill();
     this.font(8.5); g.fillStyle = D.K.muted; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-    g.fillText(`kn · 1 kn current · worst: ${this.cap.worstUnit}`, cx, this.h - 1);
+    g.fillText('wind in kn, 1 kn current', cx, this.h - 13); g.fillText(`dashed: ${this.cap.worstUnit} lost`, cx, this.h - 1);
   }
 }
 

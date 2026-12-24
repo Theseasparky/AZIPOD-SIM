@@ -1380,6 +1380,16 @@ probe('P5-07d', 'a percentage is written one way everywhere, a state in capitals
   }
 });
 
+for (const [vp, touch] of [[{ width: 1440, height: 900 }, false], [PHONE, true], [{ width: 360, height: 640 }, true]]) probe('P5-07e', `every word on a lever, a dial or a button of a console is written whole (${vp.width} wide)`, async open => {
+  for (const [ship, sc] of [['spirit'], ['kcs'], ['ropax'], ['my50'], ['hsc-cat'], ['icebreaker'], ['vsp-tug'], ['psv', 'dp']]) {
+    const p = await open(`?scenario=${sc ?? 'trials'}&ship=${ship}`, { vp, touch });
+    await p.evaluate(() => { globalThis.cut = {}; const f = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (t, x, y, ...a) { const c = this.canvas; if (c.closest?.('.tray') && String(t).trim()) { const m = this.measureText(t), T = this.getTransform(), q = [[x - m.actualBoundingBoxLeft, y - m.actualBoundingBoxAscent], [x + m.actualBoundingBoxRight, y + m.actualBoundingBoxDescent]].map(([X, Y]) => [T.a * X + T.c * Y + T.e, T.b * X + T.d * Y + T.f]); const lo = Math.min(q[0][0], q[1][0]), hi = Math.max(q[0][0], q[1][0]), up = Math.min(q[0][1], q[1][1]), dn = Math.max(q[0][1], q[1][1]), k = devicePixelRatio * 1.01; if (lo < -k || hi > c.width + k || up < -k || dn > c.height + k) cut[`${t} on ${c.className || c.id || c.getAttribute('aria-label')}`] = [lo, hi, c.width, up, dn, c.height].map(Math.round); } return f.call(this, t, x, y, ...a); }; });
+    await p.waitForTimeout(500); const c = await p.evaluate(() => cut); ok(!Object.keys(c).length, `${ship}: ${JSON.stringify(c)}`);
+    // a small button over a word of the instrument beside it, or a word wider than its own button
+    const o = await p.evaluate(() => { const vis = e => e.getClientRects().length, cs = [...document.querySelectorAll('.tray canvas')].filter(vis).map(e => e.getBoundingClientRect()), out = []; for (const b of [...document.querySelectorAll('.tray .nb, .tray .cb')].filter(vis)) { const r = b.getBoundingClientRect(); if (b.matches('.nb') && cs.some(c => Math.min(r.right, c.right) - Math.max(r.left, c.left) > 1 && Math.min(r.bottom, c.bottom) - Math.max(r.top, c.top) > 1)) out.push(`${b.getAttribute('aria-label')} lies on an instrument`); if (b.textContent.trim()) { const g = document.createRange(); g.selectNodeContents(b); const t = g.getBoundingClientRect(); if (t.width > r.width - 2 || t.height > r.height) out.push(`${b.textContent.trim()} is ${Math.round(t.width)}×${Math.round(t.height)} in ${Math.round(r.width)}×${Math.round(r.height)}`); } } return out; }); ok(!o.length, `${ship}: ${o.join(' | ')}`); await p.close();
+  }
+});
+
 // ---------------------------------------------------------------- run them, a few pages at a time
 const only = process.env.ONLY?.split(','), list = probes.filter(p => !only || only.some(o => p.id.startsWith(o)));
 let failed = 0, next = 0; const lines = [];

@@ -157,7 +157,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
   padding: var(--space-xs) var(--gutR) calc(env(safe-area-inset-bottom, 0px) + 10px) var(--gutL);
   background: var(--color-paper-2); border-top: var(--rule-hair) solid var(--color-rule);
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-xs); align-items: center;
-  --dialS: clamp(88px, 24vw, 140px); --leverW: clamp(30px, 8vw, 40px); --stH: clamp(150px, 24vh, 200px);
+  --dialS: clamp(88px, min(24vw, 17.5vh), 140px); --leverW: clamp(30px, 8vw, 40px); --stH: clamp(150px, 24vh, 200px);
 }
 /* the bar the console is folded away by; folded, it is a line with the orders in it */
 .fold { position: absolute; z-index: 1; left: 50%; top: 0; width: 72px; height: 8px; margin-left: -36px; padding: 0; background: none; border: 0; touch-action: none; cursor: pointer; color: var(--color-ink); }
@@ -714,9 +714,10 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
 .stack .btns.alone { display: flex; flex-flow: row wrap; }
 .st-gen .stack .btns .cb { width: 100%; min-width: 0; padding: 0 4px; font-size: var(--text-xs); line-height: 1.1; white-space: normal; }
 .st-gen .stack .btns.alone .cb { flex: 1 1 auto; width: auto; min-width: min-content; }
-.st-gen .stack .dpmode .row.wrap { display: grid; grid-template-columns: 1.5fr 1fr 1fr; max-width: none; }
+.st-gen .stack .dpmode .row.wrap { display: grid; grid-template-columns: 1fr 1fr; max-width: none; }
+.stack .dpmode .row.wrap:not(.sp) .cb:first-child { grid-column: 1 / -1; }
 .st-gen .stack .dpmode .row.sp { grid-template-columns: 1fr 1fr 1fr; }
-.st-gen .stack .dpmode .row.sp .cb { white-space: nowrap; }
+.st-gen .stack .dpmode .row.wrap .cb { white-space: nowrap; padding: 0 2px; letter-spacing: -0.01em; }
 .st-gen .stack .dpmode .cb { width: 100%; min-width: 0; padding: 0 2px; line-height: 1.05; white-space: normal; }
 .st-gen .stack .thrp { width: 100%; }
 
@@ -876,6 +877,8 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
   .st-az .nudge { display: grid; gap: 0; }
   .st-az .podnudge { grid-template-columns: repeat(4, 44px); }
   .podnudge .cap:last-child { margin-left: 0; }
+  .podnudge .cap { pointer-events: none; }
+  .st-az .podnudge .nb { margin-block: 0 2px; }
   .st-az .nb { width: 36px; height: 36px; margin: 4px auto; }
   .st-az .nb::after { inset: -5px; }
   .st-az .btwrap { position: relative; padding-top: 10px; }
@@ -907,7 +910,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
   .tray[data-lever="joy"] .podnudge { display: none; }
 }
 /* the narrowest: the levers themselves are fine enough */
-@media (max-width: 359px) { .st-az .podnudge, .stack .eng .nudge-col, .stack .units .nudge-col, .stack .units .turn { display: none; } .st-gen .stack .btns .cb { letter-spacing: -0.03em; padding: 0 2px; } .st-gen .stack .dpmode .row.wrap:not(.sp) { grid-template-columns: 1fr 1fr; } .stack .dpmode .row.wrap:not(.sp) .cb:first-child { grid-column: 1 / -1; } .st-gen .stack .dpmode .cb { padding: 0; } .stack .dpmode .sp .cb { letter-spacing: -0.04em; } .stack .weak { letter-spacing: -0.035em; } }
+@media (max-width: 359px) { .st-az .podnudge, .stack .eng .nudge-col, .stack .units .nudge-col, .stack .units .turn { display: none; } .st-gen .stack .btns .cb { letter-spacing: -0.03em; padding: 0 2px; } .st-gen .stack .dpmode .row.wrap { gap: 6px 3px; } .st-gen .stack .dpmode .row.wrap .cb { padding: 0; letter-spacing: -0.04em; word-spacing: -0.1em; } .stack .weak { letter-spacing: -0.035em; } }
 /* a phone held sideways: the chart runs full height, the levers float over it */
 @media (orientation: landscape) and (max-height: 520px) and (min-width: 480px) {
   .hud { flex-direction: row; flex-wrap: wrap; align-items: end; gap: var(--space-3xs) 20px; padding: 6px var(--space-sm); }
