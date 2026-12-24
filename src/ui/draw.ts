@@ -808,15 +808,27 @@ function fenderStandoff(n: number, e: number) {
 }
 /** Distance from bow and stern shoulders to the nearest structure, with closing speed. */
 /** Choosing a start on the chart: a ghost of her hull where she would lie, green with water enough under her, red without. */
+/** The ring to turn the ghost by: how far ahead of her middle [m]. Clear of the bow, but never off a small chart. */
+function handleAt() {
+  const bow = Math.max(...HULL.map(q => q[0])), clear = Math.min(W, chartBottom() - (LAY.split === 'top' ? LAY.splitAt : LAY.chipsBottom));
+  return Math.max(px(44), Math.min(bow + px(34), px(0.38 * clear)));
+}
+/** Where that ring is on the screen. */
+export function startHandle(p: { n: number; e: number; psi: number }) {
+  const a = p.psi * Math.PI / 180, r = handleAt();
+  return toScr(p.n + r * Math.cos(a), p.e + r * Math.sin(a));
+}
 export function drawStartGhost(p: { n: number; e: number; psi: number; kn: number } | null, ok: boolean) {
   if (!p) return;
   ctx.save(); bodyTransform({ n: p.n, e: p.e, psi: p.psi * Math.PI / 180 } as Pose);
   hullPath();
   ctx.globalAlpha = 0.28; ctx.fillStyle = ok ? C.stbd : C.warn; ctx.fill(); ctx.globalAlpha = 1;
   ctx.strokeStyle = ok ? C.stbd : C.warn; ctx.lineWidth = px(2); ctx.setLineDash([px(5), px(4)]); ctx.stroke(); ctx.setLineDash([]);
-  // her head: a line out ahead of the bow
-  const bow = Math.max(...HULL.map(q => q[0]));
-  ctx.beginPath(); ctx.moveTo(bow, 0); ctx.lineTo(bow + Math.max(20, SHIP.L * 0.25), 0); ctx.stroke();
+  // her head: a line out ahead of the bow, to the ring that turns her
+  const bow = Math.max(...HULL.map(q => q[0])), r = handleAt();
+  ctx.beginPath(); ctx.moveTo(Math.min(bow, r), 0); ctx.lineTo(r, 0); ctx.stroke();
+  ctx.beginPath(); ctx.arc(r, 0, px(11), 0, 2 * Math.PI); ctx.fillStyle = C.water; ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(r, 0, px(4), 0, 2 * Math.PI); ctx.fillStyle = ok ? C.stbd : C.warn; ctx.fill();
   ctx.restore();
 }
 export function updateQuayLines(dt: number) {

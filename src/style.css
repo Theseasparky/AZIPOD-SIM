@@ -710,6 +710,10 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px var(--space-sm); max-width: 560px;
   background: var(--ticks), var(--color-paper-2);
 }
+/* on a phone the bar to place her by lies over the console, which has nothing to do while she is held: the chart is for her */
+@media (max-width: 600px), (max-height: 520px) {
+  #start-bar { top: auto; bottom: 0; left: 0; right: 0; max-width: none; padding: 12px var(--gutR) calc(env(safe-area-inset-bottom, 0px) + 12px) var(--gutL); min-height: var(--trayH, 0px); align-content: start; }
+}
 .edit-bar .tag { font-size: var(--text-sm); margin-right: var(--space-2xs); }
 .edit-bar .cb { height: 34px; padding: 0 10px; font-size: var(--text-xs); }
 .edit-bar .hint { flex-basis: 100%; font-size: var(--text-xs); color: var(--color-muted); }

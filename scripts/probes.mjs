@@ -958,6 +958,30 @@ probe('P4-09d', 'ALL ASHORE takes the lines up gently and says so; a boat out of
   ok(/within 8 m of a cleat/.test(hint) && far[1] === 0 && /^Too far from the dock: come within 8 m/.test(far[0]) && seen && one && /taken up gently/.test(said) && modes.length >= 4 && modes.every(m => m === 'auto') && v.n > 0 && v.touch < 0.25, JSON.stringify({ v, modes, far, seen, one, said, hint }));
 });
 
+const heading = async p => +/Heading (\d+)°/.exec(await p.textContent('#st-hint'))?.[1];
+/** Where the ring ahead of the ship being placed is, when she lies where she is now. */
+const ring = (p, psi) => p.evaluate(psi => { const { S, D } = globalThis.__azb, s = S.rt.state; return D.startHandle({ n: s.n, e: s.e, psi }); }, psi);
+probe('P4-09e', 'PLACE: the ring ahead of her turns her where she lies, buttons do it by 1° and 10°; a tap moves her', async open => {
+  for (const vp of [undefined, PHONE]) {
+    const p = await open('?scenario=quai27', { vp, touch: !!vp }); await p.evaluate(() => document.getElementById('b-place').click()); await p.waitForTimeout(150);
+    const h0 = await heading(p), at = await ring(p, h0), to = await ring(p, (h0 + 90) % 360), v0 = await p.evaluate(() => globalThis.__azb.S.view.cN);
+    ok(await p.evaluate(([x, y]) => document.elementFromPoint(x, y).id, at) === 'map' && await p.evaluate(() => { const { S, D } = globalThis.__azb, s = S.rt.state; return document.elementFromPoint(...D.toScr(s.n, s.e)).id; }) === 'map', 'she and the ring are in sight');
+    await p.mouse.move(...at); await p.mouse.down(); await p.mouse.move((at[0] + to[0]) / 2, (at[1] + to[1]) / 2, { steps: 4 }); await p.mouse.move(...to, { steps: 4 }); await p.mouse.up();
+    const h1 = await heading(p); await p.evaluate(() => document.querySelector('[data-turn="1"]').click()); const h2 = await heading(p); await p.evaluate(() => { for (const t of [-10, -1]) document.querySelector(`[data-turn="${t}"]`).click(); }); const h3 = await heading(p);
+    ok(Math.abs((h1 - h0 + 360) % 360 - 90) <= 1 && (h2 - h1 + 360) % 360 === 1 && (h2 - h3 + 360) % 360 === 11 && await p.evaluate(() => globalThis.__azb.S.view.cN) === v0, JSON.stringify({ h0, h1, h2, h3 }));
+    await p.evaluate(() => document.getElementById('st-now').click()); await settled(p); ok(Math.abs((await state(p)).psi * 180 / Math.PI - h3) < 3 || Math.abs(Math.abs((await state(p)).psi * 180 / Math.PI - h3) - 360) < 3, `she lies ${((await state(p)).psi * 180 / Math.PI).toFixed(0)}°, asked ${h3}°`);
+  }
+});
+probe('P4-09e', 'a start of her own: a chip says so and brings the normal one back; a run under way goes on', async open => {
+  const p = await open('?scenario=quai27'), own = () => p.isVisible('#b-own'), saved = () => p.evaluate(() => localStorage.getItem('azb-start-quai27')), place = () => p.click('#b-place'), n0 = (await state(p)).n;
+  ok(!await own(), 'no chip at first'); await place(); ok(!await p.isVisible('#st-clear') && await p.textContent('#st-now') === 'Move her now' && await p.textContent('#st-go') === 'Always start here', 'the words');
+  await p.mouse.click(400, 330); await p.click('#st-go'); await p.waitForFunction(() => !globalThis.__azb.S.paused && globalThis.__azb.S.rt.state.t < 5); const n1 = (await state(p)).n;
+  ok(await own() && await saved() && Math.abs(n1 - n0) > 20 && await says(p, /PLACE, then Back to normal start/), `moved ${(n1 - n0).toFixed(0)} m, ${await toastText(p)}`);
+  await run(p, 60); await p.click('#b-own'); ok(!await own() && !await saved() && (await state(p)).t > 55 && await says(p, /normal start is back, from the next restart/), 'the run goes on');
+  await p.click('#toast-act'); await p.waitForFunction(() => globalThis.__azb.S.rt.state.t < 5); ok(Math.abs((await state(p)).n - n0) < 20, 'and RESTART goes there');
+  await place(); await p.mouse.click(400, 330); await p.click('#st-go'); await p.waitForFunction(() => !globalThis.__azb.S.paused); await place(); await p.click('#st-clear'); await p.waitForFunction(() => !globalThis.__azb.S.paused); ok(!await own() && !await saved() && Math.abs((await state(p)).n - n0) < 20, 'Back to normal start');
+});
+
 // ---------------------------------------------------------------- run them, a few pages at a time
 const only = process.env.ONLY?.split(','), list = probes.filter(p => !only || only.some(o => p.id.startsWith(o)));
 let failed = 0, next = 0; const lines = [];

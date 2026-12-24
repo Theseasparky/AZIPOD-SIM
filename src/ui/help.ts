@@ -28,6 +28,7 @@ const CHIPS: Record<string, [does: string, key?: string]> = {
   'b-tugs': ['orders to the assist tugs'],
   'b-anchor': ['anchors and windlass'],
   'b-place': ['puts her anywhere on the chart'],
+  'b-own': ['she starts where you chose. A press brings the normal start back'],
   'b-rewind': ['back over the last three minutes'],
   'b-restart': ['back to the start of this place', 'R'],
   'b-help': ['what the buttons, readouts and keys mean', '?'],

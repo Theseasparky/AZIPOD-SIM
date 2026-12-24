@@ -90,9 +90,10 @@ function loadScenario(sc: Scenario, at?: { n: number; e: number; psi: number; kn
   }
   // the player's own start for this scenario, if they chose one on the chart
   const mine = at ? null : savedStart(sc);
+  $('b-own').hidden = !mine;
   if (mine) {
     const w = startDepthOk(sc, mine, SHIP.LOA, SHIP.B, SHIP.T);
-    setTimeout(() => toast(w.ok ? 'Starting where you chose. Berth menu → Choose start on the chart to change it.'
+    setTimeout(() => toast(w.ok ? 'Starting where you chose. To undo it: PLACE, then Back to normal start.'
       : `Starting where you chose, but ${isFinite(w.least) ? `there is only ${w.least.toFixed(1)} m there for the ${SHIP.name}'s ${SHIP.T} m draught` : 'she lies in a quay there'}.`), 300);
   }
   // a ship that draws too much for the start spot starts on the nearest deep-enough water instead
@@ -988,7 +989,7 @@ function startHint() {
   startPick.ok = w.ok; startPick.least = w.least;
   $('st-speed').textContent = `${p.kn} kn`;
   $('st-hint').textContent = !isFinite(w.least) && w.least < 0 ? 'She would lie in a quay there: tap open water.'
-    : `Heading ${pad3(p.psi)}°, ${p.kn} kn. Least water under her ${isFinite(w.least) ? `${w.least.toFixed(1)} m` : 'deep'} for a ${SHIP.T} m draught${w.ok ? '.' : ': she would take the ground here.'} Tap anywhere on the chart to move her; drag to pan.`;
+    : `Heading ${pad3(p.psi)}°, ${p.kn} kn. Least water under her ${isFinite(w.least) ? `${w.least.toFixed(1)} m` : 'deep'} for a ${SHIP.T} m draught${w.ok ? '.' : ': she would take the ground here.'} Tap the chart to move her, drag the ring ahead of her to turn her.`;
 }
 /** She is held while she is being placed. */
 function openStartPick() {
@@ -996,7 +997,7 @@ function openStartPick() {
   const st = S.rt.state;
   startPick.on = true;
   startPick.pose = { n: st.n, e: st.e, psi: Math.round(((st.psi / DEG) % 360 + 360) % 360), kn: 0 };
-  $('start-bar').hidden = false;
+  $('start-bar').hidden = false; $('st-clear').hidden = !savedStart(S.sc);
   if (S.disp.view === '3d') set3d('split');               // the chart, to tap on
   pause.add('place'); S.view.follow = false; syncButtons();
   onlyPanel(null);
@@ -1007,8 +1008,7 @@ function closeStartPick() {
   pause.drop('place'); syncButtons();
 }
 const turnStart = (d: number) => { const p = startPick.pose; if (!p) return; p.psi = ((p.psi + d) % 360 + 360) % 360; startHint(); };
-$('st-left').onclick = () => turnStart(-10);
-$('st-right').onclick = () => turnStart(10);
+$('start-bar').querySelectorAll<HTMLButtonElement>('[data-turn]').forEach(b => (b.onclick = () => turnStart(+b.dataset.turn!)));
 $('st-speed').onclick = () => { const p = startPick.pose; if (!p) return; p.kn = SPEEDS_KN[(SPEEDS_KN.indexOf(p.kn) + 1) % SPEEDS_KN.length]; startHint(); };
 $('st-go').onclick = () => {
   const p = startPick.pose; if (!p) return;
@@ -1021,7 +1021,7 @@ $('st-now').onclick = () => {
   const p = startPick.pose; if (!p) return;
   const w = startDepthOk(S.sc, p, SHIP.LOA, SHIP.B, SHIP.T);
   if (!isFinite(w.least) && w.least < 0) { toast('She would lie in a quay there: tap open water.'); return; }
-  if (!S.rt.placeAt(p.n, p.e, p.psi * DEG, p.kn * 0.514444)) { toast('A tug on her towline cannot be lifted out: use Start here every time.'); return; }
+  if (!S.rt.placeAt(p.n, p.e, p.psi * DEG, p.kn * 0.514444)) { toast('A tug on her towline cannot be lifted out: use Always start here.'); return; }
   // the orders she would start a run on at that speed: engines running, on the nearest telegraph step
   const st = S.rt.state, rpm0 = Math.min(1, p.kn / SHIP.vmaxKn);
   st.pods.forEach((q, i) => { q.rpm = rpm0; S.cmd.pods[i].rpm = rpm0; S.cmd.pods[i].alpha = q.alpha = 0; });
@@ -1034,7 +1034,13 @@ $('st-now').onclick = () => {
   toast(w.ok ? 'She is where you put her.' : `She is where you put her, but ${w.least.toFixed(1)} m is not enough for her ${SHIP.T} m draught.`);
 };
 $('b-place').onclick = () => (startPick.on ? closeStartPick() : openStartPick());
-$('st-clear').onclick = () => { saveStart(S.sc, null); closeStartPick(); loadScenario(S.sc); toast(`Back to the scenario's own start.`); };
+const normalStart = () => { saveStart(S.sc, null); closeStartPick(); loadScenario(S.sc); toast('Back to the normal start.'); };
+$('st-clear').onclick = normalStart;
+// a run under way is not thrown away for it
+$('b-own').onclick = () => {
+  if (S.rt.state.t < 30) { normalStart(); return; }
+  saveStart(S.sc, null); $('b-own').hidden = true; toast('The normal start is back, from the next restart on.', { label: 'RESTART', run: restart });
+};
 $('st-cancel').onclick = closeStartPick;
 $('b-startpick').onclick = () => { closeSheet(); openStartPick(); };
 $('edit-done').onclick = () => setEdit(null);
@@ -1086,13 +1092,22 @@ const ptrs = new Map<number, { x: number; y: number }>();
 /** Two fingers on the chart: the point of the world between them stays there. */
 let pinch: { d0: number; s0: number; n: number; e: number } | null = null, pinched = false;
 const between = () => { const [a, b] = [...ptrs.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) }; };
+/** The ring ahead of the ship being placed is held: she turns with it. */
+let turning = false;
+const onRing = (x: number, y: number) => { const h = startPick.on && startPick.pose ? D.startHandle(startPick.pose) : null; return !!h && Math.hypot(x - h[0], y - h[1]) < 24; };
 D.cv.addEventListener('pointerdown', e => {
+  if (ptrs.size === 0) turning = onRing(e.clientX, e.clientY);
   D.cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (ptrs.size === 1) pinched = false;
   if (ptrs.size === 2) { const m = between(), [n, ee] = D.fromScr(m.x, m.y); pinch = { d0: m.d, s0: S.view.scale, n, e: ee }; pinched = true; }
 });
 D.cv.addEventListener('pointermove', e => {
-  const p = ptrs.get(e.pointerId); if (!p) return;
+  const p = ptrs.get(e.pointerId), q = startPick.pose; if (!p) { if (startPick.on) D.cv.style.cursor = onRing(e.clientX, e.clientY) ? 'grab' : ''; return; }
+  if (turning && q && ptrs.size === 1) {
+    const [n, ee] = D.fromScr(e.clientX, e.clientY), a = (Math.round(Math.atan2(ee - q.e, n - q.n) / DEG) + 360) % 360;
+    if (a !== q.psi) { q.psi = a; startHint(); }
+    return;
+  }
   if (ptrs.size === 1 && !pinched) {                       // the finger left over from a pinch does not drag
     const [n0, e0] = D.fromScr(p.x, p.y), [n1, e1] = D.fromScr(e.clientX, e.clientY);
     S.view.cN -= n1 - n0; S.view.cE -= e1 - e0;
@@ -1108,7 +1123,7 @@ function refollow() {
 }
 // berth editor: a tap (not a drag) on the chart adds or removes a fender or bollard there
 let downAt: { x: number; y: number } | null = null;
-D.cv.addEventListener('pointerdown', e => { downAt = ptrs.size === 1 ? { x: e.clientX, y: e.clientY } : null; });
+D.cv.addEventListener('pointerdown', e => { downAt = ptrs.size === 1 && !turning ? { x: e.clientX, y: e.clientY } : null; });
 const up = (e: PointerEvent) => {
   if (editMode && downAt && ptrs.size === 1 && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) < 6) {
     const [n, ee] = D.fromScr(e.clientX, e.clientY);
