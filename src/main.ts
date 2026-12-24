@@ -1078,6 +1078,11 @@ addEventListener('keydown', e => {
   keys.add(k);
 });
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
+// the release of a held key goes to whatever has the focus by then: let go of everything when the page loses it
+const releaseAll = () => keys.clear();
+addEventListener('blur', releaseAll);
+addEventListener('pagehide', releaseAll);
+document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
 function keyControl(dt: number) {
   const rt = S.rt;
   if (station) { station.keys(keys, dt); return; }
