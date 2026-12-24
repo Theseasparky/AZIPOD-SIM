@@ -42,11 +42,22 @@ test('bow thruster +1 pushes bow to starboard', () => {
   const st = makeState(SHIP, 0, 0, 0, 0); st.bt = 1;
   const bd = forces(st); assert.ok(bd.bt.Y > 0 && bd.bt.N > 0);
 });
-test('bow thruster: about half its side force by 3–4 kn, then roughly level (model tests)', () => {
+test('bow thruster: half its side force by 3–4 kn (model tests), a tenth at sea speed, and as before up to 2 kn', () => {
   const eff = (kn: number) => { const st = makeState(SHIP, 0, 0, 0, kn); st.bt = 1; return forces(st).bt.eff; };
   assert.ok(eff(0) > 0.99, `${eff(0)}`);
-  assert.ok(eff(3.5) > 0.45 && eff(3.5) < 0.65, `3.5 kn ${eff(3.5).toFixed(2)}`);
-  assert.ok(eff(8) > 0.45 && eff(8) < 0.55, `8 kn ${eff(8).toFixed(2)}`);
+  assert.ok(eff(3) > 0.5 && eff(4) < 0.5, `3 kn ${eff(3).toFixed(2)}, 4 kn ${eff(4).toFixed(2)}`);
+  assert.ok(eff(12) > 0.095 && eff(12) < 0.105, `12 kn ${eff(12).toFixed(2)}`);
+  for (const kn of [0.5, 1, 1.5, 2]) { const was = 0.5 + 0.5 * Math.exp(-((kn * KN / 1.2) ** 2)); assert.ok(Math.abs(eff(kn) / was - 1) < 0.05, `${kn} kn ${eff(kn).toFixed(3)}, was ${was.toFixed(3)}`); }
+});
+test('Spirit at 12 kn, bow thruster hard over for a minute: she does not answer it', () => {
+  const sp = FLEET0.spirit, m = new Model(sp, Infinity), n = 12 / sp.vmaxKn;
+  const run = (bt: number) => {
+    const st = makeState(sp, 0, 0, 0, 12); st.pods.forEach(p => (p.rpm = n));
+    const c = { pods: st.pods.map(() => ({ alpha: 0, rpm: n })), bt };
+    for (let t = 0; t < 60; t += 0.05) { updateActuators(sp, st, c, 0.05); rk4(m, st, calm, still, null, 0.05); }
+    return st.psi / DEG;
+  };
+  assert.ok(Math.abs(run(1)) <= 1, `${run(1).toFixed(2)}°`);
 });
 test('wind from starboard beam pushes the ship to port', () => {
   const bd = forces(makeState(SHIP, 0, 0, 0, 0), { V: 15, from: 90 * DEG });

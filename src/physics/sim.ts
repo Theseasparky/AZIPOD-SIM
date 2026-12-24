@@ -2,7 +2,7 @@
 //   (M_RB + M_A) ν̇ = τ − C_RB(ν)ν − C_A(ν_r)ν_r − D(ν_r) + M_A ν̇_c
 // ν = [u v r] over ground in body axes, ν_r = ν − ν_c (water-relative),
 // ν̇_c = [r v_c, −r u_c, 0] for an earth-fixed current seen from rotating axes.
-import { DEG, Hydro, RHO, RHO_AIR, ShipSpec, deriveHydro, resistanceCt } from './ship';
+import { KN, DEG, Hydro, RHO, RHO_AIR, ShipSpec, deriveHydro, resistanceCt } from './ship';
 import { Obstacle, Fender, contactForces, ContactInfo, Pt, type ShipFender } from './contact';
 import type { HarbourIndex } from './spatial';
 import { MooringLine, lineForces } from './mooring';
@@ -97,8 +97,17 @@ export const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
  *  "short" and "adjustable" (Striga, IMPA) and gives no figure: 3 s is this simulator's choice. */
 export const REV_DELAY = 3;
 
-/** Tunnel-thruster side force under way, fraction of the bollard value: half by 3–4 kn, then level. */
-export const thrusterEff = (u: number) => 0.5 + 0.5 * Math.exp(-((u / 1.2) ** 2));
+/** Tunnel-thruster side force left at u [m/s] through the water, fraction of the bollard value. Half by 3–4 kn, as
+ *  the model tests found (see accel). Those tests then found it level; here it goes on falling to a tenth, by the
+ *  owner's decision, so that no ship can be steered on her thruster at sea speed. Ships can set their own figures. */
+export const BT_FLOOR = 0.1, BT_U0 = 1.85, BT_INEFF_KN = 6;
+export const thrusterEff = (u: number, s?: { btFloor?: number; btU0?: number }) => {
+  const f = s?.btFloor ?? BT_FLOOR;
+  return f + (1 - f) * Math.exp(-((u / (s?.btU0 ?? BT_U0)) ** 2));
+};
+
+/** Above the speed where a tunnel thruster is next to useless. */
+export const thrusterWeak = (s: { btIneffKn?: number }, u: number) => Math.abs(u) > (s.btIneffKn ?? BT_INEFF_KN) * KN;
 
 /** Thrust of one pod for normalised rpm n and axial advance speed Va (linear K_T(J)). */
 function podThrust(Tb: number, asternFrac: number, Vz: number, n: number, Va: number) {
@@ -269,12 +278,12 @@ export class Model {
     }
 
     // Bow thruster: its jet is bent aft by the flow along the hull and the suction behind it cancels
-    // part of the push, so the side force falls to about half by 3–4 kn and then holds roughly
-    // steady (model tests on a 60 000 dwt tanker, Int. Shipbuilding Progress 14/156, 1967; side-thruster
-    // experiments reported 1975: about 50 % between rest and 3–4 kn, then nearly constant)
+    // part of the push, so the side force falls to about half by 3–4 kn (model tests on a 60 000 dwt tanker,
+    // Int. Shipbuilding Progress 14/156, 1967; side-thruster experiments reported 1975). Both found it nearly
+    // constant above that; the model lets it fall further (thrusterEff).
     {
       const bt = s.bowThruster;
-      const eff = thrusterEff(ur);
+      const eff = thrusterEff(ur, s);
       const Fy = bt.Tmax * st.bt * Math.abs(st.bt) * eff * this.btHealth;
       Y += Fy; N += bt.x * Fy;
       if (bd) { bd.bt.X = 0; bd.bt.Y = Fy; bd.bt.N = bt.x * Fy; bd.bt.eff = eff; }
@@ -290,7 +299,7 @@ export class Model {
     }
     if (s.sternThruster && st.sbt) {
       const sb = s.sternThruster;
-      const eff = thrusterEff(ur);
+      const eff = thrusterEff(ur, s);
       const Fy = sb.Tmax * st.sbt * Math.abs(st.sbt) * eff;
       Y += Fy; N += sb.x * Fy;
       if (bd) bd.sbt = { X: 0, Y: Fy, N: sb.x * Fy, eff };

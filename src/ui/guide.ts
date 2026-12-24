@@ -238,7 +238,7 @@ function updateGhost(dt: number, c: Ctx) {
   if (!g.vectors || !rt.canJoy || rt.lever === 'joy') { g.ghost = null; haveStick = false; }
   else {
     const h = rt.model.h, st = rt.state, cur = rt.env.current(st.n, st.e);
-    const btEff = thrusterEff(st.u - (Math.cos(st.psi) * cur[0] + Math.sin(st.psi) * cur[1]));
+    const btEff = thrusterEff(st.u - (Math.cos(st.psi) * cur[0] + Math.sin(st.psi) * cur[1]), rt.spec);
     const stick = dockingStick(c, { surge: h.M[0], sway: h.M[4], yaw: h.M[8] }, joyLimits(rt.spec, btEff));
     if (!stick) { g.ghost = null; haveStick = false; }
     else if (rt.lever !== 'indep') { g.ghost = null; haveStick = false; needIndep = true; }     // the two pods must be free to differ

@@ -20,7 +20,7 @@ import { nearestBerth, type BerthSpec } from './physics/berths';
 import { IceState } from './physics/ice';
 import { buildDpStation, buildJetStation, buildStation, buildTugStation, initialOrders, Station } from './ui/stations';
 import { buildHull, setHull } from './physics/contact';
-import { makeState, wrap } from './physics/sim';
+import { makeState, thrusterWeak, wrap } from './physics/sim';
 import { DT, LeverMode, Runtime } from './physics/runtime';
 import { LINE, WinchMode, lineSide } from './physics/mooring';
 import type { Alt, PredictJob, Track } from './physics/predict';
@@ -705,6 +705,15 @@ function updateTray() {
     void st;
   }
   $('bt-val').textContent = joy ? sgn(rt.joy.r, 2) : `${Math.round(rt.state.bt * 100)}`;
+  sayBt();
+}
+/** The slider's name; above the speed where the thruster has next to nothing left, that instead. */
+let btSay = '';
+function sayBt() {
+  const weak = S.rt.lever !== 'joy' && thrusterWeak(S.rt.spec, S.rt.sensors.out.stw);
+  const say = S.rt.lever === 'joy' ? 'Yaw' : weak ? 'BT INEFFECTIVE' : 'Bow thruster';
+  if (say === btSay) return;
+  btSay = say; $('bt-label').textContent = say; $('bt-label').classList.toggle('warn', weak);
 }
 
 // ---------------------------------------------------------------- station: Azipod levers or a built station
@@ -734,7 +743,7 @@ function setLever(m: LeverMode) {
   $('b-mode').textContent = { twin: 'LINKED', indep: 'INDEP', joy: 'JOY' }[m];
   $('b-mode').setAttribute('aria-pressed', String(m === 'twin'));
   document.querySelectorAll<HTMLElement>('.joyonly').forEach(b => (b.hidden = !joy));
-  $('bt-label').textContent = joy ? 'Yaw' : 'Bow thruster';
+  btSay = ''; sayBt();
   btIn.value = '0';
   if (!joy) S.cmd.bt = 0;
   syncButtons();

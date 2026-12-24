@@ -334,12 +334,12 @@ spirit in `quai27` · measured from the start until she has landed, at most 1500
 
 Applies to: pod, twostroke, cpp, jet, dp (becancour, lady, spirit, kcs, ulcv, lng, ropax, cruise-shaft, hsc-cat, psv, ahts, push-convoy, superyacht, paspaley-pearl, cb-baltic, cb-baltic-ballast, my40, my50, my90, gb42)
 
-- **Brief:** A bow thruster is for low speed: under way it loses about half its push.
+- **Brief:** A bow thruster is for low speed: by {thrKn} kn it has lost more than half its push.
 - **Why:** The oncoming flow bends the thruster's jet, which changes the side force and the yawing moment on the hull.
 - **Real world:**
   - `measured` Model tests: the effectiveness of a side thruster diminishes with forward speed. Side force fell to about 50 % as speed rose from zero to about 3 or 4 kn, and above that stayed almost constant or improved a little. — *kijima-1975*
   - `measured` The authors name the bending and diffusion of the jet by the oncoming flow as the most important factor, and suggest that a reduced-pressure region between the hull and the jet ceases to exist at about 3 or 4 kn. — *kijima-1975*
-- **In SHIPSHAPE:** At {thrKn} kn the model leaves a tunnel thruster {thrLeft} % of its push, and about half at any higher speed. The joystick and DP allocators plan with the same fall-off.
+- **In SHIPSHAPE:** At {thrKn} kn the model leaves a tunnel thruster {thrLeft} % of its push, falling to {thrFloor} % at sea speed. That is less than these tests found: it is a choice, so that she cannot be steered on the thruster at speed. The joystick and DP allocators plan with the same fall-off.
 
 ### `thruster-stern` · Stern thrusters fade less than bow thrusters · draft
 

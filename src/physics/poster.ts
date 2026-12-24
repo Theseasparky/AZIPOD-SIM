@@ -1,6 +1,6 @@
 // IMO A.601(15) pilot card / wheelhouse poster data, computed from the model.
 import { DEG, KN, ShipSpec } from './ship';
-import { Command, Env, Model, ShipState, cloneState, holdCourse, makeState, rk4, updateActuators, wrap } from './sim';
+import { Command, Env, Model, ShipState, cloneState, holdCourse, makeState, rk4, thrusterEff, updateActuators, wrap } from './sim';
 import { squat } from './harbour';
 import { engines, fullAstern, helm, isHelmShip, isJetShip, primeRunning } from './pilot';
 
@@ -83,7 +83,7 @@ export function buildPoster(spec: ShipSpec): Poster {
   const s1 = stopping(deep, spec, full, calm(), 'Full ahead → pods swung 180°', true);
   const s2 = stopping(deep, spec, full, calm(), 'Full ahead → full astern rpm', false);
   const s3 = stopping(deep, spec, half, calm(), 'Half ahead → pods swung 180°', true);
-  const thruster = [0, 1, 2, 3, 4, 5, 6].map(kn => ({ kn, eff: 1 / (1 + (kn * KN / 1.6) ** 2) }));
+  const thruster = [0, 1, 2, 3, 4, 5, 6].map(kn => ({ kn, eff: thrusterEff(kn * KN, spec) }));
   const squatTable: Poster['squatTable'] = [];
   for (const conf of [0, 1]) for (const kn of [4, 6, 8, 10, 12]) squatTable.push({ kn, hT: conf, sq: squat(spec, kn * KN, 1.2 * spec.T, conf) });
   // dead-ship drift in beam wind
@@ -158,7 +158,7 @@ function buildShaftPoster(spec: ShipSpec): Poster {
   const t1 = turn(deep, full, calm(), 'Full sea speed, deep'), t2 = turn(shallow, halfShallow, calm(shallowDepth), 'Half ahead, h/T 1.2');
   const s1 = stop(full, 'Full sea speed → full astern'), s2 = stop(manFull, 'Full ahead → full astern');
   const s3 = stop(steadyShaft(deep, spec, steps[2], calm()), 'Half ahead → full astern');
-  const thruster = [0, 1, 2, 3, 4, 5, 6].map(kn => ({ kn, eff: 1 / (1 + (kn * KN / 1.6) ** 2) }));
+  const thruster = [0, 1, 2, 3, 4, 5, 6].map(kn => ({ kn, eff: thrusterEff(kn * KN, spec) }));
   const squatTable: Poster['squatTable'] = [];
   for (const conf of [0, 1]) for (const kn of [4, 6, 8, 10, 12]) squatTable.push({ kn, hT: conf, sq: squat(spec, kn * KN, 1.2 * spec.T, conf) });
   const windDrift = [10, 20, 30, 40].map(kn => {

@@ -11,6 +11,7 @@ import { AngleDetent, LinearDetent, detentSlider, nudgeAngle, nudgeLinear, nudge
 import { nudged, nudgeButton, nudgeSlider } from './nudge';
 import { BAND, jetJoystick, jetToLever, leverToJet } from '../physics/units/jet';
 import { capability } from '../physics/dp';
+import { thrusterWeak } from '../physics/sim';
 
 export interface Station {
   root: HTMLElement;
@@ -283,6 +284,9 @@ class Helm extends Canvas {
   }
 }
 
+/** Thruster readout: side and per cent, and INEFFECTIVE above the speed where it has next to nothing left. */
+const thrText = (v: number) => `${v < 0 ? 'P' : v > 0 ? 'S' : ''}${Math.round(Math.abs(v) * 100)}${thrusterWeak(S.rt.spec, S.rt.sensors.out.stw) ? ' · INEFFECTIVE' : ''}`;
+
 // ---------------------------------------------------------------- the station
 export function buildStation(host: HTMLElement): Station {
   host.innerHTML = '';
@@ -397,7 +401,7 @@ export function buildStation(host: HTMLElement): Station {
       }
       const html = rows.join('');
       if (html !== statHtml) { statHtml = html; stat.innerHTML = html; }
-      for (const t of thr) { const v = S.rt.state[t.key] ?? 0, el = host.querySelector(`[data-k=${t.key}]`); if (el) el.textContent = `${v < 0 ? 'P' : v > 0 ? 'S' : ''}${Math.round(Math.abs(v) * 100)}`; }
+      for (const t of thr) { const v = S.rt.state[t.key] ?? 0, el = host.querySelector(`[data-k=${t.key}]`); if (el) el.textContent = thrText(v); }
     },
     keys(keys, dt) {
       if (helm) { if (keys.has('a')) helm.nudge(-20 * DEG * dt); if (keys.has('d')) helm.nudge(20 * DEG * dt); }
@@ -876,7 +880,7 @@ export function buildJetStation(host: HTMLElement): Station {
         <div class="k">LATERAL</div><div class="v${Math.abs(ay) > 0.2 ? ' warn' : ''}">${Math.abs(ay).toFixed(2)} g<div class="meter"><i style="width:${Math.min(100, Math.abs(ay) / 0.3 * 100).toFixed(0)}%"></i></div></div>
         <div class="k">FORE-AFT</div><div class="v${Math.abs(along) > 0.2 ? ' warn' : ''}">${Math.abs(along).toFixed(2)} g${hard ? ' · PASSENGERS AT RISK' : ''}</div>`;
       if (html !== statHtml) { statHtml = html; stat.innerHTML = html; }
-      if (btEl) { const el = host.querySelector('[data-k=bt]'); const v = st.bt; if (el) el.textContent = `${v < 0 ? 'P' : v > 0 ? 'S' : ''}${Math.round(Math.abs(v) * 100)}`; if (mode === 'joy') btEl.value = String(Math.round(S.cmd.bt * 100)); }
+      if (btEl) { const el = host.querySelector('[data-k=bt]'); const v = st.bt; if (el) el.textContent = thrText(v); if (mode === 'joy') btEl.value = String(Math.round(S.cmd.bt * 100)); }
     },
     keys(keys, dt) {
       if (mode === 'joy') {

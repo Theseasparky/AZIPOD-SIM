@@ -132,6 +132,9 @@ export interface ShipSpec {
   revInterlock: number;       // reverse order held off above this |rpm| fraction…
   revDelay?: number;          // …for this long, and then the rpm is taken off [s] (default REV_DELAY)
   btRpmTime: number;          // bow thruster 0 → 100 % [s]
+  btFloor?: number;           // tunnel thrusters: share of the push left at speed (default BT_FLOOR)…
+  btU0?: number;              // …the speed scale it falls away with [m/s] (default BT_U0)…
+  btIneffKn?: number;         // …and the speed above which the readout says INEFFECTIVE [kn] (default BT_INEFF_KN)
   powerAvail: number;         // electrical power available for propulsion + thrusters [W]
   bridgeX: number;            // GNSS antenna / conning position, x rel. CG [m]
   ramK: number;               // propeller cross-flow momentum recovery (calibrated on 277 m stopping tests)

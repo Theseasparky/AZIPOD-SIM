@@ -1,7 +1,7 @@
 // Numbers in guide text are {tokens}, so every figure shown is the ship's own particular or a published
 // figure and cannot drift from the model. fill() resolves them for one ship.
 import { DEG, KN } from '../physics/consts';
-import { REV_DELAY, thrusterEff } from '../physics/sim';
+import { BT_FLOOR, REV_DELAY, thrusterEff } from '../physics/sim';
 import { AIR_BRAKE_N, LOAD_PROG_N, CAMSHAFT_T } from '../physics/units/shaft';
 import { PUBLISHED } from '../physics/validation';
 import type { ShipSpec } from '../physics/ship';
@@ -41,7 +41,9 @@ const SPEC: Record<string, (s: ShipSpec) => string> = {
   camshaft: s => num(s.pods.find(p => p.shaft?.engine.reverseTime !== undefined)?.shaft?.engine.reverseTime ?? CAMSHAFT_T),
   /** What a tunnel thruster still gives at {thrKn} kn through the water [% of its bollard push]. */
   thrKn: () => num(THR_KN),
-  thrLeft: () => num(thrusterEff(THR_KN * KN) * 100),
+  thrLeft: s => num(thrusterEff(THR_KN * KN, s) * 100),
+  /** …and at sea speed [%]. */
+  thrFloor: s => num((s.btFloor ?? BT_FLOOR) * 100),
 };
 
 /** Published stopping distances for the Azipod model tests, in ship lengths: {pub.swing180}. */

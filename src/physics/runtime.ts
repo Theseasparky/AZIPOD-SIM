@@ -326,7 +326,7 @@ export class Runtime {
     // joystick / DP → lever orders (on sensor estimates, like the real system)
     if (this.lever === 'joy' && this.canJoy) {
       const uc = Math.cos(st.psi) * cur[0] + Math.sin(st.psi) * cur[1];
-      const btEff = thrusterEff(st.u - uc);
+      const btEff = thrusterEff(st.u - uc, spec);
       const lim = joyLimits(spec, btEff);
       // sensor noise is filtered out of the loops and out of the orders; ideal sensors have none
       const noisy = this.sensors.mode !== 'ideal';
@@ -356,7 +356,7 @@ export class Runtime {
     } else { this.joyEst = null; this.cmd.mode = this.lever === 'joy' ? 'twin' : this.lever; }
     if (this.dps) {
       const uc = Math.cos(st.psi) * cur[0] + Math.sin(st.psi) * cur[1];
-      const btEff = thrusterEff(st.u - uc);
+      const btEff = thrusterEff(st.u - uc, spec);
       const d = this.dps;
       for (const x of this.dpScript) if (!x.done && st.t >= x.t) {
         x.done = true;

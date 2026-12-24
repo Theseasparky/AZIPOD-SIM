@@ -1076,11 +1076,11 @@ console.log('specialised cards: what the notes on the model say');
     });
   });
 
-  test('thruster-speed: the model leaves a tunnel thruster about half its push by 4 kn, and about half at any higher speed', () => {
+  test('thruster-speed: half a tunnel thruster\'s push is gone by 3 to 4 kn, and at sea speed the model leaves a tenth', () => {
     assert.equal(thrusterEff(0), 1);
-    const e4 = thrusterEff(4 * KN);
-    assert.ok(e4 > 0.5 && e4 < 0.56, `${e4}`);
-    for (const k of [6, 10, 20]) assert.ok(Math.abs(thrusterEff(k * KN) - 0.5) < 0.01, `${k} kn`);
+    assert.ok(thrusterEff(3 * KN) > 0.5 && thrusterEff(4 * KN) < 0.5, `${thrusterEff(3 * KN)} ${thrusterEff(4 * KN)}`);
+    for (const k of [10, 20]) assert.ok(Math.abs(thrusterEff(k * KN) - 0.1) < 0.01, `${k} kn`);
+    assert.equal(fill('{thrFloor}', SHIPS.spirit), '10');
   });
   test('thruster-speed and thruster-stern: the bow and the stern thruster have the same fall-off, and the allocators plan with it', () => {
     const ro = SHIPS.ropax;
