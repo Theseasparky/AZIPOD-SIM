@@ -58,6 +58,9 @@ export function landing(t: Track, tg: Target | null, sp: ShipSpec) {
   return Math.abs(d.along) < sp.LOA / 2 && Math.abs(d.off) < sp.B && Math.abs(d.turn) < 25 && t.hit.vn < (t.hit.with ? TOUCH : approachSpeed(displacement(sp)));
 }
 
+/** Lying on her lines she works against the fenders and the wall: a touch slower than TOUCH there is nothing coming. */
+export const onHerLines = (t: Track, rt: Runtime) => !!t.hit && t.hit.vn < TOUCH && !/^collision/.test(t.hit.with ?? '') && fast(rt) >= 2 && sog(rt) < 0.15;
+
 // ---------------------------------------------------------------- done
 export interface Tol { along: number; off: number; hdg: number; kn: number }
 /** How near the berth counts as berthed: more room along it for a big ship, and less heading, since her ends are far out. */

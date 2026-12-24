@@ -20,7 +20,7 @@ import { canSee, cancelReplay, clearTape, initReplay, openReplay, record, rewind
 import { drawGoal, hideGoal, initGoal, showGoal } from './ui/goal';
 import { initLayers, showLayers } from './ui/layers';
 import { initReadouts, setPreset, showReadouts } from './ui/readouts';
-import { initPanels, openPanel, refill, shutPanel, syncPanels } from './ui/panels';
+import { beside, initPanels, openPanel, refill, shutPanel, syncPanels } from './ui/panels';
 import { across, actual, ahead, along, asSlider, lever, refreshSliders, sayValue, turned } from './ui/slider';
 import { EASY, setWelcomeSkipped, showWelcome, welcomeOpen, welcomeSkipped } from './ui/welcome';
 import { drawDamagePlan, renderDamage } from './ui/dmgpanel';
@@ -945,7 +945,11 @@ function updateAnchorPanel() {
   }
 }
 $('b-anchor').onclick = () => { openPanel('p-anchor'); buildAnchors(); updateAnchorPanel(); };
+/** The strip kept clear for one alert, in two lines at most, above a panel that fills the width there is. */
+const STRIP = 54;
 function placePanels() {
+  const strip = innerWidth < 824 && innerHeight > 520 && D.LAY.trayTop - 16 - D.LAY.chipsBottom >= 140 + STRIP ? STRIP : 0;
+  $('app').classList.toggle('strip', !!strip);
   for (const id of ['p-lines', 'p-tugs', 'p-dmg', 'p-lock', 'p-bridge', 'p-coach', 'p-anchor', 'p-replay', 'p-layers']) {
     const el = $(id);
     el.style.bottom = `${innerHeight - D.LAY.trayTop + 8}px`;
@@ -953,8 +957,9 @@ function placePanels() {
     // and may go over that end of the chips; MENU and PAUSE are at the other. The guide's panel, which only grows as
     // far as its content, may cover the readouts too rather than hide its buttons.
     const side = innerHeight <= 520 && innerWidth > innerHeight && innerWidth >= 480, coach = id === 'p-coach', room = D.LAY.trayTop - 16;
-    el.style.maxHeight = `${Math.max(side && !coach ? Math.min(140, room - D.LAY.hudBottom) : 140, room - (coach && innerHeight <= 520 ? 0 : D.LAY.chipsBottom))}px`;
+    el.style.maxHeight = `${Math.max(side && !coach ? Math.min(140, room - D.LAY.hudBottom) : 140, room - (coach && innerHeight <= 520 ? 0 : D.LAY.chipsBottom + strip))}px`;
   }
+  beside();
 }
 initPanels({ place: placePanels, leaving: next => { if (next !== 'p-replay') cancelReplay(); } });
 $('b-lines').onclick = () => { openPanel('p-lines'); buildLines(); };

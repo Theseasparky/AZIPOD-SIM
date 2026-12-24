@@ -1,6 +1,6 @@
 // What to do at each place, in a line: shown when it opens and in the menu's list. `level`: how hard it is for somebody
 // who has the ship's controls in hand. `mins`: about how long it takes at 1×, from the distance at the starting speed plus
-// the time to berth, moor or lock in; estimates, not measured runs. None where there is no end to it.
+// the time to berth, moor or lock in; estimates, not measured runs (the two lockages with the cruise ship were run: 47 and 61). None where there is no end to it.
 export type Difficulty = 'easy' | 'medium' | 'expert';
 export interface Goal { goal: string; level: Difficulty; mins?: number }
 
@@ -17,9 +17,9 @@ export const GOALS: Record<string, Goal> = {
   'la-cruise': { goal: 'Go up the Main Channel and lie port side to at the World Cruise Center.', level: 'medium', mins: 40 },
   'lalb-gates': { goal: 'Pass the ships at Angels Gate safely, then lie port side to at Pier 400.', level: 'medium', mins: 35 },
   'ijm-approach': { goal: 'Cross the tidal stream into the harbour mouth, then lock in at the Zeesluis.', level: 'expert', mins: 45 },
-  'ijm-lock-in': { goal: 'Call the lock, make fast inside, and leave by the canal gate.', level: 'medium', mins: 30 },
-  'ijm-lock-out': { goal: 'Call the lock, make fast inside, and leave by the sea gate.', level: 'medium', mins: 30 },
-  'ijm-lock-vlcc': { goal: 'Take her dead slow into the Zeesluis, make fast, and leave by the canal gate.', level: 'expert', mins: 40 },
+  'ijm-lock-in': { goal: 'Call the lock, make fast inside, and leave by the canal gate.', level: 'medium', mins: 45 },
+  'ijm-lock-out': { goal: 'Call the lock, make fast inside, and leave by the sea gate.', level: 'medium', mins: 60 },
+  'ijm-lock-vlcc': { goal: 'Take her dead slow into the Zeesluis, make fast, and leave by the canal gate.', level: 'expert', mins: 60 },
   'nzk-transit': { goal: 'Follow the canal to Amsterdam and lie port side to at the Holland Cargo Terminal.', level: 'medium', mins: 75 },
   'aci-sternto': { goal: 'Turn in the fairway and back into the gap on pontoon D.', level: 'medium', mins: 5 },
   'aci-bowto': { goal: 'Go bow first into the empty slot on pontoon C.', level: 'easy', mins: 5 },

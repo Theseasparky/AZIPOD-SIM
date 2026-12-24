@@ -42,8 +42,8 @@ export function updateLockPanel(force = false) {
     <div class="lk-stat${pm > 1 ? ' hi' : ''}">Surge on the ship ${(Math.abs(F) / 1e3).toFixed(0)} kN · ${pm.toFixed(2)} ‰ of her weight (PIANC ≤ 1 ‰)</div>`;
   ($('lock-call') as HTMLButtonElement).disabled = lock.phase !== 'idle' && lock.phase !== 'done';
   if (lock.said !== logN || force) {
-    logN = lock.said;
-    $('lock-log').innerHTML = lock.log.slice(-6).reverse().map(m => `<div class="lk-msg${m.from === SHIP.name ? ' me' : ''}"><span class="t">${fmt(m.t)}</span> ${m.text}</div>`).join('');
+    logN = lock.said;                       // the latest first; a call and its answer, said at once, in that order
+    $('lock-log').innerHTML = lock.log.slice(-6).sort((a, b) => b.t - a.t).map(m => `<div class="lk-msg${m.from === SHIP.name ? ' me' : ''}"><span class="t">${fmt(m.t)}</span> ${m.text}</div>`).join('');
   }
 }
 const gate = (p: number, blocked: boolean) => blocked ? 'STOPPED' : p >= 1 ? 'OPEN' : p <= 0 ? 'SHUT' : `${fmtPct(p)} OPEN`;

@@ -40,9 +40,16 @@ export const lockUkc = (T: number) => Math.max(1, 0.1 * T);
 export type Signal = 'red' | 'redgreen' | 'green';
 export type Phase = 'idle' | 'preparing' | 'opening' | 'entering' | 'mooring' | 'closing' | 'levelling' | 'releasing' | 'leaving' | 'done';
 export interface VhfLine { t: number; from: string; text: string }
+/** What is said on the radio, as an alert: who speaks, and the words without the names it opens with a second time. */
+export function vhfAlert(m: VhfLine, ship: string, lock: string) {
+  const text = m.from === ship ? m.text.replace(`${ship}, `, '') : [`${ship}, ${lock}: `, `${lock}: `].reduce((t, p) => (t.startsWith(p) ? t.slice(p.length) : t), m.text);
+  return `VHF · ${m.from}: ${text}`;
+}
 interface Gate { pos: number; target: number; v: number; blocked: boolean }   // pos 0 shut … 1 open
 
 const G = 9.81, RHO = 1025;
+/** The chamber counts as level this close to the water outside it [m]. */
+const LEVEL = 0.02;
 
 export class LockSim {
   readonly L: number; readonly u: Pt; readonly w: Pt;
@@ -52,7 +59,7 @@ export class LockSim {
   from: 'a' | 'b' | null = null;               // the end the ship comes in by
   log: VhfLine[] = [];
   Q = 0; dQ = 0; valve = 0; force = { X: 0, Y: 0, N: 0, F: 0 };
-  private hold = 0; private warned = new Set<string>(); private t = 0;
+  private hold = 0; private warned = new Set<string>(); private t = 0; private awp = 0;      // awp: the waterplane of the ship in the chamber [m²]
 
   constructor(readonly def: LockDef, readonly levels: (zone: string) => number, open: 'a' | 'b' | null = 'a') {
     const dn = def.b[0] - def.a[0], de = def.b[1] - def.a[1];
@@ -104,7 +111,7 @@ export class LockSim {
       this.say(`${sp.name}, ${this.def.name}: opening the ${this.from === 'a' ? 'sea' : 'canal'} gate for you, about ${Math.round(this.def.gateTravel / 60)} minutes. Enter on the green light and make fast on the ${wall} wall.`);
     } else {
       this.phase = 'preparing'; this.gates.a.target = 0; this.gates.b.target = 0;
-      this.say(`${sp.name}, ${this.def.name}: the chamber is at the other level; turning it round for you, about 20 minutes. Wait at the waiting berth.`);
+      this.say(`${sp.name}, ${this.def.name}: the chamber is at the other level; turning it round for you, about ${this.turnMinutes()} minutes. Wait outside, clear of the gate.`);
     }
   }
 
@@ -112,6 +119,7 @@ export class LockSim {
   step(dt: number, t: number, st: ShipState, sp: ShipSpec, linesFast: number) {
     this.t = t;
     const d = this.def, inside = this.inChamber(st.n, st.e), [s] = this.local(st.n, st.e);
+    this.awp = inside ? sp.L * sp.B * 0.9 : 0;
     // gates: run toward their target, but never into a hull in their path
     for (const k of ['a', 'b'] as const) {
       const g = this.gates[k], dir = Math.sign(g.target - g.pos);
@@ -127,10 +135,10 @@ export class LockSim {
     if (lev && toEnd && this.gates.a.pos === 0 && this.gates.b.pos === 0) {
       this.valve = Math.min(1, this.valve + dt / d.valveTime);
       const dH = this.lvl(toEnd) - this.eta;
-      const Awp = inside ? sp.L * sp.B * 0.9 : 0, Ac = this.L * d.width - Awp;
+      const Ac = this.L * d.width - this.awp;
       this.Q = Math.sign(dH) * d.mu * d.valveArea * this.valve * Math.sqrt(2 * G * Math.abs(dH));
       this.eta += this.Q / Ac * dt;
-      if (Math.abs(this.lvl(toEnd) - this.eta) < 0.02) {
+      if (Math.abs(this.lvl(toEnd) - this.eta) < LEVEL) {
         this.eta = this.lvl(toEnd); this.Q = 0; this.valve = 0;
         if (this.phase === 'preparing') { this.phase = 'opening'; this.gates[this.from!].target = 1; this.say(`${sp.name}, ${this.def.name}: chamber level with you. Opening the gate.`); }
         else { this.phase = 'releasing'; this.gates[toEnd].target = 1; this.say(`${sp.name}, ${this.def.name}: level. Opening the ${toEnd === 'a' ? 'sea' : 'canal'} gate. Single up and stand by.`); }
@@ -156,16 +164,19 @@ export class LockSim {
       case 'releasing': { const out = this.from === 'a' ? 'b' : 'a'; if (this.gates[out].pos >= 1) { this.phase = 'leaving'; this.say(`${sp.name}, ${this.def.name}: green light. Let go and proceed. Good trip.`); } break; }
       case 'leaving':
         if (linesFast > 0 && kn > 0.6) this.once('leave-lines', `${sp.name}, ${this.def.name}: you still have lines fast! Stop her.`);
-        if (!inside && (s < -40 || s > this.L + 40)) { this.phase = 'done'; this.say(`${this.def.name}: ${sp.name} clear of the lock.`); }
+        if (!inside && (s < -sp.LOA / 2 - 10 || s > this.L + sp.LOA / 2 + 10)) {        // her stern too, not only her middle
+          this.phase = 'done'; this.say(`${this.def.name}: ${sp.name} clear of the lock.`); }
         break;
     }
     this.force = this.forceOn(st, sp, inside);
   }
   /** About how long a levelling takes from here, for the VHF [s]. */
   levelTime() {
-    const to = this.phase === 'preparing' ? this.from ?? 'a' : this.from === 'a' ? 'b' : 'a', H = Math.abs(this.lvl(to) - this.eta), A = this.L * this.def.width;
-    return this.def.valveTime / 2 + 2 * A * Math.sqrt(H) / (this.def.mu * this.def.valveArea * Math.sqrt(2 * G));
+    const to = this.phase === 'preparing' ? this.from ?? 'a' : this.from === 'a' ? 'b' : 'a', H = Math.abs(this.lvl(to) - this.eta), A = this.L * this.def.width - this.awp;
+    return this.def.valveTime / 2 + 2 * A * Math.max(0, Math.sqrt(H) - Math.sqrt(LEVEL)) / (this.def.mu * this.def.valveArea * Math.sqrt(2 * G));
   }
+  /** About how long until the gate on her side stands open: shutting what is open, levelling, opening [min]. */
+  private turnMinutes() { return Math.round((this.levelTime() + (Math.max(this.gates.a.pos, this.gates.b.pos) + 1) * this.def.gateTravel) / 60); }
   private whollyInside(st: ShipState, sp: ShipSpec) {
     const c = Math.cos(st.psi), sn = Math.sin(st.psi);
     for (const x of [sp.LOA * 0.5, -sp.LOA * 0.5]) { const [s] = this.local(st.n + c * x, st.e + sn * x); if (s < this.def.gateThick + 2 || s > this.L - this.def.gateThick - 2) return false; }

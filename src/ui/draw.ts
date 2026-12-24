@@ -2,7 +2,7 @@
 // docking aids (quay distance lines), mooring lines, tugs.
 import { calm } from './motion';
 import { Density } from './density';
-import { landing } from '../outcome';
+import { landing, onHerLines } from '../outcome';
 import { fmtDeg, fmtKn } from './fmt';
 import { envWatch } from './telemetry';
 import { tideAt } from '../physics/levels';
@@ -212,8 +212,9 @@ function drawNote() {
   // a tide that runs through the scenario (one water, no lock): the height now, and whether it is falling
   const live = S.water && S.sc.levels?.tide && !S.sc.lockDef ? S.water.level('outer') : null;
   const fall = live !== null && S.sc.levels!.tide ? tideAt(S.sc.levels!.tide, S.rt.state.t + (S.sc.levels!.tideT0 ?? 0) + 60) < live : false;
-  const h = (v: number, k: number) => `TIDE ${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(k)} m`;
-  const tide = live !== null ? [`${h(live, 2)} ${fall ? 'FALLING' : 'RISING'}`] : S.sc.tide ? [h(S.sc.tide, 1)] : [];
+  const h = (v: number, k: number) => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(k)} m`, lk = S.sc.lockDef;
+  const tide = lk && S.water ? [`SEA ${h(S.water.level(lk.outer), 2)}`, `CANAL ${h(S.water.level(lk.inner), 2)}`]          // two waters, one either side of the lock
+    : live !== null ? [`TIDE ${h(live, 2)} ${fall ? 'FALLING' : 'RISING'}`] : S.sc.tide ? [`TIDE ${h(S.sc.tide, 1)}`] : [];
   const parts = [m.synthetic ? 'SCHEMATIC CHART' : `CHART ${m.source.toUpperCase()}`, `DEPTHS m ${m.datum.toUpperCase()}`, ...tide, `IALA ${m.iala}`];
   ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   const row = Math.round(13 * textK()); ctx.font = `500 ${chartPx()} ${C.fontNum}`; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
@@ -587,7 +588,7 @@ export function sweptPath(track: Track) {
 }
 
 function stopOf(cur: Track) {
-  const t = cur.contactT ?? (S.rt.aground ? null : cur.groundT); if (t === null) return null;          // on the bottom already: nothing to predict
+  const t = cur.contactT ?? (S.rt.aground ? null : cur.groundT); if (t === null || onHerLines(cur, S.rt)) return null;          // on the bottom already, or moored: nothing to predict
   const land = landing(cur, S.berth.target, SHIP);
   return { at: cur.poses[cur.poses.length - 1], col: land ? C.guide : C.warn, text: `${land ? 'LANDING' : cur.contactT !== null ? 'CONTACT' : 'AGROUND'} ${t.toFixed(0)} s` };
 }
@@ -1167,6 +1168,7 @@ export function drawOverlay() {
 export const ALT_SHORT: Record<Alt, string> = { current: 'AS SET', port: 'TURN PORT', stbd: 'TURN STBD', crash: 'CRASH STOP', coast: 'STOP RPM' };
 export function trackOutcome(t: Track): { text: string; bad: boolean } {
   if (landing(t, S.berth.target, SHIP)) return { text: `lands in ${t.contactT!.toFixed(0)} s`, bad: false };
+  if (onHerLines(t, S.rt)) return { text: 'lies on her lines', bad: false };
   if (t.contactT !== null) return { text: `contact in ${t.contactT.toFixed(0)} s`, bad: true };
   if (S.rt.aground) return { text: 'aground', bad: true };
   if (t.groundT !== null) return { text: `aground in ${t.groundT.toFixed(0)} s`, bad: true };

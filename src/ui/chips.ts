@@ -20,7 +20,10 @@ export function initChips() {
   };
   /** The children in this order, moved only if they are not so already. */
   const fill = (e: Element, want: Element[]) => { if (want.length !== e.children.length || want.some((c, i) => c !== e.children[i])) e.replaceChildren(...want); };
+  const [, view, ops] = groups.map(x => x.g);
   place = () => {
+    // On a phone the row begins with what this place asks for (LOCK, BRIDGES, DAMAGE), before the view: at its end they would be out of sight.
+    if (narrow.matches !== !!(ops.compareDocumentPosition(view) & Node.DOCUMENT_POSITION_FOLLOWING)) { if (narrow.matches) view.before(ops); else view.after(ops); }
     const at = document.activeElement as HTMLElement | null, restart = $('b-restart');
     const away = (tiny.matches ? chips.filter(c => !KEPT.includes(c.id)) : narrow.matches ? BEHIND.map($) : []).filter(c => !(front && c === restart));
     for (const { g, chips } of groups) {

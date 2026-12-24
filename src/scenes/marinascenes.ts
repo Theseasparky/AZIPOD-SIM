@@ -49,7 +49,7 @@ export const ACI_PIER = {
 export const ACI_PRACTICE = {
   ...split,
   id: 'aci-practice', name: 'ACI Marina Split · free practice',
-  brief: 'The marina to yourself: the fairways between the pontoons, the slots along them and the outer pier. Choose the yacht, the wind and the berth (Berth menu), and practise spinning on the engines, walking her sideways and backing in.',
+  brief: 'The marina to yourself: the fairways between the pontoons, the slots along them and the outer pier. Choose the yacht, the wind and the berth (Menu → Settings → Realism and assists), and practise spinning on the engines, walking her sideways and backing in.',
   ship: 'my50',
   start: aciIn(102, -23, 0), windKn: 8, windFrom: 300, gusts: true, currentKn: 0, currentSet: 0,
   mooringSide: 1 as const, zoom: 9,
@@ -196,7 +196,7 @@ export const FTL_CANAL = {
 export const FTL_PRACTICE = {
   ...ftl,
   id: 'ftl-practice', name: 'Fort Lauderdale · free practice',
-  brief: 'Real chart: NOAA ENC. Port Everglades, the Intracoastal Waterway from Bahia Mar to the Las Olas canals, and the New River up through downtown to the South Fork and Marina Bay. Choose the yacht, the wind and the berth (Berth menu).',
+  brief: 'Real chart: NOAA ENC. Port Everglades, the Intracoastal Waterway from Bahia Mar to the Las Olas canals, and the New River up through downtown to the South Fork and Marina Bay. Choose the yacht, the wind and the berth (Menu → Settings → Realism and assists).',
   ship: 'my50',
   start: { ...ICW_N, kn: 0 }, windKn: 10, windFrom: 110, gusts: true, currentKn: 0.4, currentSet: 190,
   mooringSide: -1 as const, zoom: 8,
@@ -205,5 +205,5 @@ export const FTL_PRACTICE = {
 
 // the Florida runs: say what the water does
 for (const s of [MBM_BOWIN, MBM_STERNIN, MBM_THEAD, MBM_PRACTICE, DK_PILE, DK_SHIFT, DK_PRACTICE, FTL_WHARF, FTL_BASIN, FTL_NEWRIVER, FTL_MARINABAY, FTL_MBSLIP, FTL_CANAL, FTL_PRACTICE])
-  s.brief += ' High water at the start (depths on the chart are below MLLW, 2.4 ft range): the tide falls through the run, about 2 in (0.05 m) in the first hour, and the ebb builds from slack. Environment → Tide now puts her on the ebb, at low water or on the flood.';
+  s.brief += ' High water at the start (depths on the chart are below MLLW, 2.4 ft range): the tide falls through the run, about 2 in (0.05 m) in the first hour, and the ebb builds from slack. Menu → Settings → Realism and assists → Tide now puts her on the ebb, at low water or on the flood.';
 export const MARINA_SCENARIOS = [ACI_STERNTO, ACI_BOWTO, ACI_PIER, ACI_PRACTICE, MBM_BOWIN, MBM_STERNIN, MBM_THEAD, MBM_PRACTICE, DK_PILE, DK_SHIFT, DK_PRACTICE, FTL_WHARF, FTL_BASIN, FTL_NEWRIVER, FTL_MARINABAY, FTL_MBSLIP, FTL_CANAL, FTL_PRACTICE];

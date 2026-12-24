@@ -1484,7 +1484,7 @@ test('PortMiami rebuilt from the ENC matches the old harbour grid in open water 
 
 console.log('IJmuiden and the Zeesluis');
 import { waterOf, navDepthAt } from '../src/scenarios';
-import { LockSim, lockLimits, perMil, type LockDef } from '../src/physics/lock';
+import { LockSim, lockLimits, perMil, type LockDef, vhfAlert } from '../src/physics/lock';
 import { IJMUIDEN_TIDE, tideAt } from '../src/physics/levels';
 import { ZEESLUIS, ijmZoneAt } from '../src/scenes/ijmuiden';
 import { lineForces, passLine, updateWinches } from '../src/physics/mooring';
@@ -1575,6 +1575,26 @@ import { lineForces, passLine, updateWinches } from '../src/physics/mooring';
     // the same again is the same
     const c2 = cycle(ZEESLUIS);
     assert.deepEqual(c2.eta, c.eta); assert.deepEqual(c2.L.log, c.L.log);
+  });
+  test('the levelling time the lock master gives, and what the panel counts down, are the time it takes', () => {
+    for (const outer of [0.9, 0.3]) {
+      const c = cycle(ZEESLUIS, FLEET.spirit, outer), said = +/about (\d+) minutes\. Tend/.exec(c.L.log.map(m => m.text).join(' '))![1];
+      assert.ok(Math.abs(said - c.min) <= 1, `said ${said}, took ${c.min.toFixed(1)} min`);
+    }
+  });
+  test('"clear of the lock" is said when her stern is out, not when her middle is', () => {
+    const sp = FLEET.spirit, L = new LockSim(ZEESLUIS, () => -0.4, 'b'), st = makeState(sp, P(L, 272).n, P(L, 272).e, axis, 0);
+    L.from = 'a'; L.phase = 'leaving';
+    Object.assign(st, P(L, L.L + 60)); L.step(0.5, 0, st, sp, 0); assert.equal(L.phase, 'leaving', 'her stern is still inside');
+    Object.assign(st, P(L, L.L + sp.LOA / 2 + 12)); L.step(0.5, 0.5, st, sp, 0); assert.equal(L.phase, 'done');
+    assert.match(L.log.at(-1)!.text, /clear of the lock/);
+  });
+  test('a VHF alert names who speaks once', () => {
+    const c = cycle(ZEESLUIS), ship = FLEET.spirit.name, lock = ZEESLUIS.name;
+    const a = c.L.log.map(m => vhfAlert(m, ship, lock));
+    assert.ok(a.length > 6);
+    for (const t of a) { assert.equal(t.split(lock).length, 2, t); assert.ok(t.split(ship).length <= 2, t); }
+    assert.equal(a[0], `VHF · ${ship}: ${lock}, request a lockage.`);
   });
   test('signals at the sea end through a lockage: red, red and green, green, red', () => {
     assert.deepEqual(cycle(ZEESLUIS).sig, ['red', 'redgreen', 'green', 'red']);
@@ -2131,6 +2151,18 @@ console.log('bridges and the tidal stream');
     assert.match(b.request(60), /next opening is in 14 min/);
     run(b, 0, s.at - 1, 400); assert.equal(b.state, 'closed');
     run(b, s.at - 1, s.at + 200, 400); assert.notEqual(b.state, 'closed', 'opened on the schedule');
+  });
+  test('a bridge is as far off as it is, not as the line it lies on: crossing that line kilometres away raises no alarm', () => {
+    const def = FTL_BRIDGES.find(b => b.id === 'sf-davie')!, b = new BridgeSim(def);
+    assert.ok(b.distance(244, 2100, 14) > 4900, `${b.distance(244, 2100, 14).toFixed(0)} m`);
+    // between its ends nothing has changed: the way along the channel, less her half length
+    assert.ok(Math.abs(b.distance(344, -2933, 14) - (100 - def.width! / 2 - 14)) < 0.5); assert.equal(b.distance(250, -2933, 14), 0);
+    setShip('my90'); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
+    const rt = new Runtime(ACTIVE, makeState(ACTIVE, 330, 2100, 180, 5), { pods: ACTIVE.pods.map(() => ({ alpha: 0, rpm: 0.4 })), bt: 0 }, calm,
+      { obstacles: [], fenders: [], bollards: [], depthAt: () => 30, bridges: [def], bridgeLevel: () => FLORIDA_HW });
+    const said = new Set<string>(); for (let i = 0; i < 20 * 60; i++) { rt.step(); for (const a of rt.alerts) said.add(a.text); }        // they go off the list again
+    assert.ok(rt.state.n < 244, 'she crossed the line'); assert.deepEqual([...said], []);
+    setShip(prev0); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
   });
   test('a span she is too tall for is a solid she strikes; one she fits under is no obstacle', () => {
     for (const [air, struck] of [[5.3, true], [1.0, false]] as const) {

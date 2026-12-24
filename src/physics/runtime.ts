@@ -20,7 +20,7 @@ import { IceState } from './ice';
 import { FNH_ADVISE, depthFroude } from './shallow';
 import { HULL, hullWorld } from './contact';
 import { HarbourIndex, harbourIndex } from './spatial';
-import type { LockSim } from './lock';
+import { vhfAlert, type LockSim } from './lock';
 import { BridgeSim, airDraftOf, type BridgeDef } from './bridges';
 
 export const DT = 0.05;
@@ -407,7 +407,7 @@ export class Runtime {
     if (lock) {
       lock.step(dt, st.t, st, spec, this.lines.filter(l => l.state === 'fast').length);
       const nNew = lock.said - this.lockSaid;
-      for (const m of lock.log.slice(Math.max(0, lock.log.length - nNew))) this.alert(`VHF · ${m.from}: ${m.text}`, m.from === spec.name ? '' : 'good');
+      for (const m of lock.log.slice(Math.max(0, lock.log.length - nNew))) this.alert(vhfAlert(m, spec.name, lock.def.name), m.from === spec.name ? '' : 'good');
       this.lockSaid = lock.said;
     }
     if (this.harbour.lineZ) this.world.lineZ = this.harbour.lineZ(st);

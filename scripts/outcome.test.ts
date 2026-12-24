@@ -1,6 +1,6 @@
 // How a run is put into words, and when a place is done (src/outcome.ts).
 import assert from 'node:assert/strict';
-import { DONE, Watch, contactText, landing, thing, tolFor, touchText, wayTo, worst, type Target } from '../src/outcome';
+import { DONE, Watch, contactText, landing, onHerLines, thing, tolFor, touchText, wayTo, worst, type Target } from '../src/outcome';
 import { SCENARIOS } from '../src/scenarios';
 import { SHIPS } from '../src/physics/ship';
 import type { Track } from '../src/physics/predict';
@@ -40,6 +40,12 @@ test('the touch ahead is a landing at her own berth, slowly, and nowhere else', 
   assert.ok(landing(tr(20, 1, 0, 0.07), tg, ship)); assert.ok(!landing(tr(20, 1, 0, 0.5), tg, ship));
   assert.ok(!landing(tr(200, 1, 0, 0.05), tg, ship)); assert.ok(!landing(tr(0, 1, 1, 0.05), tg, ship)); assert.ok(!landing(tr(0, 0, 0, 0.05), null, ship));
   assert.ok(!landing(tr(0, 0, 0, 0.05, 'collision with Moored yacht 3'), tg, boat));
+});
+test('moored, a nudge against the fenders is no contact to warn of; a knock, another ship or one line only still is', () => {
+  const tr = (vn: number, w?: string) => ({ alt: 'current', poses: [{ t: 0, n: 0, e: 0, psi: 0, u: 0, v: 0, r: 0 }], contactT: 12, hit: { with: w, vn } }) as unknown as Track;
+  const rt = (n: number, v = 0.02) => ({ state: { u: 0, v }, lines: Array.from({ length: 4 }, (_, i) => ({ state: i < n ? 'fast' : 'stowed' })) }) as unknown as Runtime;
+  assert.ok(onHerLines(tr(0.04), rt(4))); assert.ok(onHerLines(tr(0.04, 'quay'), rt(2)));
+  assert.ok(!onHerLines(tr(0.2), rt(4))); assert.ok(!onHerLines(tr(0.04, 'collision with X'), rt(4))); assert.ok(!onHerLines(tr(0.04), rt(1))); assert.ok(!onHerLines(tr(0.04), rt(4, 0.3)));
 });
 test('berthed: at the mark and stopped, for five seconds, and only once; lines where they are asked for', () => {
   const tg: Target = { n: 100, e: 50, psi: 90, name: 'B' }, st = { t: 0, n: 100, e: 50.5, psi: Math.PI / 2 + 0.05, u: 0.02, v: 0, r: 0 }, lines = [{ state: 'fast' }, { state: 'stowed' }];

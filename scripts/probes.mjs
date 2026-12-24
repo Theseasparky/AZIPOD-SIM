@@ -1818,6 +1818,51 @@ probe('P7-02', 'a place’s own berth is not called too short for its own ship',
   }
 });
 
+// ---------------------------------------------------------------- P8-7: what the lock and the bridge runs found (docs/persona-notes.md)
+/** The alerts and the end card that are on the screen, and what lies over them. */
+const covered = p => p.evaluate(() => [...document.querySelectorAll('#alerts-shown .flag, #end, #end .x, #end .goal-go .cb')].filter(e => e.getClientRects().length).flatMap(e => {
+  const r = e.getBoundingClientRect(); return [[r.left + 4, r.top + 4], [(r.left + r.right) / 2, (r.top + r.bottom) / 2], [r.right - 4, r.bottom - 4]].map(([x, y]) => document.elementFromPoint(x, y)).filter(t => !e.contains(t) && !t?.closest('#alerts-shown, #end')).map(t => `${e.id || e.className} under ${t?.closest('[id]')?.id}`);
+}));
+const chipOf = async (p, id) => { const e = p.locator(`#${id}`); if (!await e.isVisible()) await p.click('#b-more'); await e.click(); };
+for (const [w, h] of [...SIZES.filter(([w, h]) => Math.min(w, h) > 340 || h > w), [360, 640]]) probe('P8-7', `an open panel hides neither an alert nor how it went (${w}×${h})`, async open => {
+  const bad = [];
+  for (const id of ['b-lock', 'b-lines', 'b-tugs']) {
+    const p = await open('?capture&scenario=ijm-lock-in', { vp: { width: w, height: h }, touch: w < 900 }), tick = n => p.evaluate(n => { for (let i = 0; i < n; i++) globalThis.__azb.tick(100); }, n), said = () => p.locator('#alerts-shown .flag:visible').count();
+    await tick(5); await chipOf(p, id); await p.evaluate(() => { const { S } = globalThis.__azb; S.water.lock.call(S.rt.spec, S.rt.state); }); await tick(4);
+    ok(await said(), `${id}: no alert`); bad.push(...(await covered(p)).map(x => `${id}: ${x}`));
+    await p.evaluate(() => { const { S } = globalThis.__azb, t = S.rt.state.t; S.rt.contactLog.unshift({ t, vn: 0.4, F: 1, hard: true, energy: 5e4, maxDefl: 0, fenders: 0, hits: [{ with: 'lock gate', t, vn: 0.4 }] }); }); await tick(4);
+    ok(await p.isVisible('#end'), `${id}: no card`); bad.push(...(await covered(p)).map(x => `${id}, card: ${x}`));
+    await p.click('#end-x'); await tick(2); ok(await p.isVisible(`#p-${id.slice(2)}`), `${id}: the panel went too`); await p.context().close();
+  }
+  ok(!bad.length, bad.join(' | ').slice(0, 700));
+});
+probe('P8-7', 'with the lock’s log full, the button to call it keeps its height, and the log reads from the call to its answer', async open => {
+  for (const [width, height] of [[1280, 800], [390, 844]]) {
+    const p = await open('?capture&scenario=ijm-lock-in', { vp: { width, height }, touch: width < 600 }), tick = n => p.evaluate(n => { for (let i = 0; i < n; i++) globalThis.__azb.tick(100); }, n);
+    await tick(3); await chipOf(p, 'b-lock'); const high = () => p.evaluate(() => Math.round(document.getElementById('lock-call').getBoundingClientRect().height)), tall = await high();
+    await p.click('#lock-call'); await tick(2); for (let i = 0; i < 3; i++) { await p.evaluate(() => { const { S } = globalThis.__azb; S.water.lock.call(S.rt.spec, S.rt.state); }); await tick(12); }
+    ok(await high() === tall && tall >= 34, `${width}: ${tall} px, then ${await high()}`);
+    const log = await p.evaluate(() => [...document.querySelectorAll('#lock-log .lk-msg')].map(e => e.classList.contains('me'))); ok(log.length === 6 && log.every((me, i) => me === (i % 2 === 0)), `${width}: ${log}`);
+  }
+});
+probe('P8-7', 'the chart gives both waters at a lock, and one tide elsewhere', async open => {
+  const note = async q => (await NOTE(await open(q))).lines.map(l => l.t).join(' · '), a = await note('?scenario=ijm-lock-in'), b = await note('?scenario=ftl-newriver');
+  ok(/SEA \+0\.\d\d m · CANAL −0\.40 m/.test(a) && !/TIDE/.test(a), a); ok(/TIDE \+0\.\d\d m (FALLING|RISING)/.test(b), b);
+});
+probe('P8-7', 'the bridges she steers for come before those over side canals, and a set opening is written down', async open => {
+  const p = await open('?capture&scenario=ftl-newriver'), tick = n => p.evaluate(n => { for (let i = 0; i < n; i++) globalThis.__azb.tick(100); }, n), names = () => p.evaluate(() => [...document.querySelectorAll('#br-list .br-name')].map(e => e.firstChild.textContent.trim()));
+  await tick(3); await p.click('#b-bridge'); await tick(2); const n = await names(); ok(n.length === 5 && !n.some(x => /^Canal/.test(x)) && n.includes('SE 3rd Avenue bridge'), n.join());
+  const row = () => p.locator('.br-row', { hasText: 'East Las Olas Boulevard bridge Bascule' }); await row().locator('button').click(); await tick(3); ok(/DOWN, OPENS AT 00:15/.test(await row().innerText()), await row().innerText());
+  // up against one over a side canal, that one comes first
+  await p.evaluate(() => { const { S } = globalThis.__azb, b = S.rt.bridges.find(b => b.def.side); Object.assign(S.rt.state, { n: b.def.poly[0][0] + 12, e: b.def.poly[0][1], u: 0, v: 0 }); }); await tick(2); ok(/^Canal/.test((await names())[0]), (await names()).join());
+});
+for (const [q, id] of [['ijm-lock-in', 'b-lock'], ['ftl-newriver', 'b-bridge']]) probe('P8-7', `on a phone ${id === 'b-lock' ? 'LOCK' : 'BRIDGES'} stands in sight, before the view; turned to a wide window it is back at its place`, async open => {
+  const p = await open(`?scenario=${q}`, { vp: { width: 390, height: 844 }, touch: true }), order = () => p.evaluate(() => [...document.querySelectorAll('.chiprow .mb')].map(b => b.id));
+  const at = await p.evaluate(id => { const r = document.getElementById(id).getBoundingClientRect(); return [document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)?.id, r.right, document.getElementById('b-more').getBoundingClientRect().left]; }, id);
+  ok(at[0] === id && at[1] <= at[2], JSON.stringify(at)); let o = await order(); ok(o.indexOf(id) < o.indexOf('b-pred'), o.join());
+  await p.setViewportSize({ width: 1280, height: 800 }); await p.waitForTimeout(200); o = await order(); ok(o.indexOf(id) > o.indexOf('b-follow') && o.indexOf('b-lines') > o.indexOf('b-follow'), o.join());
+});
+
 // ---------------------------------------------------------------- run them, a few pages at a time
 const only = process.env.ONLY?.split(','), list = probes.filter(p => !only || only.some(o => p.id.startsWith(o)));
 let failed = 0; const lines = [];
