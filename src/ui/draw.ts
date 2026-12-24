@@ -46,6 +46,9 @@ function readConsole() {
 }
 const touch = matchMedia('(pointer: coarse)');
 /** The smallest text on an instrument, in px; tokens.css has the same for the page. */
+/** Text on the chart, after its setting: 1 = 11 px, the least it is drawn at. */
+const textK = () => ({ s: 1, m: 12 / 11, l: 15 / 11 })[S.disp.text];
+const chartPx = (base = 11) => `${base * textK()}px`;
 export const smallText = () => (touch.matches ? 12.5 : 12);
 /** Each track's own pattern of dashes, in px, on the chart and in the legend: port and starboard are not told apart by red and green alone. */
 export const ALT_DASH: Record<Alt, number[]> = { current: [], port: [9, 4], stbd: [2, 4], crash: [10, 3, 2, 3], coast: [18, 5] };
@@ -160,11 +163,12 @@ let viewBounds: [number, number, number, number] = [0, 0, 0, 0];
 export function drawChartMarks() {
   const model = chartOf(S.sc); if (!model) return;
   ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  drawMarks(model, { ctx, px, scale: S.view.scale, C, bounds: viewBounds, toScr, rot: S.view.rot });
+  drawMarks(model, { ctx, px, scale: S.view.scale, C, bounds: viewBounds, toScr, rot: S.view.rot, text: textK() });
   ctx.restore();
 }
 const DISCLAIMER = 'NOT FOR NAVIGATION';
-let noteLines = 1;
+/** How far up from the console the note reaches [px]. */
+let noteTop = 49;
 /** How far the row of the scale is taken from the right: the north arrow, and the disclaimer where it lies there. */
 export let rowEnd = 26;
 /** Where the chart is from, always on screen. Where it does not fit on one line it is broken between its parts, and the
@@ -179,10 +183,10 @@ function drawNote() {
   const tide = live !== null ? [`${h(live, 2)} ${fall ? 'FALLING' : 'RISING'}`] : S.sc.tide ? [h(S.sc.tide, 1)] : [];
   const parts = [m.synthetic ? 'SCHEMATIC CHART' : `CHART ${m.source.toUpperCase()}`, `DEPTHS m ${m.datum.toUpperCase()}`, ...tide, `IALA ${m.iala}`];
   ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  ctx.font = `500 10px ${C.fontNum}`; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+  const row = Math.round(13 * textK()); ctx.font = `500 ${chartPx()} ${C.fontNum}`; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
   // Its last line is clear of the north arrow at the right end. A phone on its side has little height: the note stays
   // left of the own ship there, who lies in the middle.
-  const x = LAY.split === 'left' ? LAY.splitAt + 12 : LAY.padL, y = LAY.trayTop - 36;
+  const x = LAY.split === 'left' ? LAY.splitAt + 12 : LAY.padL, y = LAY.trayTop - 23 - row;
   const full = W - LAY.padR - x, room = H <= 520 && W > H && !LAY.split ? W / 2 - 60 - x : full;
   const w = (t: string) => ctx.measureText(t).width, one = [...parts, DISCLAIMER].join(' · ');
   const lines = [one];
@@ -198,12 +202,12 @@ function drawNote() {
   // a console that leaves only a strip of chart: what would lie under the chips is left out, never the disclaimer, which
   // goes down beside the north arrow when there is no room for it above the scale, or an alarm stands there
   const alarm = H <= 520 ? Math.max(0, LAY.alertsBottom - LAY.chipsBottom) : 0;
-  const low = y - 13 < LAY.chipsBottom + alarm, fits = Math.max(1, Math.floor((y - LAY.chipsBottom - alarm) / 13));
+  const low = y - row < LAY.chipsBottom + alarm, fits = Math.max(1, Math.floor((y - LAY.chipsBottom - alarm) / row));
   if (low) lines.splice(0, lines.length, DISCLAIMER); else lines.splice(0, lines.length - fits);
-  noteLines = lines.length; rowEnd = 26 + (low ? w(DISCLAIMER) + 10 : 0);
+  noteTop = 23 + row * (lines.length + 1); rowEnd = 26 + (low ? w(DISCLAIMER) + 10 : 0);
   lines.forEach((l, i) => {
-    const yl = low ? LAY.trayTop - 2 : y - 13 * (lines.length - 1 - i), xl = low ? W - LAY.padR - 26 - w(l) : x;
-    ctx.fillStyle = C['panel-solid']; ctx.globalAlpha = 0.8; ctx.fillRect(xl - 3, yl - 13, w(l) + 6, i < lines.length - 1 ? 13 : 15); ctx.globalAlpha = 1;
+    const yl = low ? LAY.trayTop - 2 : y - row * (lines.length - 1 - i), xl = low ? W - LAY.padR - 26 - w(l) : x;
+    ctx.fillStyle = C['panel-solid']; ctx.globalAlpha = 0.8; ctx.fillRect(xl - 3, yl - row, w(l) + 6, i < lines.length - 1 ? row : row + 2); ctx.globalAlpha = 1;
     ctx.fillStyle = C.muted; ctx.fillText(l, xl, yl);
   });
   ctx.restore();
@@ -347,10 +351,10 @@ function drawBridges() {
   }
   if (!tags.length) return;
   ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  ctx.font = `500 10px ${C.fontNum}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const h = 14 * textK(); ctx.font = `500 ${chartPx()} ${C.fontNum}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (const [n, e, txt, warn] of tags) {
     const [x, y] = toScr(n, e), w = ctx.measureText(txt).width + 6;
-    ctx.fillStyle = C['panel-solid']; ctx.globalAlpha = 0.85; ctx.fillRect(x - w / 2, y - 7, w, 14); ctx.globalAlpha = 1;
+    ctx.fillStyle = C['panel-solid']; ctx.globalAlpha = 0.85; ctx.fillRect(x - w / 2, y - h / 2, w, h); ctx.globalAlpha = 1;
     ctx.fillStyle = warn ? C.warn : C.ink; ctx.fillText(txt, x, y);
   }
   ctx.restore();
@@ -425,7 +429,7 @@ export function drawEnvGauge() {
   const cN = r.curEst[0], cE = r.curEst[1], cs = Math.hypot(cN, cE);
   if (cs > 0.02) ENV.set = smoothAng(ENV.set, Math.atan2(cE, cN), k); ENV.cV += (cs - ENV.cV) * k;
   const Rg = 34, cw = 116, ch = 2 * Rg + 56;
-  let cx0 = W - LAY.padR - cw; const cy0 = LAY.trayTop - 52 - 13 * (noteLines - 1) - ch;
+  let cx0 = W - LAY.padR - cw; const cy0 = LAY.trayTop - 3 - noteTop - ch;
   // the AIS mini map hangs down the same side: step left of it when they would overlap
   const ais = document.getElementById('ais');
   if (ais && !ais.hidden) { const r = ais.getBoundingClientRect(); if (r.bottom > cy0 - 6) cx0 = Math.min(cx0, r.left - 8 - cw); }
@@ -598,7 +602,7 @@ export function drawEscort() {
   if (l.T > 5e3) {
     ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     const [sx, sy] = toScr((a + c) / 2, (b + d) / 2);
-    ctx.font = `600 12px ${C.fontLabel}`; ctx.fillStyle = ctx.strokeStyle; ctx.textAlign = 'left';
+    ctx.font = `600 ${chartPx(12)} ${C.fontLabel}`; ctx.fillStyle = ctx.strokeStyle; ctx.textAlign = 'left';
     ctx.fillText(`LINE ${(l.T / 9.81e3).toFixed(0)} t`, sx + 8, sy - 6);
     ctx.restore();
   }
@@ -670,7 +674,7 @@ export function drawTraffic() {
     const ring = a.danger ? Math.max(16, small ? 0 : tr.spec.L * S.view.scale / 2 + 9) : 0;
     if (ring) { ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sx, sy, ring, 0, Math.PI * 2); ctx.stroke(); }
     if (sel) { ctx.strokeStyle = C.own; ctx.lineWidth = 2; const r = small ? 14 : Math.max(14, tr.spec.L * S.view.scale / 2 + 6); ctx.strokeRect(sx - r, sy - r, 2 * r, 2 * r); }
-    ctx.font = `600 11px ${C.fontLabel}`; ctx.fillStyle = col; ctx.textAlign = 'left';
+    ctx.font = `600 ${chartPx()} ${C.fontLabel}`; ctx.fillStyle = col; ctx.textAlign = 'left';
     const name = (a.danger ? '! ' : '') + (ai.name ?? tr.setup.label);
     ctx.fillText(ai.anchor ? `${name} · at anchor` : `${name} · ${(a.sog / KN).toFixed(0)} kn`, sx + Math.max(12, ring + 4), sy - 8);
     ctx.restore();
@@ -890,7 +894,7 @@ function drawPivot(est: Pose & { v: number; r: number }, tag: (x: number, y: num
   ctx.strokeStyle = C.guide; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.moveTo(x - 10, y); ctx.lineTo(x + 10, y); ctx.moveTo(x, y - 10); ctx.lineTo(x, y + 10); ctx.stroke();
   ctx.restore();
-  ctx.font = `500 11px ${C.fontNum}`;
+  ctx.font = `500 ${chartPx()} ${C.fontNum}`;
   tag(x + 34, y - 14, `PIVOT ${pv.fromBow.toFixed(2)} L`, C.guide);
 }
 
@@ -902,10 +906,10 @@ function drawTargetMark() {
   const tg = S.berth.target; if (!tg) return;
   const [x, y] = toScr(tg.n, tg.e), est = shownPose(), d = Math.hypot(tg.n - est.n, tg.e - est.e);
   const l = LAY.split === 'left' ? LAY.splitAt : 0, t = LAY.split === 'top' ? LAY.splitAt : LAY.chipsBottom, r = W, b = chartBottom();
-  ctx.font = `500 11px ${C.fontNum}`; ctx.textBaseline = 'middle';
+  ctx.font = `500 ${chartPx()} ${C.fontNum}`; ctx.textBaseline = 'middle';
   const box = (txt: string, cx: number, cy: number) => {
-    const w = ctx.measureText(txt).width + 10, x0 = Math.max(l + 4, Math.min(r - 4 - w, cx - w / 2));
-    ctx.globalAlpha = 0.85; ctx.fillStyle = C['panel-solid']; ctx.fillRect(x0, cy - 8, w, 16); ctx.globalAlpha = 1;
+    const h = 16 * textK(), w = ctx.measureText(txt).width + 10, x0 = Math.max(l + 4, Math.min(r - 4 - w, cx - w / 2));
+    ctx.globalAlpha = 0.85; ctx.fillStyle = C['panel-solid']; ctx.fillRect(x0, cy - h / 2, w, h); ctx.globalAlpha = 1;
     ctx.textAlign = 'left'; ctx.fillStyle = C.guide; ctx.fillText(txt, x0 + 5, cy + 0.5);
   };
   if (x > l + 6 && x < r - 6 && y > t + 6 && y < b - 6) {
@@ -934,17 +938,17 @@ export let edge: { x: number; y: number } | null = null;
 export function drawOverlay() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   const est = shownPose();
-  ctx.font = `500 11px ${C.fontNum}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `500 ${chartPx()} ${C.fontNum}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const tag = (x: number, y: number, txt: string, col: string) => {
-    const w = ctx.measureText(txt).width + 8;
-    ctx.fillStyle = C['panel-solid']; ctx.globalAlpha = 0.85; ctx.fillRect(x - w / 2, y - 8, w, 16); ctx.globalAlpha = 1;
+    const h = 16 * textK(), w = ctx.measureText(txt).width + 8;
+    ctx.fillStyle = C['panel-solid']; ctx.globalAlpha = 0.85; ctx.fillRect(x - w / 2, y - h / 2, w, h); ctx.globalAlpha = 1;
     ctx.fillStyle = col; ctx.fillText(txt, x, y);
   };
-  ctx.font = `500 11px ${C.fontNum}`;
-  const placed: [number, number][] = [];
+  ctx.font = `500 ${chartPx()} ${C.fontNum}`;
+  const placed: [number, number][] = [], step = 18 * textK();
   for (const g of ghostLabels) {
-    const [x, y0] = toScr(g.n, g.e), clear = (y: number) => !placed.some(([px2, py2]) => Math.abs(px2 - x) < 50 && Math.abs(py2 - y) < 18);
-    const y = (g.end ? [0, -18, 18, -36, 36, -54, 54] : [0]).map(d => y0 + d).find(clear);
+    const [x, y0] = toScr(g.n, g.e), clear = (y: number) => !placed.some(([px2, py2]) => Math.abs(px2 - x) < 50 * textK() && Math.abs(py2 - y) < step);
+    const y = (g.end ? [0, -1, 1, -2, 2, -3, 3] : [0]).map(d => y0 + d * step).find(clear);
     if (y === undefined) continue;                        // keep labels legible when ghosts bunch up
     placed.push([x, y]); tag(x, y, g.text, g.color);
   }
@@ -966,7 +970,7 @@ export function drawOverlay() {
   }
   if (gv) drawPivot(est, tag);
   // shoal soundings
-  ctx.font = `italic 500 12px ${C.fontNum}`;
+  ctx.font = `italic 500 ${chartPx(12)} ${C.fontNum}`;
   for (const sh of S.sc.shoals) {
     if (!sh.label) continue;
     const cn = sh.poly.reduce((a, p) => a + p[0], 0) / sh.poly.length, ce = sh.poly.reduce((a, p) => a + p[1], 0) / sh.poly.length;
@@ -977,7 +981,7 @@ export function drawOverlay() {
   const target = 110 / S.view.scale;
   const nice = [10, 20, 25, 50, 100, 200, 250, 500, 1000].find(v => v >= target * 0.6) ?? 1000;
   const L = nice * S.view.scale, x0 = LAY.split === 'left' ? LAY.splitAt + 12 : LAY.padL, y0 = trayTop - 14;
-  ctx.font = `500 11px ${C.fontNum}`;
+  ctx.font = `500 ${chartPx()} ${C.fontNum}`;
   ctx.strokeStyle = ctx.fillStyle = C.ink; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(x0, y0 - 4); ctx.lineTo(x0, y0); ctx.lineTo(x0 + L, y0); ctx.lineTo(x0 + L, y0 - 4); ctx.stroke();
   ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';

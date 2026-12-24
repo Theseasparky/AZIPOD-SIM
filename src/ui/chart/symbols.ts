@@ -6,7 +6,7 @@ import { TOP } from './marks';
 import { lightText } from './lights';
 
 type Ctx = CanvasRenderingContext2D;
-export interface SymbolPalette { ink: string; port: string; stbd: string; light: string; muted: string; fontNum: string; panel: string; white: string; yellow: string }
+export interface SymbolPalette { ink: string; port: string; stbd: string; light: string; muted: string; fontNum: string; panel: string; white: string; yellow: string; text: number }
 const HUE: Record<string, string> = { red: '#d6312b', green: '#2e9e4f', black: '#1a1a1a', orange: '#f08a24', blue: '#2f6fd6', grey: '#8a8f93', brown: '#7a5233', amber: '#f2a33a', violet: '#7d4bb3', magenta: '#c0399b', pink: '#ef8fb4' };
 export const hue = (c: string, P: SymbolPalette) => (c === 'red' ? P.port : c === 'green' ? P.stbd : c === 'white' ? P.white : c === 'yellow' ? P.yellow : HUE[c] ?? P.ink);
 
@@ -114,12 +114,12 @@ export function drawAid(ctx: Ctx, a: Aid, x: number, y: number, P: SymbolPalette
   if (zoom > 0.3) {
     const t = [a.light ? lightText(a.light) : '', a.fog ? 'Horn' : ''].filter(Boolean).join(' · ');
     const nm = a.name?.replace(/^(Miami (Harbor|Main Channel)|Port of [A-Z][a-z]+) /, '').slice(0, 26);
-    ctx.font = `italic 500 10px ${P.fontNum}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = P.ink;
+    const k = P.text; ctx.font = `italic 500 ${11 * k}px ${P.fontNum}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = P.ink;
     // where names crowd, the characteristic is kept and the name dropped, and nothing written over another
     const w = Math.max(nm ? ctx.measureText(nm).width : 0, t ? ctx.measureText(t).width : 0);
-    const both = !!nm && !!t && (!room || room([x + 8, y - 12, x + 10 + w, y + 11]));
-    if (both) { ctx.fillText(nm!, x + 9, y - 6); ctx.fillStyle = P.muted; ctx.fillText(t, x + 9, y + 5); }
-    else if (t && (!room || room([x + 8, y - 10, x + 10 + ctx.measureText(t).width, y + 2]))) { ctx.fillStyle = P.muted; ctx.fillText(t, x + 9, y - 4); }
-    else if (nm && !t && (!room || room([x + 8, y - 12, x + 10 + w, y]))) ctx.fillText(nm, x + 9, y - 6);
+    const both = !!nm && !!t && (!room || room([x + 8, y - 12.5 * k, x + 10 + w, y + 12 * k]));
+    if (both) { ctx.fillText(nm!, x + 9, y - 6.5 * k); ctx.fillStyle = P.muted; ctx.fillText(t, x + 9, y + 5.5 * k); }
+    else if (t && (!room || room([x + 8, y - 4 - 6.5 * k, x + 10 + ctx.measureText(t).width, y - 4 + 6.5 * k]))) { ctx.fillStyle = P.muted; ctx.fillText(t, x + 9, y - 4); }
+    else if (nm && !t && (!room || room([x + 8, y - 6 - 6.5 * k, x + 10 + w, y - 6 + 6.5 * k]))) ctx.fillText(nm, x + 9, y - 6);
   }
 }

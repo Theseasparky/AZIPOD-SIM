@@ -157,7 +157,8 @@ function get(model: ChartModel) {
 }
 
 export interface ChartView { ctx: CanvasRenderingContext2D; px: (p: number) => number; scale: number; C: Record<string, string>;
-  bounds: [number, number, number, number]; toScr: (n: number, e: number) => [number, number]; rot?: number }
+  bounds: [number, number, number, number]; toScr: (n: number, e: number) => [number, number]; rot?: number;
+  /** Size of the text, 1 = 11 px. */ text?: number }
 
 /** Depth shades, contours, land and structures (under the ship and the traffic). World coordinates. */
 export function drawChartBase(model: ChartModel, v: ChartView) {
@@ -204,24 +205,24 @@ const RANK: Record<string, number> = { LOKBSN: 0, HRBARE: 1, FAIRWY: 2, WTWAXS: 
 /** Soundings, aids to navigation and names. Screen space: call with the context at device-pixel scale. */
 export function drawChartMarks(model: ChartModel, v: ChartView) {
   const b = get(model);
-  const { ctx, scale, C, bounds: [n0, e0, n1, e1], toScr } = v;
+  const { ctx, scale, C, bounds: [n0, e0, n1, e1], toScr, text: k = 1 } = v;
   const room = new Room();
   // aids to navigation first (their names and light characteristics only where there is room for them)
-  const P: SymbolPalette = { ink: C.ink, port: C.port, stbd: C.stbd, light: C['aid-light'], muted: C.muted, fontNum: C.fontNum, panel: C['panel-solid'], white: C['mark-white'], yellow: C['mark-yellow'] };
+  const P: SymbolPalette = { ink: C.ink, port: C.port, stbd: C.stbd, light: C['aid-light'], muted: C.muted, fontNum: C.fontNum, panel: C['panel-solid'], white: C['mark-white'], yellow: C['mark-yellow'], text: k };
   const m = 60 / Math.max(scale, 1e-3);
   const inView = b.aids.filter(a => !(a.n < n0 - m || a.n > n1 + m || a.e < e0 - m || a.e > e1 + m));
   for (const a of inView) { const [x, y] = toScr(a.n, a.e); room.take([x - 7, y - 16, x + 7, y + 5]); }
   for (const a of inView) { const [x, y] = toScr(a.n, a.e); drawAid(ctx, a, x, y, P, scale, v.rot ?? 0, bx => room.take(bx)); }
   // names, the important ones first, each only where it does not run into another
   if (scale > 0.25) {
-    ctx.font = `italic 500 11px ${C.fontLabel}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = C.muted;
+    ctx.font = `italic 500 ${11 * k}px ${C.fontLabel}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = C.muted;
     const ls = b.model.labels.filter(l => l.n >= n0 && l.n <= n1 && l.e >= e0 && l.e <= e1 && (scale > 0.5 || (RANK[l.k] ?? 4) < 4))
       .map(l => ({ l, t: labelText(l.t), r: RANK[l.k] ?? 4 })).sort((x, y) => x.r - y.r || x.t.length - y.t.length);
     const seen = new Set<string>();
     for (const { l, t } of ls) {
       if (!t || seen.has(t)) continue;
       const [x, y] = toScr(l.n, l.e), w = ctx.measureText(t).width;
-      if (!room.take([x - w / 2 - 3, y - 8, x + w / 2 + 3, y + 8])) continue;
+      if (!room.take([x - w / 2 - 3, y - 8 * k, x + w / 2 + 3, y + 8 * k])) continue;
       seen.add(t);
       ctx.fillText(t, x, y);
     }
@@ -237,18 +238,19 @@ export function drawChartMarks(model: ChartModel, v: ChartView) {
     const whole: [number, number, string, boolean][] = [], decs: [number, number, string, boolean][] = [];
     for (const [n, e, d] of cand) {
       const [x, y] = toScr(n, e);
-      const w = Math.floor(d), dec = Math.round((d - w) * 10), wd = (w >= 10 ? 13 : 7) + (dec ? 5 : 0);
-      if (!room.take([x - wd / 2 - padX, y - 6 - padY, x + wd / 2 + padX, y + 7 + padY])) continue;
+      const w = Math.floor(d), dec = Math.round((d - w) * 10), wd = ((w >= 10 ? 13 : 7) + (dec ? 6 : 0)) * k;
+      if (!room.take([x - wd / 2 - padX, y - 6 * k - padY, x + wd / 2 + padX, y + 8 * k + padY])) continue;
       const shallow = d < b.safetyDepth;
       // chart style: whole metres with the decimetres as a lowered digit
-      whole.push([x - (dec ? 3 : 0), y, String(w), shallow]);
-      if (dec && w < 21) decs.push([x + (w >= 10 ? 9 : 5), y + 4, String(dec), shallow]);
+      whole.push([x - (dec ? 3 * k : 0), y, String(w), shallow]);
+      if (dec && w < 21) decs.push([x + (w >= 10 ? 9 : 5) * k, y + 4 * k, String(dec), shallow]);
     }
-    // two passes, one font each: switching fonts per sounding is what made this slow
+    // one pass for each font: switching fonts per sounding is what made this slow. Shoaler than her safety depth: heavier too
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const text = (list: typeof whole) => { for (const [x, y, t, sh] of list) { ctx.fillStyle = sh ? C['sound-sh'] : C.sound; ctx.fillText(t, x, y); } };
-    ctx.font = `500 ${big ? 11 : 10}px ${C.fontNum}`; text(whole);
-    ctx.font = `500 ${big ? 8 : 7}px ${C.fontNum}`; text(decs);
+    for (const shoal of [false, true]) for (const [list, size] of [[whole, 11], [decs, 9]] as const) {
+      ctx.fillStyle = shoal ? C['sound-sh'] : C.sound; ctx.font = `${shoal ? 600 : 500} ${size * k}px ${C.fontNum}`;
+      for (const [x, y, t, sh] of list) if (sh === shoal) ctx.fillText(t, x, y);
+    }
   }
 }
 

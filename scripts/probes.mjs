@@ -1310,6 +1310,18 @@ probe('P5-06d', 'back at 100 % every chip is in its old place, and the console s
   await p.setViewportSize({ width: 640, height: 360 }); await p.waitForTimeout(200); ok(await ids() !== a, 'nothing moved'); await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(200); await p.setViewportSize({ width: 320, height: 180 }); await p.waitForTimeout(200); await p.setViewportSize({ width: 1280, height: 800 }); await p.waitForTimeout(200); ok(await ids() === a, `${await ids()} after ${a}`);
 });
 
+// text on the chart; the letters and figures of the wind gauge in its corner are an instrument's
+const chartText = async p => { await p.evaluate(() => { const g = CanvasRenderingContext2D.prototype, t = g.__cf ??= g.fillText, T = globalThis.__sizes = {}; g.fillText = function (s, ...a) { if (this.canvas.id === 'map' && !/^[NWC]$|^\d{3}° /.test(s)) { const px = Math.round(parseFloat(/([\d.]+)px/.exec(this.font)[1]) * 10) / 10; (T[px] ??= new Set()).add(s); } return t.call(this, s, ...a); }; }); await p.waitForTimeout(500); return p.evaluate(() => Object.entries(globalThis.__sizes).map(([px, s]) => [+px, [...s]]).sort((a, b) => a[0] - b[0])); };
+probe('P5-06e', 'chart text: 11 px or more, the tenths of a sounding 9 or more; Small, Medium and Large in the settings, kept', async open => {
+  const p = await open('?scenario=miami-tstage&ship=my40', { hints: 'done' }), least = {}; await p.evaluate(() => { const { S } = globalThis.__azb; S.view.scale = 0.75; S.disp.detail = 'full'; });
+  for (const [v, whole] of [['s', 11], ['m', 12], ['l', 15]]) {
+    await p.click('#b-menu'); await p.click('.tabs [data-tab=settings]'); await p.evaluate(v => { const b = document.querySelector(`#seg-text [data-v=${v}]`); b.closest('details').open = true; b.click(); }, v); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+    const t = await chartText(p), tenths = t.filter(([, s]) => s.every(x => /^\d$/.test(x)) && s.length > 1), rest = t.filter(x => !tenths.includes(x)); least[v] = rest[0][0];
+    ok(tenths.length && tenths.every(([px]) => px >= 9), `${v}: tenths at ${tenths.map(x => x[0])} px`); ok(rest.every(([px]) => px >= whole), `${v}: ${rest.filter(([px]) => px < whole).map(([px, s]) => `${px} px: ${s.slice(0, 3)}`)}`);
+  }
+  await p.waitForTimeout(2300); await p.reload({ waitUntil: 'load' }); await settled(p); ok(await p.evaluate(() => globalThis.__azb.S.disp.text) === 'l', 'the size is forgotten');
+});
+
 // ---------------------------------------------------------------- run them, a few pages at a time
 const only = process.env.ONLY?.split(','), list = probes.filter(p => !only || only.some(o => p.id.startsWith(o)));
 let failed = 0, next = 0; const lines = [];

@@ -1547,6 +1547,7 @@ seg('seg-gfx', () => S.disp.gfx, v => { S.disp.gfx = v as typeof S.disp.gfx; v3?
 seg('seg-pal', () => S.disp.palette, v => {
   S.disp.palette = v as typeof S.disp.palette; dress();
 });
+seg('seg-text', () => S.disp.text, v => (S.disp.text = v as typeof S.disp.text));
 seg('seg-con', () => S.disp.dayConsole, v => { S.disp.dayConsole = v as typeof S.disp.dayConsole; dress(); });
 const altBox = $('alts');
 (['port', 'stbd', 'crash', 'coast'] as Alt[]).forEach(a => {

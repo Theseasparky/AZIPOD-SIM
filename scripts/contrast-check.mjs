@@ -42,12 +42,15 @@ const least = (set, name, texts, grounds, min) => { for (const t of texts) for (
 const amber = (set, name, texts) => { for (const t of texts) { const c = colour(set[t]); say(c.h >= 30 && c.h <= 70 && c.L <= 0.75, `${name}: ${t} hue ${c.h.toFixed(0)}°, lightness ${(c.L * 100).toFixed(0)} %; between 30° and 70°, 75 % at most`); } };
 
 // the chart: its own text over water and over a plate
+const DEPTHS = ['water', 'dep-dw', 'dep-md', 'dep-ms', 'dep-vs', 'dep-it'];
 const base = block(DAY), charts = [['day', { ...base, ...block(DAY2) }, 8], ['dusk', { ...base, ...block(DUSK) }, 10], ['night', { ...base, ...block(NIGHT) }, 4.8]];
 for (const [name, set, min] of charts) {
   least(set, `chart, ${name}`, ['ink'], ['water', 'panel-solid'], min);
   least(set, `chart, ${name}`, ['muted'], ['water', 'panel-solid'], 4.5);
+  // a sounding can lie on any shade: an area is shaded by its least depth
+  least(set, `chart, ${name}`, ['sound', 'sound-sh'], DEPTHS, 4.5);
 }
-amber(charts[2][1], 'chart, night', ['ink', 'muted', 'sound-sh']);
+amber(charts[2][1], 'chart, night', ['ink', 'muted', 'sound', 'sound-sh']);
 // the console: the small labels are muted too, so 4.5 there as well, not the 3 that would do for large text
 const INKS = ['port', 'stbd', 'warn', 'accent', 'guide', 'current', 'coast', 'crash', 'predict', 'amber'].map(k => `color-${k}`), WELLS = ['color-paper', 'color-paper-2', 'color-paper-3'];
 for (const [name, set, min] of [['dark', base, 10], ['night', charts[2][1], 4.8], ['light', { ...base, ...block(LIGHT) }, 8]]) {
