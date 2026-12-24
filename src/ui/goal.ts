@@ -14,6 +14,7 @@ export function initGoal(h: { showBerth(): void; changed(): void }) {
   $('goal-start').onclick = () => { pause.drop('user'); hideGoal(); changed(); };
   $('goal-show').onclick = () => showBerth();
   document.querySelector('.tray')!.addEventListener('pointerdown', hideGoal, { passive: true });
+  document.querySelector('.tray')!.addEventListener('keydown', e => { if (/^(Arrow|Page|Home|End|0)/.test((e as KeyboardEvent).key)) hideGoal(); }, true);
 }
 export const hideGoal = () => { $('goal').hidden = true; };
 

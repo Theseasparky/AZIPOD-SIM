@@ -201,7 +201,7 @@ probe('P0-08', 'aground: the chip and the UKC cell stay, never negative, and RES
   await p.evaluate(() => { const { S } = globalThis.__azb; S.cmd.pods.forEach(q => { q.rpm = 1; q.alpha = -0.3; }); });
   let at = 0; for (; at < 600; at += 20) { await run(p, 20); if ((await state(p)).aground > 0.1) break; }
   ok(at < 600, 'never took the ground');
-  await p.evaluate(() => document.getElementById('end-x').click());      // the card that says the same
+  await p.waitForFunction(() => !document.getElementById('end').hidden, null, { timeout: 5000 }); await p.evaluate(() => document.getElementById('end-x').click());      // the card that says the same
   const seen = []; for (let k = 0; k < 4; k++) { await run(p, 20); await p.waitForTimeout(250); seen.push(await hud()); }
   const s = await state(p); ok(s.aground > 0, 'still aground');
   ok(seen.every(h => h.ukc === 'AGROUND' && /^AGROUND · engines to stop/.test(h.flag) && h.restart), JSON.stringify(seen));
@@ -1109,6 +1109,59 @@ probe('P5-02', 'orders given from the keyboard are read out once they have settl
   const p = await open('?scenario=trials&ship=spirit'); await p.keyboard.down('ArrowRight'); await p.waitForTimeout(700); await p.keyboard.up('ArrowRight'); await p.waitForFunction(() => /^Both 0[1-9]\d°, \d+%$/.test(document.getElementById('helm-announce').textContent), null, { timeout: 3000 });
   const q = await open('?scenario=trials&ship=kcs'); await q.keyboard.press('ArrowUp'); await q.waitForFunction(() => /ahead$/.test(document.getElementById('helm-announce').textContent), null, { timeout: 3000 }); await q.keyboard.press('x'); await q.waitForFunction(() => /^Stop/.test(document.getElementById('helm-announce').textContent), null, { timeout: 3000 });
   const b = await q.locator('#b-hud').boundingBox(); ok(b.width >= 24 && b.height >= 24, JSON.stringify(b)); ok(/^- button "More readouts/m.test(await q.locator('#hud').ariaSnapshot()) || /button "More readouts/.test(await q.locator('#hud').ariaSnapshot()), await q.locator('#hud').ariaSnapshot());
+});
+
+probe('P5-03', 'dynamic positioning: RESET takes the faults away again', async open => {
+  const p = await open('?scenario=dp'); await p.waitForFunction(() => globalThis.__azb.S.rt.dps && document.querySelector('.dpins'));
+  const f = () => p.evaluate(() => { const d = globalThis.__azb.S.rt.dps; return [d.faults.units.some(Boolean), d.refs.some(r => r.drift[0] || r.drift[1])]; }), hit = q => p.evaluate(q => document.querySelector(q).click(), q);
+  await hit('.dpins [data-f="1"]'); await hit('.dpins [data-x=common]'); ok((await f()).every(Boolean), 'the faults did not come'); await hit('.dpins [data-x=reset]'); ok(!(await f()).some(Boolean), 'they are still there');
+});
+
+/** Every lever, dial, wheel and slider of the console that can be seen. */
+const sliders = p => p.evaluate(() => [...document.querySelectorAll('.tray [role=slider], .tray input[type=range]')].filter(e => e.getClientRects().length && e.tabIndex === 0).map(e => e.getAttribute('aria-label') ?? e.labels?.[0]?.textContent.trim()));
+const orders = p => p.evaluate(() => JSON.stringify([globalThis.__azb.S.cmd, globalThis.__azb.S.rt.joy, globalThis.__azb.S.rt.dps?.joy]));
+probe('P5-03', 'every console: Tab reaches each control, an arrow changes its order, and its value is in the accessibility tree', async open => {
+  const bad = [];
+  for (const [ship, sc, n] of [['spirit', 'trials', 5], ['kcs', 'trials', 3], ['ropax', 'trials', 5], ['push-convoy', 'trials', 5], ['rotor-tug', 'trials', 3], ['vsp-tug', 'trials', 2], ['hsc-cat', 'trials', 3], ['my50', 'trials', 5], ['psv', 'dp', 1]]) {
+    const p = await open(`?scenario=${sc}&ship=${ship}`); await p.waitForFunction(() => document.querySelector('.tray [role=slider][aria-valuetext]')); await p.evaluate(() => { globalThis.__azb.S.paused = true; });
+    const want = await sliders(p), got = new Set(), mute = await p.evaluate(() => [...document.querySelectorAll('.tray [role=slider], .tray input[type=range]')].filter(e => e.getClientRects().length && !e.getAttribute('aria-valuetext')).length); if (mute) bad.push(`${ship}: ${mute} without words`); if (want.length < n) bad.push(`${ship}: only ${want.length} controls`);
+    await p.evaluate(() => document.getElementById('tray-fold').focus());
+    for (let i = 0; i < 90 && got.size < want.length; i++) {
+      await p.keyboard.press('Tab'); const me = await p.evaluate(() => { const e = document.activeElement; return e.matches('.tray [role=slider], .tray input[type=range]') ? e.getAttribute('aria-label') ?? e.labels?.[0]?.textContent.trim() : null; }); if (!me || got.has(me)) continue;
+      got.add(me); const o0 = await orders(p), t0 = await p.evaluate(() => document.activeElement.getAttribute('aria-valuetext')); await p.keyboard.press('ArrowDown');
+      let moved = false; for (let k = 0; k < 20 && !moved; k++) { moved = await orders(p) !== o0; if (!moved) await p.waitForTimeout(50); } if (!moved) bad.push(`${ship}, ${me}: the arrow does nothing`); await p.waitForFunction(t => document.activeElement.getAttribute('aria-valuetext') !== t, t0, { timeout: 2000 }).catch(() => bad.push(`${ship}, ${me}: still says ${t0}`));
+      const ring = await p.evaluate(() => getComputedStyle(document.activeElement).outlineStyle); if (ring === 'none') bad.push(`${ship}, ${me}: no focus ring`);
+    }
+    for (const w of want) if (!got.has(w)) bad.push(`${ship}: Tab does not come to ${w}`);
+    const tree = (await (await p.context().newCDPSession(p)).send('Accessibility.getFullAXTree')).nodes.filter(n => n.role?.value === 'slider' && !n.ignored).map(n => [n.name?.value, n.value?.value]);
+    for (const w of want) if (!tree.some(([n, v]) => n === w && Number.isFinite(+v))) bad.push(`${ship}: ${w} is not in the tree with its value: ${JSON.stringify(tree)}`);
+    await p.context().close();
+  }
+  ok(!bad.length, bad.slice(0, 6).join(' | '));
+});
+probe('P5-03', 'the keys on a dial and a lever: 5, 1 with Shift, 45° or 25 % a page, the ends, and 0; the other keys still do what they did', async open => {
+  const p = await open('?scenario=trials&ship=spirit'); await p.evaluate(() => { const { S } = globalThis.__azb; S.paused = true; S.cmd.pods.forEach(q => { q.rpm = 0; q.alpha = 0; }); });
+  const a = () => p.evaluate(() => { const q = globalThis.__azb.S.cmd.pods[0]; return `${Math.round(q.alpha * 180 / Math.PI)} ${Math.round(q.rpm * 100)}`; }), key = async (k, want) => { await p.keyboard.press(k); const g = await a(); ok(g === want, `${k}: ${g}, not ${want}`); };
+  await p.focus('#dial-0'); for (const [k, w] of [['ArrowRight', '5 0'], ['ArrowUp', '10 0'], ['Shift+ArrowLeft', '9 0'], ['PageUp', '54 0'], ['PageDown', '9 0'], ['End', '180 0'], ['ArrowRight', '-175 0'], ['Home', '0 0'], ['ArrowLeft', '-5 0'], ['0', '0 0']]) await key(k, w);
+  await p.focus('#rpm-0'); for (const [k, w] of [['ArrowUp', '0 5'], ['Shift+ArrowUp', '0 6'], ['PageUp', '0 31'], ['End', '0 100'], ['ArrowUp', '0 100'], ['Home', '0 -100'], ['0', '0 0']]) await key(k, w);
+  await p.keyboard.press('['); await p.keyboard.press('n'); await p.keyboard.press('Space'); ok(!await p.evaluate(() => globalThis.__azb.S.paused), 'Space on a lever does not start the clock');
+  // on the joystick: it stays where the keys put it until the focus goes elsewhere
+  await p.evaluate(() => { const { S } = globalThis.__azb; const b = document.getElementById('b-mode'); for (let i = 0; i < 4 && S.rt.lever !== 'joy'; i++) b.click(); }); const joy = () => p.evaluate(() => { const j = globalThis.__azb.S.rt.joy; return `${Math.round(j.x * 100)} ${Math.round(j.y * 100)} ${Math.round(j.r * 100)}`; });
+  if (await p.evaluate(() => globalThis.__azb.S.rt.lever === 'joy')) {
+    await p.focus('#dial-0'); await p.keyboard.press('PageUp'); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(300); ok(await joy() === '5 25 0', `stick ${await joy()}`); ok(/25 % ahead, 5 % to starboard/.test(await p.getAttribute('#dial-0', 'aria-valuetext')), await p.getAttribute('#dial-0', 'aria-valuetext'));
+    ok(await p.evaluate(() => ['rpm-0', 'rpm-1', 'dial-1'].every(i => document.getElementById(i).tabIndex === -1)), 'what the joystick works is still in the way of Tab');
+    await p.focus('#bt'); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(200); ok(await joy() === '0 0 5', `yaw ${await joy()}`); await p.focus('#b-zero'); await p.waitForTimeout(200); ok(await joy() === '0 0 0', `let go ${await joy()}`);
+  } else throw new Error('no joystick');
+});
+probe('P5-03', 'a mouse on a lever does not take the arrows with it: they go on working both pods', async open => {
+  const p = await open('?scenario=trials&ship=spirit'); const b = await p.locator('#rpm-0').boundingBox(); await p.mouse.move(b.x + b.width / 2, b.y + b.height * 0.4); await p.mouse.down(); await p.mouse.move(b.x + b.width / 2, b.y + b.height * 0.3, { steps: 4 }); await p.mouse.up();
+  ok(await p.evaluate(() => document.activeElement === document.body), await at(p)); const o0 = await orders(p); await p.keyboard.down('ArrowRight'); await p.waitForTimeout(500); await p.keyboard.up('ArrowRight'); const al = await p.evaluate(() => globalThis.__azb.S.cmd.pods.map(q => q.alpha)); ok(al[0] > 0.1 && al[0] === al[1], `${o0} -> ${al}`);
+});
+
+probe('P5-03', 'waterjets linked: the other lever moves with the one that is worked', async open => {
+  const p = await open('?scenario=trials&ship=hsc-cat'); await p.waitForFunction(() => document.querySelector('.tray .lev[aria-valuenow]')); const now = async () => { await p.waitForTimeout(700); return p.evaluate(() => [...document.querySelectorAll('.tray .lev')].map(e => +e.getAttribute('aria-valuenow'))); };
+  const a = await now(); await p.focus('.tray .lev'); await p.keyboard.press('PageUp'); const b = await now(); ok(b[0] === a[0] + 25 && b[1] === b[0], `${a} -> ${b}`);
+  await p.evaluate(() => document.activeElement.blur()); await p.keyboard.down('s'); await p.waitForTimeout(600); await p.keyboard.up('s'); const c = await now(); ok(c[0] < b[0] - 5 && c[1] === c[0], `${b} -> ${c}`);
 });
 
 // ---------------------------------------------------------------- run them, a few pages at a time

@@ -12,6 +12,7 @@ import { uiTick } from './audio';
 import { AngleDetent, LinearDetent, detentSlider, dragControl, nudgeAngle, nudgeLinear, nudgeOrder, slotLever } from './controls';
 import { Bench } from './bench';
 import { nudged, nudgeButton, nudgeSlider } from './nudge';
+import { across, actual, ahead, along, asSlider, lever, sayValue, turned, wheeled } from './slider';
 import { BAND, jetJoystick, jetToLever, leverToJet } from '../physics/units/jet';
 import { capability } from '../physics/dp';
 import { thrusterWeak } from '../physics/sim';
@@ -44,12 +45,19 @@ const ARROW: Record<string, string> = { w: 'arrowup', a: 'arrowleft', s: 'arrowd
 const held = (keys: Set<string>, k: string) => keys.has(k) || keys.has(ARROW[k]);
 
 const shafts = () => SHIP.pods.map((p, i) => [p, i] as [PodSpec, number]).filter(([p]) => p.kind === 'shaft');
+/** This lever works the others too. */
+const linked = (units: number[]) => (units.length > 1 ? ', linked' : '');
+/** "Port engine", or `one` for a ship with a single one. */
+const unitName = (i: number, one: string) => { const t = sideTag(SHIP.pods[i]); return t === 'PORT' ? 'Port' : t === 'STBD' ? 'Starboard' : shafts().length > 1 ? 'Centre' : one; };
 const sideCol = (p: PodSpec) => (p.y < -0.5 ? D.K.port : p.y > 0.5 ? D.K.stbd : D.K.ink);
 
 abstract class Canvas {
   c: HTMLCanvasElement; g: CanvasRenderingContext2D; w = 0; h = 0;
-  constructor(cls: string, label: string) {
-    this.c = document.createElement('canvas'); this.c.className = cls; this.c.setAttribute('aria-label', label);
+  /** `label`: a picture with something of its own to say. A gauge whose figures are given elsewhere in words has none; a
+   *  control gets its name from asSlider. */
+  constructor(cls: string, label = '') {
+    this.c = document.createElement('canvas'); this.c.className = cls;
+    if (label) { this.c.setAttribute('role', 'img'); this.c.setAttribute('aria-label', label); } else this.c.setAttribute('aria-hidden', 'true');
     this.g = this.c.getContext('2d')!;
   }
   resize() { this.w = this.c.clientWidth; this.h = this.c.clientHeight; this.c.width = Math.round(this.w * D.DPR); this.c.height = Math.round(this.h * D.DPR); }
@@ -64,7 +72,7 @@ const SHORT: Record<string, string> = { 'DEAD SLOW': 'D.SL', 'NAV FULL': 'NAV', 
 class Telegraph extends Canvas {
   steps: { v: number; name: string }[];
   constructor(public units: number[], tel: { ahead: number[]; astern: number[] }) {
-    super('tel', 'Engine telegraph: ahead up, astern down');
+    super('tel');
     this.steps = telegraphSteps(tel);
     let from = 0;
     const order = () => this.index(S.cmd.pods[this.units[0]].rpm), last = this.steps.length - 1, gap = () => (this.bot - this.top) / last;
@@ -76,6 +84,12 @@ class Telegraph extends Canvas {
       to: (_x, y) => go((y - at().top - this.top) / gap()),
       by: (_x0, y0, _x, y) => go(from + (y - y0) / gap()),
       end: () => {},
+    });
+    const stop = this.index(0), name = (k: number) => { const t = this.steps[k]; return t.v ? `${t.name.toLowerCase()} ${t.v > 0 ? 'ahead' : 'astern'}` : 'stop'; };
+    asSlider(this.c, {
+      label: () => `${unitName(this.units[0], 'Engine')} telegraph${linked(this.units)}`, min: stop - last, max: stop, upright: true, now: () => stop - order(),
+      text: () => { const p = S.rt.state.pods[this.units[0]], n = Math.round(Math.abs(p.rpm) * SHIP.pods[this.units[0]].shaft!.engine.n * 60 / 5) * 5; return `${name(order())}, shaft ${n ? `${n} rpm${p.rpm < 0 ? ' astern' : ''}` : 'stopped'}`; },
+      step: (_a, dir, size) => go(order() - dir * (size === 'page' ? 2 : 1)), home: () => go(last), end: () => go(0), zero: () => go(stop),
     });
   }
   /** The slot; a narrow one has less room beside it. */
@@ -134,9 +148,18 @@ const idleOf = (i: number) => SHIP.pods[i].shaft!.engine.nMin;
  *  motor yacht's shift/throttle. */
 class PitchLever extends Canvas {
   constructor(public units: number[], public astern: number, public mode: 'pitch' | 'rpm' | 'shift' = 'pitch') {
-    super('lev', mode === 'pitch' ? 'Pitch lever: ahead up, astern down' : mode === 'shift' ? 'Shift and throttle: neutral in the middle, forward up, reverse down' : 'Propulsion lever: ahead up, astern down');
+    super('lev');
     slotLever(this.c, new LinearDetent({ min: astern }), () => this.get(), v => this.set(v), SLOT_X);
+    const l = lever(() => this.get(), v => this.set(v), -astern, 1);
+    asSlider(this.c, {
+      ...l, label: () => `${unitName(this.units[0], '')} ${mode === 'pitch' ? 'pitch' : mode === 'shift' ? 'shift and throttle' : 'propulsion'} lever${linked(this.units)}`.trim().replace(/^./, x => x.toUpperCase()),
+      text: () => `${ahead(this.get(), mode === 'shift' ? 'neutral' : 'zero')}${actual(this.get(), this.now())}`,
+      // through the gearbox one press at a time: in gear, to neutral, in gear the other way
+      step: (a, dir, size) => { const v = this.get(); if (mode !== 'shift' || Math.abs(v) > SHIFT_IN + 1e-6 && size !== 'step') l.step(a, dir, size); else this.nudge(dir); if (mode === 'shift' && v * this.get() < 0) this.set(0); },
+    });
   }
+  /** What the blades, the shaft or the gearbox are doing. */
+  now() { const i = this.units[0], ps = S.rt.state.pods[i]; return this.mode === 'pitch' ? ps.pitch ?? 0 : this.mode === 'shift' ? rpmToShift(ps.rpm, idleOf(i)) : ps.rpm; }
   get() { const c = S.cmd.pods[this.units[0]]; return this.mode === 'pitch' ? c.pitch ?? 0 : this.mode === 'shift' ? rpmToShift(c.rpm, idleOf(this.units[0])) : c.rpm; }
   /** The ship's own bridge programme: the lever is the order (pitch and rpm follow it). */
   get program() { return this.mode === 'pitch' ? SHIP.pods[this.units[0]].shaft?.prop.cpp?.program : undefined; }
@@ -158,8 +181,7 @@ class PitchLever extends Canvas {
   y(v: number) { return 14 + (this.h - 28) / 2 * (1 - v); }
   draw() {
     if (this.h < 60) return;
-    const g = this.begin(), x = SLOT_X, i = this.units[0], ps = S.rt.state.pods[i];
-    const col = sideCol(SHIP.pods[i]);
+    const g = this.begin(), x = SLOT_X, i = this.units[0], col = sideCol(SHIP.pods[i]);
     g.fillStyle = D.K.rule; g.fillRect(x - 3, this.y(1), 6, this.y(-1) - this.y(1));
     for (let k = -10; k <= 10; k += 2) {
       const yy = Math.round(this.y(k / 10)) + 0.5, big = k === 0;
@@ -178,7 +200,7 @@ class PitchLever extends Canvas {
     for (const v of [-this.astern, S.rt.status.rpmLimit[i] < 0.999 ? S.rt.status.rpmLimit[i] : NaN]) if (isFinite(v) && v > -1) { const yy = this.y(v); g.beginPath(); g.moveTo(x - 10, yy); g.lineTo(x + 10, yy); g.stroke(); }
     g.setLineDash([]);
     // the bar is the pitch the blades have (with a programme, it lags and differs from the order)
-    const a = this.mode === 'pitch' ? ps.pitch ?? 0 : this.mode === 'shift' ? rpmToShift(ps.rpm, idleOf(i)) : ps.rpm, y0 = this.y(0);
+    const a = this.now(), y0 = this.y(0);
     g.fillStyle = col; g.globalAlpha = 0.85; g.fillRect(x - 3, Math.min(y0, this.y(a)), 6, Math.abs(this.y(a) - y0)); g.globalAlpha = 1;
     const o = this.get(), yo = this.y(o);
     g.fillStyle = D.K['panel-solid']; g.strokeStyle = o < 0 ? D.K.warn : D.K.own; g.lineWidth = 2.5;
@@ -188,7 +210,7 @@ class PitchLever extends Canvas {
 
 // ---------------------------------------------------------------- shaft rpm gauge
 class ShaftGauge extends Canvas {
-  constructor(public i: number) { super('gauge', 'Shaft revolutions'); }
+  constructor(public i: number) { super('gauge'); }
   draw() {
     if (this.w < 60) return;
     const g = this.begin(), p = SHIP.pods[this.i], e = p.shaft!.engine, ps = S.rt.state.pods[this.i];
@@ -220,7 +242,7 @@ class ShaftGauge extends Canvas {
 class Helm extends Canvas {
   max: number;
   constructor(public units: number[], max?: number) {
-    super('helm', 'Helm: drag left for port rudder, right for starboard; double-tap for midships');
+    super('helm');
     this.max = max ?? SHIP.pods[units[0]].shaft!.rudder!.max;
     // midships is the one cardinal; detents every 5° of rudder (or nozzle)
     const ang = new AngleDetent({ cardinals: [0], min: -this.max, max: this.max });
@@ -236,6 +258,12 @@ class Helm extends Canvas {
       by: (x0, y0, x, y) => { const a0 = wheel(x0, y0), a = wheel(x, y); if (a0 !== null && a !== null) this.write(ang.update(from + a - a0)); },
       end: () => this.write(ang.release()),
       zero: () => { ang.begin(0); this.set(0); },
+    });
+    const top = Math.round(this.max / DEG), what = SHIP.pods[units[0]].kind === 'waterjet' ? 'Nozzles' : 'Rudder';
+    asSlider(this.c, {
+      label: `Helm, ${what.toLowerCase()} angle`, min: -top, max: top, now: () => order() / DEG,
+      text: () => { const o = order(), a = S.rt.state.pods[this.units[0]].alpha; return across(o, '°', 'midships') + (Math.abs(o - a) < 1.5 * DEG ? '' : `, actual ${across(Math.round(a / DEG / 5) * 5 * DEG, '°', 'midships')}`); },
+      step: (_a, dir, size) => this.set(wheeled(order(), dir, size, this.max)), home: () => this.set(-this.max), end: () => this.set(this.max), zero: () => this.set(0),
     });
   }
   write(v: number) { for (const i of this.units) S.cmd.pods[i].alpha = v; }
@@ -281,6 +309,8 @@ class Helm extends Canvas {
   }
 }
 
+/** Its order, and what it gives: read out. */
+export const thrusterSaid = (order: number, now: number) => across(order, '%', 'zero') + (Math.abs(order - now) < 0.02 ? '' : `, actual ${across(Math.round(now * 20) / 20, '%', 'zero')}`) + (thrusterWeak(S.rt.spec, S.rt.sensors.out.stw) ? ', ineffective at this speed' : '');
 /** Thruster readout: side and per cent, and INEFFECTIVE above the speed where it has next to nothing left. */
 const thrText = (v: number) => `${v < 0 ? 'P' : v > 0 ? 'S' : ''}${Math.round(Math.abs(v) * 100)}${thrusterWeak(S.rt.spec, S.rt.sensors.out.stw) ? '<i class="weak">INEFFECTIVE</i>' : ''}`;
 
@@ -332,14 +362,15 @@ export function buildStation(host: HTMLElement): Station {
   const tCell = (SHIP.bowThruster.Tmax > 0 || SHIP.sternThruster) ? cell('Thrusters', '', SHIP.bowThruster.Tmax > 0 && SHIP.sternThruster ? 'thr two' : 'thr') : null;
   const addThr = (key: 'bt' | 'sbt', label: string) => {
     const w = document.createElement('div'); w.className = 'btwrap';
-    w.innerHTML = `<label class="tag">${label} <span class="mono" data-k="${key}">0</span></label><input type="range" min="-100" max="100" step="1" value="0" aria-label="${label}" /><div class="btscale"><span>PORT</span><span>STBD</span></div>`;
+    w.innerHTML = `<label class="tag">${label} <span class="mono" data-k="${key}">0</span></label><input type="range" min="-100" max="100" step="1" value="0" aria-label="${label} thruster" /><div class="btscale"><span>PORT</span><span>STBD</span></div>`;
     tCell!.appendChild(w);
     const el = w.querySelector('input')!;
     // a contactor-switched thruster gives full thrust or none: the slider is a three-way switch
     const onOff = key === 'bt' ? SHIP.bowThruster.onOff : SHIP.sternThruster?.onOff;
     const put = (v: number) => { S.cmd[key] = onOff ? (v > 0.3 ? 1 : v < -0.3 ? -1 : 0) : v; };
     if (onOff) w.querySelector('.tag')!.insertAdjacentHTML('beforeend', ' <small>ON/OFF</small>');
-    detentSlider(el, put, () => S.cmd[key] ?? 0);
+    detentSlider(el, put, () => S.cmd[key] ?? 0, { onOff });
+    sayValue(el, () => thrusterSaid(S.cmd[key] ?? 0, S.rt.state[key] ?? 0));
     nudgeSlider(el, `${label} thruster`, put, () => S.cmd[key] ?? 0, onOff ? 1 : 0.02);
     thr.push({ el, key });
   };
@@ -453,10 +484,22 @@ export function initialOrders(spec: ShipSpec, kn: number) {
 }
 
 // ================================================================ tugs and azimuth ships
+/** Keys for a unit that takes a direction and a power: left and right turn it, up and down set the power. */
+function vectorKeys(c: HTMLElement, units: () => number[], unit: string, what: string) {
+  const name = `${unit.toLowerCase().replace('stbd', 'starboard').replace('fwd', 'forward').replace(/^./, x => x.toUpperCase())} ${what}, direction and power`;
+  const o = () => S.cmd.pods[units()[0]], ps = () => S.rt.state.pods[units()[0]];
+  const power = (v: number) => { for (const i of units()) S.cmd.pods[i].rpm = v; }, turn = (a: number) => { for (const i of units()) S.cmd.pods[i].alpha = a; };
+  asSlider(c, {
+    label: () => name + linked(units()), min: 0, max: 100, now: () => o().rpm * 100,
+    text: () => { const a = o().alpha, b = ps().alpha; return `${pad3(a / DEG)}°${Math.cos(a - b) > Math.cos(3 * DEG) ? '' : `, actual ${pad3(Math.round(b / DEG / 5) * 5)}°`}, power ${Math.round(o().rpm * 100)} %${actual(o().rpm, ps().rpm)}`; },
+    step: (ax, dir, size) => { if (ax === 'x') turn(turned(o().alpha, dir, size)); else power(along(o().rpm, dir, size, 0, 1)); },
+    home: () => turn(0), end: () => turn(Math.PI), zero: () => power(0),
+  });
+}
 /** Combi-lever: drag to set the direction the unit pushes the ship; distance from the centre sets thrust. */
 class CombiLever extends Canvas {
   constructor(public units: number[], public label: string) {
-    super('combi', `${label} azimuth combi-lever: direction of thrust, distance from centre for power`);
+    super('combi');
     // direction: 5° detents, snap to ahead / astern; power: distance from the centre, with a wide zero (the hub)
     const ang = new AngleDetent(), lin = new LinearDetent({ min: 0, deadzone: 0.12, step: 0.25 });
     const order = () => S.cmd.pods[this.units[0]];
@@ -481,6 +524,7 @@ class CombiLever extends Canvas {
       },
       end: () => write(ang.release(), lin.release(raw)),
     });
+    vectorKeys(this.c, () => this.units, label, 'drive');
   }
   /** Fine-control presses: power by 2 %, direction by 5°. */
   nudge(dir: number) { const v = nudgeLinear(S.cmd.pods[this.units[0]].rpm, dir, 0, 1); for (const i of this.units) S.cmd.pods[i].rpm = v; }
@@ -517,7 +561,7 @@ class CombiLever extends Canvas {
 /** Voith Schneider pad: the thrust vector itself, ahead up, starboard right. */
 class VspPad extends Canvas {
   constructor(public units: number[], public label: string) {
-    super('vsppad', `${label} Voith Schneider pitch: drag the thrust vector`);
+    super('vsppad');
     // pitch vector: each axis has the zero deadband (pure ahead / pure sideways), its length a zero stop,
     // and its direction the azimuth detents with a snap to ahead / astern
     const px = new LinearDetent({ quiet: true }), py = new LinearDetent({ quiet: true }), mag = new LinearDetent({ min: 0, step: 0.25 }), ang = new AngleDetent();
@@ -537,6 +581,7 @@ class VspPad extends Canvas {
       end: () => out(px.release(rx), py.release(ry)),
       zero: () => { for (const i of this.units) S.cmd.pods[i].rpm = 0; uiTick('zero'); },
     });
+    vectorKeys(this.c, () => this.units, label, 'propeller');
   }
   draw() {
     if (this.w < 60) return;
@@ -560,7 +605,7 @@ class VspPad extends Canvas {
 
 /** Heel indicator with the deck edge and the angle of vanishing stability. */
 export class HeelGauge extends Canvas {
-  constructor() { super('heel', 'Heel'); }
+  constructor() { super('heel'); }
   draw() {
     if (!S.rt.roll || this.w < 60) return;
     const phi = S.rt.heel;
@@ -581,7 +626,7 @@ export class HeelGauge extends Canvas {
 
 /** Towline tension against the brake and the breaking load. */
 class TowGauge extends Canvas {
-  constructor() { super('towg', 'Towline tension'); }
+  constructor() { super('towg'); }
   draw() {
     const esc = S.rt.escort; if (!esc || this.w < 60) return;
     const l = esc.line, g = this.begin(), cx = this.w / 2, R = Math.min(this.w / 2 - 10, this.h * 0.62), cy = R + 8, sw = 120 * DEG;
@@ -708,17 +753,20 @@ export function buildTugStation(host: HTMLElement, vsp: boolean): Station {
 const jets = () => SHIP.pods.map((p, i) => [p, i] as [PodSpec, number]).filter(([p]) => p.kind === 'waterjet');
 
 class JetLever extends Canvas {
-  v = 0;
+  /** Where it stands: always the order itself, so that a linked lever, a rewind or the joystick moves it too. */
+  get v() { const i = this.units[0], c = S.cmd.pods[i]; return jetToLever(c.bucket ?? 1, c.rpm, SHIP.pods[i].jet!.idle); }
   constructor(public units: number[], public label: string) {
-    super('lev', `${label} waterjet lever: ahead up, bucket zero at the centre, astern down`);
-    const c = S.cmd.pods[units[0]]; this.v = jetToLever(c.bucket ?? 1, c.rpm, SHIP.pods[units[0]].jet!.idle);
+    super('lev');
     slotLever(this.c, new LinearDetent(), () => this.v, v => {
       if (v !== 0 && (Math.abs(v) >= BAND) !== (Math.abs(this.v) >= BAND)) uiTick('detent');   // bucket fully up or down: impeller takes over
       this.set(v);
     }, SLOT_X);
+    asSlider(this.c, {
+      ...lever(() => this.v, v => this.set(v)), label: () => `${label} waterjet lever${this.units.length === jets().length ? ', linked' : ''}`,
+      text: () => { const i = this.units[0], ps = S.rt.state.pods[i]; return `${ahead(this.v, 'bucket at zero')}${actual(this.v, jetToLever(ps.bucket ?? 1, ps.rpm, SHIP.pods[i].jet!.idle))}`; },
+    });
   }
   set(v: number) {
-    this.v = v;
     for (const i of this.units) { const o = leverToJet(v, SHIP.pods[i].jet!.idle), c = S.cmd.pods[i]; c.bucket = o.bucket; c.rpm = o.rpm; }
   }
   nudge(dir: number) { this.set(nudgeLinear(this.v, dir)); }
@@ -751,7 +799,7 @@ class JetLever extends Canvas {
 
 /** One jet seen from above: nozzle angle, the bucket over it, impeller speed. */
 class JetGauge extends Canvas {
-  constructor(public i: number) { super('jetg', `${SHIP.pods[i].label} waterjet: nozzle, bucket and impeller`); }
+  constructor(public i: number) { super('jetg'); }
   draw() {
     if (this.w < 40) return;
     const g = this.begin(), p = SHIP.pods[this.i], ps = S.rt.state.pods[this.i], c = S.cmd.pods[this.i];
@@ -784,7 +832,7 @@ class JetJoy extends Canvas {
   /** Somebody has hold of it: it does not spring back. */
   held = false;
   constructor() {
-    super('jjoy', 'Joystick: drag for ahead, astern and sideways; twist bar below turns her');
+    super('jjoy');
     const face = () => { const r = this.c.getBoundingClientRect(), R = Math.min(r.width, r.height - 26) / 2 - 10; return { cx: r.left + r.width / 2, cy: r.top + R + 10, R }; };
     const dead = (v: number) => (Math.abs(v) < 0.06 ? 0 : v), below = (y: number) => { const { cy, R } = face(); return y > cy + R + 4; };
     const twist = (v: number) => { this.nz = dead(Math.max(-1, Math.min(1, v))); };
@@ -803,6 +851,15 @@ class JetJoy extends Canvas {
       zero: () => { this.fx = this.fy = this.nz = 0; },
     });
     for (const t of ['pointerup', 'pointercancel']) this.c.addEventListener(t, () => { this.held = false; });
+    // from the keyboard it stays where it is put for as long as it has the focus
+    const mark = () => { this.held = !!(this.fx || this.fy || this.nz); };
+    asSlider(this.c, {
+      label: 'Joystick', min: -100, max: 100, now: () => this.fx * 100,
+      text: () => [ahead(this.fx, ''), across(this.fy, '%', ''), this.nz ? `turning ${across(this.nz, '%', '')}` : ''].filter(Boolean).join(', ') || 'centred',
+      step: (a, dir, size) => { if (a === 'x') this.fy = along(this.fy, dir, size); else this.fx = along(this.fx, dir, size); mark(); },
+      home: () => { this.nz = along(this.nz, -1, 'step'); mark(); }, end: () => { this.nz = along(this.nz, 1, 'step'); mark(); },
+      zero: () => { this.fx = this.fy = this.nz = 0; mark(); }, left: () => { this.held = false; },
+    });
   }
   draw() {
     if (this.w < 60) return;
@@ -871,6 +928,7 @@ export function buildJetStation(host: HTMLElement): Station {
     w.innerHTML = `<label class="tag">BOW <span class="mono" data-k="bt">0</span></label><input type="range" min="-100" max="100" step="1" value="0" aria-label="Bow thruster" /><div class="btscale"><span>PORT</span><span>STBD</span></div>`;
     tc.appendChild(w); btEl = w.querySelector('input')!;
     detentSlider(btEl, v => { if (mode !== 'joy') S.cmd.bt = v; }, () => S.cmd.bt);
+    sayValue(btEl, () => thrusterSaid(S.cmd.bt, S.rt.state.bt));
     nudgeSlider(btEl, 'Bow thruster', v => { if (mode !== 'joy') S.cmd.bt = v; }, () => S.cmd.bt);
   }
   const bc = cell('', '', 'btns');
@@ -904,7 +962,7 @@ export function buildJetStation(host: HTMLElement): Station {
         return;
       }
       if (held(keys, 'a')) helm.nudge(-20 * DEG * dt); if (held(keys, 'd')) helm.nudge(20 * DEG * dt);
-      if (held(keys, 'w') || held(keys, 's')) for (const l of levers) l.set(Math.max(-1, Math.min(1, l.v + (held(keys, 'w') ? 0.35 : -0.35) * dt)));
+      if (held(keys, 'w') || held(keys, 's')) for (const l of linked ? levers.slice(0, 1) : levers) l.set(Math.max(-1, Math.min(1, l.v + (held(keys, 'w') ? 0.35 : -0.35) * dt)));
       if (btEl && (keys.has('q') || keys.has('e'))) { S.cmd.bt = Math.max(-1, Math.min(1, S.cmd.bt + (keys.has('e') ? 1 : -1) * 0.8 * dt)); btEl.value = String(Math.round(S.cmd.bt * 100)); }
     },
     ...owner([{ k: UPDOWN, say: 'Jets ahead, astern' }, { k: SIDES, say: 'Nozzles to port, to starboard' }, { k: ['q', 'e'], say: 'Bow thruster to port, to starboard; on the joystick, turn' },

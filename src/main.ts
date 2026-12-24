@@ -17,6 +17,7 @@ import { askOpen, askPlace } from './ui/suit';
 import { consoleUp, helpOpen, initHelp, nameChip, nameChips, openHelp, tickHints } from './ui/help';
 import { cancelReplay, clearTape, initReplay, openReplay, record, rewind } from './ui/replay';
 import { drawGoal, hideGoal, initGoal, showGoal } from './ui/goal';
+import { across, actual, ahead, along, asSlider, lever, refreshSliders, sayValue, turned } from './ui/slider';
 import { EASY, setWelcomeSkipped, showWelcome, welcomeOpen, welcomeSkipped } from './ui/welcome';
 import { drawDamagePlan, renderDamage } from './ui/dmgpanel';
 import { EditMode, editAt, loadBerth, resetBerth } from './ui/berthedit';
@@ -30,7 +31,7 @@ import type { Exercise } from './guide/types';
 import { small, takesTugs } from './guide/families';
 import { displacement, type BerthSpec } from './physics/berths';
 import { IceState } from './physics/ice';
-import { HeelGauge, buildDpStation, buildJetStation, buildStation, buildTugStation, initialOrders, Station, POD_ROWS } from './ui/stations';
+import { HeelGauge, buildDpStation, buildJetStation, buildStation, buildTugStation, initialOrders, Station, POD_ROWS, thrusterSaid } from './ui/stations';
 import { buildHull, setHull } from './physics/contact';
 import { AZ_LIMIT, makeState, thrusterWeak, wrap } from './physics/sim';
 import { DT, LeverMode, Runtime } from './physics/runtime';
@@ -478,6 +479,8 @@ function updateLegend() {
 }
 
 // ---------------------------------------------------------------- tray: levers / joystick
+/** One lever works both pods. */
+const linked = () => (S.rt.lever === 'twin' ? ', linked' : '');
 class Dial {
   c: HTMLCanvasElement; g: CanvasRenderingContext2D; size = 120;
   dragging = false;
@@ -501,6 +504,19 @@ class Dial {
       by: (x0, y0, x, y) => { const a0 = this.bearing(x0, y0), a = this.bearing(x, y); if (a0 !== null && a !== null) this.write(this.ang.update(from + a - a0)); },
       end: () => this.write(this.ang.release()),           // stays exactly where it was let go
       zero: () => { this.write(0); uiTick('zero'); },
+    });
+    const side = this.i ? 'Starboard' : 'Port', c = () => S.cmd.pods[this.i], ps = () => S.rt.state.pods[this.i], stick = () => joy() && this.i === 0, push = () => { this.dragging = !!(S.rt.joy.x || S.rt.joy.y); };
+    asSlider(this.c, {
+      label: () => (stick() ? 'Joystick' : joy() ? 'Pods, worked by the joystick' : `${side} pod azimuth${linked()}`), min: -180, max: 180, now: () => (stick() ? S.rt.joy.y * 100 : wrap(c().alpha) / DEG),
+      text: () => (stick() ? [ahead(S.rt.joy.y, ''), across(S.rt.joy.x, '%', '')].filter(Boolean).join(', ') || 'centred'
+        : joy() ? S.rt.state.pods.map(p => `${pad3(p.alpha / DEG)}°`).join(' and ')
+        : `${pad3(c().alpha / DEG)}°${Math.cos(c().alpha - ps().alpha) > Math.cos(3 * DEG) ? '' : `, actual ${pad3(Math.round(ps().alpha / DEG / 5) * 5)}°`}, rpm ${ahead(c().rpm)}${actual(c().rpm, ps().rpm)}`),
+      off: () => joy() && this.i === 1,
+      // the joystick stays where the keys put it for as long as it has the focus
+      step: (a, dir, size) => { const j = S.rt.joy; if (!stick()) this.write(turned(c().alpha, dir, size)); else { if (a === 'x') j.x = along(j.x, dir, size); else j.y = along(j.y, dir, size); push(); } },
+      home: () => { if (!stick()) this.write(0); }, end: () => { if (!stick()) this.write(Math.PI); },
+      zero: () => { if (stick()) { S.rt.joy.x = S.rt.joy.y = 0; push(); } else this.write(0); },
+      left: () => { if (stick()) this.dragging = false; },
     });
   }
   resize() { this.size = this.c.clientWidth; this.c.width = this.c.height = Math.round(this.size * D.DPR); }
@@ -640,6 +656,11 @@ class RpmLever {
       end: () => this.set(this.lin.release(this.raw)),
       zero: () => { this.set(0); uiTick('zero'); },
     });
+    const c = () => S.cmd.pods[this.i], ps = () => S.rt.state.pods[this.i];
+    asSlider(this.c, {
+      ...lever(() => c().rpm, v => this.set(v)), label: () => `${this.i ? 'Starboard' : 'Port'} pod rpm${linked()}`,
+      text: () => `${ahead(c().rpm)}${actual(c().rpm, ps().rpm)}`, off: () => S.rt.lever === 'joy',
+    });
   }
   resize() {
     this.w = this.c.clientWidth; this.h = this.c.clientHeight;
@@ -740,7 +761,7 @@ function mountStation() {
   $('heel-az').hidden = !(az && SHIP.roll);
   const kind = SHIP.station ?? 'azipod'; (document.querySelector('.tray') as HTMLElement).dataset.station = kind;
   station = az ? null : kind === 'asd' || kind === 'vsp' ? buildTugStation($('st-gen'), kind === 'vsp') : kind === 'waterjet' ? buildJetStation($('st-gen')) : kind === 'dp' ? buildDpStation($('st-gen')) : buildStation($('st-gen'));
-  requestAnimationFrame(() => { station?.resize(); heelAz.resize(); D.refreshLayout(); layout3d(); placePanels(); });
+  requestAnimationFrame(() => { refreshSliders(); station?.resize(); heelAz.resize(); D.refreshLayout(); layout3d(); placePanels(); });
 }
 
 function setLever(m: LeverMode) {
@@ -771,6 +792,7 @@ function showLever() {
   btSay = ''; sayBt();
   btIn.value = joy ? '0' : String(Math.round(S.cmd.bt * 100));
   syncButtons();
+  requestAnimationFrame(refreshSliders);                   // not now: on the way to another ship the console is still the old one
 }
 /** She has been put back to an earlier moment: everything on the screen that keeps something of its own follows. */
 function onRewound(kept: unknown) {
@@ -792,7 +814,8 @@ const btIn = $('bt') as HTMLInputElement;
 detentSlider(btIn, v => { if (S.rt.lever === 'joy') S.rt.joy.r = v; else S.cmd.bt = v; }, () => (S.rt.lever === 'joy' ? S.rt.joy.r : S.cmd.bt));
 nudgeSlider(btIn, 'Bow thruster', v => { if (S.rt.lever !== 'joy') S.cmd.bt = v; }, () => S.cmd.bt);
 const btRelease = () => { if (S.rt.lever === 'joy') { btIn.value = '0'; S.rt.joy.r = 0; } };
-btIn.addEventListener('pointerup', btRelease); btIn.addEventListener('pointercancel', btRelease); btIn.addEventListener('change', btRelease);
+btIn.addEventListener('pointerup', btRelease); btIn.addEventListener('pointercancel', btRelease); btIn.addEventListener('change', btRelease); btIn.addEventListener('blur', btRelease);
+sayValue(btIn, () => (S.rt.lever === 'joy' ? `turning ${across(S.rt.joy.r, '%', 'nowhere')}`.replace('turning nowhere', 'centred') : thrusterSaid(S.cmd.bt, S.rt.state.bt)));
 // ---------------------------------------------------------------- panels: lines & tugs
 const MODES: [WinchMode, string][] = [['heave', 'HEAVE'], ['brake', 'BRAKE'], ['slack', 'SLACK'], ['auto', 'AUTO-T']];
 let linesSig = '';
@@ -1579,7 +1602,7 @@ function startSheetWork() {
 }
 
 // ---------------------------------------------------------------- loop
-let last = performance.now(), acc = 0, slowT = 0, drawT = 0, frameEma = 16, slowFor = 0;
+let last = performance.now(), acc = 0, slowT = 0, sayT = 0, drawT = 0, frameEma = 16, slowFor = 0;
 // ?capture: no animation loop; a recorder advances time with __azb.tick(ms) and grabs each frame
 const CAPTURE = new URLSearchParams(location.search).has('capture');
 let capT = 0;
@@ -1650,7 +1673,8 @@ function frame(now: number) {
   if (v3 && S.disp.view !== '2d') { v3.setTime(timeOfDay()); v3.render(); }
   if (station && !folded()) station.draw();
   else { for (const d of dials) d.draw(); for (const l of levers) l.draw(); }
-  slowT -= dtReal;
+  slowT -= dtReal; sayT -= dtReal;
+  if (sayT <= 0) { sayT = 0.5; refreshSliders(); }
   if (slowT <= 0) { slowT = 0.1; updateEnd(); updateHud(); drawGoal(); tickHints(CAPTURE || modalOpen() || !!editMode || exerciseOn() || ff.left > 0); updateLinesPanel(); updateTugsPanel(); updateAnchorPanel(); updateLockPanel(); updateBridgePanel(); updateGuide(); updateDamage(); if (S.rt.traffic.length) computeAis(); }
   if (S.rt.traffic.length && !$('ais').hidden && $('ais-head').getAttribute('aria-expanded') === 'true') aisMap.draw();
   // adaptive resolution: if frames run long for 2 s, render at a lower pixel density

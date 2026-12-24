@@ -30,9 +30,9 @@ export function renderPoster(p: Poster) {
   $('poster').innerHTML = `
     <p class="note">${SHIP.name} · LOA ${SHIP.LOA} m · Lpp ${SHIP.L} m · B ${SHIP.B} m · T ${SHIP.T} m ${/aft|trim/i.test(SHIP.load ?? '') ? 'mean' : 'even keel'}${SHIP.load ? ` (${SHIP.load})` : ''} · ${propulsionSummary(SHIP)}${detail}.</p>
     <div class="poster-grid">
-      <div><h3>Turning circles · ${helmWord}</h3><canvas class="pcanvas" id="pc-turn"></canvas>
+      <div><h3>Turning circles · ${helmWord}</h3><canvas class="pcanvas" id="pc-turn" aria-hidden="true"></canvas>
         <div class="tw"><table class="ptable"><tr><th></th><th>Advance</th><th>Transfer</th><th>Tactical Ø</th><th>90/180/360°</th></tr>${turn}</table></div></div>
-      <div><h3>Stopping · track reach</h3><canvas class="pcanvas" id="pc-stop"></canvas>
+      <div><h3>Stopping · track reach</h3><canvas class="pcanvas" id="pc-stop" aria-hidden="true"></canvas>
         <div class="tw"><table class="ptable"><tr><th></th><th>Track</th><th>Head</th><th>Side</th><th>Time</th></tr>${stop}</table></div></div>
       <div><h3>Speed by ${pg ? 'bridge order' : tel ? 'telegraph' : 'lever'}</h3><table class="ptable"><tr><th>${tel ? 'Order' : sh?.prop.cpp ? 'Pitch' : 'rpm'}</th><th>Speed, deep</th></tr>${spd}</table>
         ${thr ? `<h3>Bow thruster vs speed</h3><table class="ptable"><tr><th>Ahead</th><th>Effect</th></tr>${thr}</table>` : ''}</div>

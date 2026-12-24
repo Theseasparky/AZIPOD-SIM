@@ -42,9 +42,9 @@
 </noscript>
 <main id="app" aria-label="SHIPSHAPE ship-handling simulator">
 <a class="skip-read" href="about/">Skip the simulator: read about SHIPSHAPE, its ships and the training guide</a>
-  <canvas id="map" tabindex="-1" aria-label="Harbour chart with own ship and predictions"></canvas>
+  <canvas id="map" tabindex="-1" role="img" aria-label="Harbour chart with own ship and predictions"></canvas>
   <section id="v3d" hidden aria-label="Out-of-the-window 3D view">
-    <canvas id="c3d"></canvas>
+    <canvas id="c3d" role="img" aria-label="3D view of her and the harbour"></canvas>
     <span class="v3d-tag" id="v3d-tag"></span>
   </section>
 
@@ -124,7 +124,7 @@
 
   <aside class="ais" id="ais" hidden aria-label="AIS targets">
     <div class="ais-head"><span class="tag">AIS</span><button class="ais-rng" id="ais-rng" aria-label="Mini map range">AUTO</button><button class="ais-fold" id="ais-head" aria-expanded="false" aria-label="Show or hide the mini map"><span class="chev" aria-hidden="true"></span></button></div>
-    <div class="ais-body"><canvas class="ais-map" id="ais-map" aria-label="AIS mini map: own ship in the middle, tap a ship for its details"></canvas><div class="ais-info" id="ais-info"></div></div>
+    <div class="ais-body"><canvas class="ais-map" id="ais-map" role="img" aria-label="AIS mini map: own ship in the middle, tap a ship for its details"></canvas><div class="ais-info" id="ais-info"></div></div>
   </aside>
 
   <section class="panel" id="p-replay" hidden aria-labelledby="rw-head">
@@ -139,7 +139,7 @@
   </section>
   <section class="panel" id="p-dmg" hidden aria-label="Damage control">
     <div class="panel-head"><span class="tag">Damage control</span><button class="x" data-close="p-dmg" aria-label="Close">×</button></div>
-    <canvas class="dmg-plan" id="dmg-plan" aria-label="Hull plan: damage by section, flooding, propulsion"></canvas>
+    <canvas class="dmg-plan" id="dmg-plan" role="img" aria-label="Hull plan: damage by section, flooding, propulsion"></canvas>
     <div class="stat dmg-stat" id="dmg-stat"></div>
     <div class="dmg-log" id="dmg-log"></div>
   </section>
@@ -187,8 +187,8 @@
     <div class="st-az" id="st-az">
     <div class="pod port">
       <div class="podrow">
-        <canvas class="dial" id="dial-0" aria-label="Port Azipod azimuth"></canvas>
-        <canvas class="rpm" id="rpm-0" aria-label="Port Azipod RPM lever, ahead up, astern down"></canvas>
+        <canvas class="dial" id="dial-0"></canvas>
+        <canvas class="rpm" id="rpm-0"></canvas>
       </div>
       <div class="podread"><span class="tag" id="pt-0">PORT</span><span id="pr-0">000° 0%</span></div>
     </div>
@@ -210,8 +210,8 @@
     </div>
     <div class="pod stbd">
       <div class="podrow">
-        <canvas class="rpm" id="rpm-1" aria-label="Starboard Azipod RPM lever, ahead up, astern down"></canvas>
-        <canvas class="dial" id="dial-1" aria-label="Starboard Azipod azimuth"></canvas>
+        <canvas class="rpm" id="rpm-1"></canvas>
+        <canvas class="dial" id="dial-1"></canvas>
       </div>
       <div class="podread"><span class="tag" id="pt-1">STBD</span><span id="pr-1">000° 0%</span></div>
     </div>

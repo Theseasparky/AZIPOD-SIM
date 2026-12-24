@@ -31,7 +31,8 @@ const DEG = Math.PI / 180;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
-export interface LinearOpts { min?: number; max?: number; deadzone?: number; step?: number; quiet?: boolean }
+/** `onOff`: full one way, nothing, or full the other. */
+export interface LinearOpts { min?: number; max?: number; deadzone?: number; step?: number; quiet?: boolean; onOff?: boolean }
 
 /**
  * A lever or slider through zero: −min..max of travel, a deadband at zero that reads exactly 0, one firm
@@ -241,6 +242,13 @@ export function detentSlider(el: HTMLInputElement, write: (v: number) => void, r
   el.addEventListener('input', () => {
     if (dragging) { put(d.update(+el.value / 100)); return; }
     const v = +el.value / 100; d.begin(v); put(v);         // stepped from the keyboard: no detent, or 1 % at a time would never leave zero
+  });
+  // the same keys as on a lever: 5 % at a time, 1 % with Shift, 25 % with the page keys, and 0 for zero
+  el.addEventListener('keydown', e => {
+    const dir = { ArrowUp: 1, ArrowRight: 1, PageUp: 5, ArrowDown: -1, ArrowLeft: -1, PageDown: -5 }[e.key];
+    if (e.ctrlKey || e.altKey || e.metaKey || !dir && e.key !== '0') return;
+    e.preventDefault(); e.stopPropagation(); if (!dir) return zero();
+    const v = Math.max(-1, Math.min(1, round2(read() + dir * (o.onOff ? 1 : e.shiftKey ? 0.01 : 0.05)))); d.begin(v); put(v);
   });
   const end = () => { if (!dragging) return; dragging = false; put(d.release(+el.value / 100)); };
   el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end); el.addEventListener('change', end);
