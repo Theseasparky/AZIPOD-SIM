@@ -1,5 +1,6 @@
 // Chart rendering: ECDIS-style harbour, own ship at the sensed position, predictions,
 // docking aids (quay distance lines), mooring lines, tugs.
+import { calm } from './motion';
 import { landing } from '../outcome';
 import { pad3 } from './format';
 import { tideAt } from '../physics/levels';
@@ -371,13 +372,13 @@ const COARSE = matchMedia('(pointer: coarse)').matches;
 export function initParticles() { parts = []; for (let i = 0; i < (COARSE ? 130 : 240); i++) parts.push(spawn(Math.random() * 6)); }
 function spawn(age = 0): Part { const [n, e] = fromScr(Math.random() * W, Math.random() * H); return { n, e, age }; }
 export function drawParticles(dtReal: number) {
-  const k = dtReal * SPEEDS[S.speedIdx] * (S.paused ? 0 : 1) * 6;
+  const k = calm.matches ? 0 : dtReal * SPEEDS[S.speedIdx] * (S.paused ? 0 : 1) * 6;
   ctx.strokeStyle = C.muted; ctx.lineWidth = px(1); ctx.globalAlpha = full() ? 0.5 : 0.28;
   ctx.beginPath();
   for (let i = 0; i < parts.length; i++) {
     const p = parts[i];
     const [cN, cE] = S.rt.env.current(p.n, p.e), sp = Math.hypot(cN, cE);
-    p.age += dtReal;
+    p.age += calm.matches ? dtReal / 10 : dtReal;
     if (sp < 0.02 || p.age > 6) { parts[i] = spawn(); continue; }
     const len = 6 + sp * 14;
     ctx.moveTo(p.e, p.n); ctx.lineTo(p.e - cE / sp * len, p.n - cN / sp * len);
@@ -399,7 +400,7 @@ export function drawWindStreaks(dtReal: number) {
   if (w.V < 0.5) { gusts = []; return; }
   if (!gusts.length) gusts = Array.from({ length: COARSE ? 45 : 80 }, () => respawn(Math.random() * 4));
   const th = w.from + Math.PI - S.view.rot, ux = Math.sin(th), uy = -Math.cos(th);   // downwind on screen
-  const run = S.paused ? 0 : Math.min(3, SPEEDS[S.speedIdx]);
+  const run = S.paused || calm.matches ? 0 : Math.min(3, SPEEDS[S.speedIdx]);
   const pace = (14 + w.V * 5) * run * dtReal, len = 8 + w.V * 2.2;
   ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.strokeStyle = C.ink; ctx.lineWidth = 1.2; ctx.lineCap = 'round';

@@ -1322,6 +1322,17 @@ probe('P5-06e', 'chart text: 11 px or more, the tenths of a sounding 9 or more; 
   await p.waitForTimeout(2300); await p.reload({ waitUntil: 'load' }); await settled(p); ok(await p.evaluate(() => globalThis.__azb.S.disp.text) === 'l', 'the size is forgotten');
 });
 
+probe('P5-06f', 'less motion asked for: the chart is round at once, the wind and the sea stand still; ships and time go on', async open => {
+  const p = await open('?scenario=miami-tstage&ship=spirit'), rot = () => p.evaluate(() => globalThis.__azb.S.view.rot), clock = () => p.evaluate(() => globalThis.__azb.v3.water.u.clock.value);
+  // the steps the chart takes to come round to the ship's heading, frame by frame
+  const swing = () => p.evaluate(async () => { const { S } = globalThis.__azb, out = new Set(); document.getElementById('b-view').click(); for (let i = 0; i < 25; i++) { await new Promise(requestAnimationFrame); out.add(Math.round(S.view.rot * 20)); } return out.size; });
+  const eased = await swing(); ok(eased > 4, `without it: ${eased} steps`); await p.evaluate(() => document.getElementById('b-view').click()); await p.waitForTimeout(1500); await p.emulateMedia({ reducedMotion: 'reduce' }); await p.waitForTimeout(200);
+  const calm = await swing(); ok(calm <= 3 && Math.abs(await rot()) > 0.5, `with it: ${calm} steps, to ${await rot()}`);
+  await p.emulateMedia({ reducedMotion: 'no-preference' }); await p.evaluate(() => document.getElementById('b-3d').click()); await p.waitForFunction(() => globalThis.__azb.v3?.water, null, { timeout: 30000 }); await p.waitForTimeout(800);
+  let a = await clock(); await p.waitForFunction(a => globalThis.__azb.v3.water.u.clock.value > a, a, { timeout: 15000 }); await p.emulateMedia({ reducedMotion: 'reduce' }); await p.waitForTimeout(500);
+  a = await clock(); const t = await p.evaluate(() => globalThis.__azb.S.rt.state.t); await p.waitForFunction(t => globalThis.__azb.S.rt.state.t > t + 1, t, { timeout: 15000 }); ok(await clock() === a, `the sea went on: ${a} to ${await clock()}`);
+});
+
 // ---------------------------------------------------------------- run them, a few pages at a time
 const only = process.env.ONLY?.split(','), list = probes.filter(p => !only || only.some(o => p.id.startsWith(o)));
 let failed = 0, next = 0; const lines = [];

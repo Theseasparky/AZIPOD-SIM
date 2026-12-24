@@ -2,13 +2,15 @@
 // High quality reflects the real scene (planar mirror: ship, quays, sky); low quality reflects
 // the sky environment map only, which costs nothing extra on phones.
 import * as THREE from 'three/webgpu';
-import { Fn, cameraPosition, dot, float, length, max, mix, normalize, pmremTexture, positionWorld, pow, reflect, reflector, texture, time, uniform, vec2, vec3 } from 'three/tsl';
+import { Fn, cameraPosition, dot, float, length, max, mix, normalize, pmremTexture, positionWorld, pow, reflect, reflector, texture, uniform, vec2, vec3 } from 'three/tsl';
 
 export function makeWater(normals: THREE.Texture, env: THREE.Texture | null, high: boolean) {
   const u = {
     sunDir: uniform(new THREE.Vector3(0.5, 0.6, 0.5).normalize()),
     sunColor: uniform(new THREE.Color(1, 0.95, 0.88)),
     waterColor: uniform(new THREE.Color(0x0f2c33)),
+    /** How long the ripples have run [s]. */
+    clock: uniform(0),
   };
   const geo = new THREE.PlaneGeometry(16000, 16000);   // mesh rotated (not the geometry): the mirror plane follows the mesh
   const mat = new THREE.MeshBasicNodeMaterial();
@@ -16,7 +18,7 @@ export function makeWater(normals: THREE.Texture, env: THREE.Texture | null, hig
   mesh.rotation.x = -Math.PI / 2;
 
   const noise = (p: ReturnType<typeof vec2>) => {
-    const t = time;
+    const t = u.clock;
     const s0 = texture(normals, p.div(41).add(vec2(t.div(53), t.div(71))));
     const s1 = texture(normals, p.div(17).sub(vec2(t.div(-37), t.div(29))));
     const s2 = texture(normals, p.div(6.3).add(vec2(t.div(19), t.div(-23))));

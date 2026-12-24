@@ -23,6 +23,7 @@ import { completeAid } from '../ui/chart/marks';
 import { solidTest } from '../physics/berths';
 const SCENERY: Record<string, string> = { 'miami-terminal-v': miamiScnUrl };
 export const sceneryCredit = (id: string) => (SCENERY[id] ? 'Buildings © OpenStreetMap contributors' : '');
+import { calm } from '../ui/motion';
 import { makeWater } from './water';
 import { Wake } from './wake';
 import { SPEEDS } from '../ui/state';
@@ -1272,6 +1273,7 @@ export class View3D {
     this.sky.position.copy(this.camera.position);
     // the water goes where the camera goes (snapped, so nothing on it swims): a long passage never runs off its edge
     if (this.water) {
+      if (!calm.matches) this.water.u.clock.value += dtReal;
       const X = Math.round(this.camera.position.x / 512) * 512, Z = Math.round(this.camera.position.z / 512) * 512;
       // in the chamber, the water beyond it stands at the level of the end she is nearer
       const inCh = lock?.inChamber(st.n, st.e), yMain = inCh ? (lock!.local(st.n, st.e)[0] < lock!.L / 2 ? wtr!.level(lock!.def.outer) : wtr!.level(lock!.def.inner)) - still : y0;

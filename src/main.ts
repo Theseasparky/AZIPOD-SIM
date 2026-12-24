@@ -11,6 +11,7 @@ import { AisMap, computeAis } from './ui/ais';
 import { initChips, restartUpFront } from './ui/chips';
 import { helmKeyed, initAlerts, updateAlerts } from './ui/alerts';
 import { drawFold, folded, initFold } from './ui/fold';
+import { calm } from './ui/motion';
 import { initEndCard, resetEnd, updateEnd } from './ui/endcard';
 import { keepOwn, linkTo, readLink, savedLast, saveLast, shipOf, type Weather } from './link';
 import { askOpen, askPlace } from './ui/suit';
@@ -1647,7 +1648,7 @@ function frame(now: number) {
   const t0 = performance.now();
   requestPrediction(now);
   const est = D.shownPose();
-  S.view.rot += wrap((S.view.headUp ? est.psi : 0) - S.view.rot) * Math.min(1, dtReal * 6);
+  S.view.rot += wrap((S.view.headUp ? est.psi : 0) - S.view.rot) * (calm.matches ? 1 : Math.min(1, dtReal * 6));      // the chart swings round, or is round at once
   if (S.view.follow && !pinch) D.followShip(est.n, est.e);
   D.updateQuayLines(S.paused ? 0 : dtReal * SPEEDS[S.speedIdx]);
 
