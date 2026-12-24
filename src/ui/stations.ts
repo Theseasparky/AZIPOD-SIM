@@ -12,7 +12,7 @@ import { uiTick } from './audio';
 import { AngleDetent, LinearDetent, detentSlider, dragControl, nudgeAngle, nudgeLinear, nudgeOrder, slotLever } from './controls';
 import { Bench, headButton } from './bench';
 import { icon } from './icons';
-import { nudged, nudgeButton, nudgeSlider } from './nudge';
+import { caption, nudged, nudgeButton, nudgeSlider } from './nudge';
 import { across, actual, ahead, along, asSlider, lever, refreshSliders, sayValue, turned, wheeled } from './slider';
 import { BAND, jetJoystick, jetToLever, leverToJet } from '../physics/units/jet';
 import { capability } from '../physics/dp';
@@ -669,7 +669,7 @@ export function buildTugStation(host: HTMLElement, vsp: boolean): Station {
     if (w instanceof CombiLever) {
       box.appendChild(nudged(w.c, 'side', `${p.label} power`, () => w.nudge(-1), () => w.nudge(1)));
       const tr = document.createElement('div'); tr.className = 'nudge ends turn';
-      tr.append(nudgeButton(icon('ccw'), `${p.label} direction 5° anticlockwise`, () => w.turn(-1)), nudgeButton(icon('cw'), `${p.label} direction 5° clockwise`, () => w.turn(1)));
+      tr.append(nudgeButton(icon('ccw'), `${p.label} direction 5° anticlockwise`, () => w.turn(-1)), caption('±5°'), nudgeButton(icon('cw'), `${p.label} direction 5° clockwise`, () => w.turn(1)));
       box.appendChild(tr);
     } else box.appendChild(w.c);
     row.appendChild(box); ctl.push(w); canvases.push(w);

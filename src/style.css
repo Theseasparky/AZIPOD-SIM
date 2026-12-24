@@ -367,7 +367,13 @@ h2 .sub { font-weight: 300; font-size: var(--text-sm); letter-spacing: 0; color:
 .nb:disabled { opacity: 0.35; }
 .nb:active { transform: translateY(1px); background: var(--color-paper-4); }
 @media (hover: hover) { .nb:hover { background: var(--color-paper-4); } }
-.podnudge { justify-content: center; gap: 3px; }
+.cap { font-size: var(--text-2xs); line-height: 1; color: var(--color-muted); text-align: center; white-space: nowrap; }
+/* turning and power, a pair each under its caption */
+.podnudge { display: grid; grid-template-columns: repeat(4, auto); justify-content: center; gap: 3px; }
+.podnudge .nb { grid-row: 2; }
+.podnudge .nb:nth-child(3) { margin-left: 9px; }
+.podnudge .cap { grid-area: 1 / 1 / 2 / 3; }
+.podnudge .cap:last-child { grid-area: 1 / 3 / 2 / 5; margin-left: 9px; }
 .nudge.turn { justify-content: center; }
 .nudge.ends > .btslide { flex: 1 1 auto; min-width: 0; }
 /* the menu's tabs, search box and collapsible groups */
@@ -869,6 +875,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
   .podrow { gap: 0; }
   .st-az .nudge { display: grid; gap: 0; }
   .st-az .podnudge { grid-template-columns: repeat(4, 44px); }
+  .podnudge .cap:last-child { margin-left: 0; }
   .st-az .nb { width: 36px; height: 36px; margin: 4px auto; }
   .st-az .nb::after { inset: -5px; }
   .st-az .btwrap { position: relative; padding-top: 10px; }
@@ -928,7 +935,8 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
   /* the fine controls stand beside the levers, turning above, power below */
   .pod { display: grid; grid-template-columns: auto auto; }
   .st-az .podnudge { grid-area: 1 / 2 / 3 / 3; grid-template-columns: 44px 44px; }
-  .st-az .podnudge .nb:nth-child(4) { grid-area: 1 / 2; }
+  .st-az .podnudge .nb { grid-row: auto; margin: 4px auto; }
+  .st-az .podnudge .cap { display: none; }
   .stbd .podrow, .stbd .podread { grid-column: 2; }
   .st-az .stbd .podnudge { grid-column: 1; }
   .center { gap: 6px; }

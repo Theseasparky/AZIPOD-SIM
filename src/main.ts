@@ -49,7 +49,7 @@ import { haptic, suspendAudio, uiTick, unlockAudio, updateAudio } from './ui/aud
 import { fmtPowerOf, pad3, pad3d, sgn, signed } from './ui/format';
 import { AngleDetent, LinearDetent, detentSlider, dragControl, holdOnTouch, stepBack, nudgeAngle, nudgeLinear, onFeel } from './ui/controls';
 import { icon } from './ui/icons';
-import { nudgeButton, nudgeSlider } from './ui/nudge';
+import { caption, nudgeButton, nudgeSlider } from './ui/nudge';
 import { countUse } from './stats';
 import { ANCHOR, SHACKLE } from './physics/anchor';
 onFeel(uiTick);
@@ -731,8 +731,8 @@ const levers = [new RpmLever(0), new RpmLever(1)];
   const side = i ? 'Starboard' : 'Port', row = document.createElement('div'); row.className = 'nudge ends podnudge';
   const az = (d: number) => { if (S.rt.lever !== 'joy') dials[i].write(nudgeAngle(S.cmd.pods[i].alpha, d)); };
   const rpm = (d: number) => { if (S.rt.lever !== 'joy') levers[i].set(nudgeLinear(S.cmd.pods[i].rpm, d)); };
-  row.append(nudgeButton(icon('ccw'), `${side} pod azimuth 5° anticlockwise`, () => az(-1)), nudgeButton('−', `${side} pod rpm down`, () => rpm(-1)),
-    nudgeButton('+', `${side} pod rpm up`, () => rpm(1)), nudgeButton(icon('cw'), `${side} pod azimuth 5° clockwise`, () => az(1)));
+  row.append(nudgeButton(icon('ccw'), `${side} pod azimuth 5° anticlockwise`, () => az(-1)), nudgeButton(icon('cw'), `${side} pod azimuth 5° clockwise`, () => az(1)),
+    nudgeButton('−', `${side} pod rpm down`, () => rpm(-1)), nudgeButton('+', `${side} pod rpm up`, () => rpm(1)), caption('AZ ±5°'), caption('RPM'));
   $('pr-' + i).closest('.pod')!.appendChild(row);
 });
 

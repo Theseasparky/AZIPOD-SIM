@@ -21,6 +21,8 @@ export function nudgeButton(face: string, label: string, act: () => void) {
   holdRepeat(b, act);
   return b;
 }
+/** What a pair of them works, for the eye: the buttons have names of their own. */
+export function caption(text: string) { const c = document.createElement('span'); c.className = 'cap'; c.textContent = text; c.setAttribute('aria-hidden', 'true'); return c; }
 /** Wrap a control with a − / + pair. 'side': the pair stacked beside it (a lever); 'ends': one at each end (a helm or slider). */
 export function nudged(el: HTMLElement, layout: 'side' | 'ends', what: string, down: () => void, up: () => void, glyphs: [string, string] = ['−', '+'], words: [string, string] = ['down', 'up']) {
   const w = document.createElement('div'); w.className = 'nudge ' + layout;

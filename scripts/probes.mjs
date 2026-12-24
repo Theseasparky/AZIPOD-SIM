@@ -1356,6 +1356,14 @@ probe('P5-07b', 'the row is four groups with a line between them; what is on has
   await q.evaluate(() => { globalThis.__azb.S.rt.damage.lost = 'capsized'; }); await q.waitForFunction(() => document.getElementById('b-pause').nextElementSibling?.id === 'b-restart', null, { timeout: 5000 }); await q.click('#b-more'); ok(await q.evaluate(() => [...document.querySelectorAll('#chips-more .mb')].map(b => b.id.slice(2)).join(' ')) === 'lines tugs anchor place rewind help', 'behind MORE, lost');
 });
 
+probe('P5-07c', 'the small buttons under a pod: a pair to turn it and a pair for its power, each under its caption; a magnifier before the zoom pair', async open => {
+  for (const [vp, touch] of [[{ width: 1440, height: 900 }, false], [PHONE, true], [{ width: 360, height: 640 }, true]]) {
+    const p = await open('?scenario=trials&ship=spirit', { vp, touch }), r = await p.evaluate(() => [...document.querySelectorAll('.podnudge')].map(n => { const b = [...n.querySelectorAll('.nb')].map(x => x.getBoundingClientRect()), c = [...n.querySelectorAll('.cap')], mid = (a, z) => (a.left + z.right) / 2; return c.map((x, i) => { const q = x.getBoundingClientRect(); return { t: x.textContent, off: Math.round(mid(q, q) - mid(b[2 * i], b[2 * i + 1])), over: q.bottom <= b[2 * i].top + 1, names: [...n.querySelectorAll('.nb')].slice(2 * i, 2 * i + 2).map(e => e.getAttribute('aria-label')).join(' / ') }; }); }));
+    ok(r.length === 2 && r.every(([a, b]) => a.t === 'AZ ±5°' && b.t === 'RPM' && Math.abs(a.off) < 4 && Math.abs(b.off) < 6 && a.over && b.over && /azimuth.*anticlockwise \/ .*azimuth.* clockwise/.test(a.names) && /rpm down \/ .*rpm up/.test(b.names)), `${vp.width}: ${JSON.stringify(r)}`);
+    if (!touch) ok(await p.isVisible('.zoom use'), 'no magnifier'); await p.close();
+  }
+});
+
 // ---------------------------------------------------------------- run them, a few pages at a time
 const only = process.env.ONLY?.split(','), list = probes.filter(p => !only || only.some(o => p.id.startsWith(o)));
 let failed = 0, next = 0; const lines = [];
