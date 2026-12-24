@@ -965,9 +965,11 @@ const heading = async p => +/Heading (\d+)°/.exec(await p.textContent('#st-hint
 const ring = (p, psi) => p.evaluate(psi => { const { S, D } = globalThis.__azb, s = S.rt.state; return D.startHandle({ n: s.n, e: s.e, psi }); }, psi);
 probe('P4-09e', 'PLACE: the ring ahead of her turns her where she lies, buttons do it by 1° and 10°; a tap moves her', async open => {
   for (const vp of [undefined, PHONE]) {
-    const p = await open('?scenario=quai27', { vp, touch: !!vp }); await p.evaluate(() => document.getElementById('b-place').click()); await p.waitForTimeout(150);
+    const p = await open('?scenario=quai27', { vp, touch: !!vp }); await p.evaluate(() => document.getElementById('b-place').click());
+    // drawn and at rest: she is on the chart, and the view is where it was a moment ago
+    await p.waitForFunction(() => { const { S, D } = globalThis.__azb, s = S.rt.state, q = D.toScr(s.n, s.e), was = globalThis.seen; globalThis.seen = q.map(Math.round).join(); return was === globalThis.seen && document.elementFromPoint(...q)?.id === 'map'; }, null, { polling: 150, timeout: 8000 });
     const h0 = await heading(p), at = await ring(p, h0), to = await ring(p, (h0 + 90) % 360), v0 = await p.evaluate(() => globalThis.__azb.S.view.cN);
-    ok(await p.evaluate(([x, y]) => document.elementFromPoint(x, y).id, at) === 'map' && await p.evaluate(() => { const { S, D } = globalThis.__azb, s = S.rt.state; return document.elementFromPoint(...D.toScr(s.n, s.e)).id; }) === 'map', 'she and the ring are in sight');
+    ok(await p.evaluate(([x, y]) => document.elementFromPoint(x, y)?.id, at) === 'map' && await p.evaluate(() => { const { S, D } = globalThis.__azb, s = S.rt.state; return document.elementFromPoint(...D.toScr(s.n, s.e)).id; }) === 'map', 'she and the ring are in sight');
     await p.mouse.move(...at); await p.mouse.down(); await p.mouse.move((at[0] + to[0]) / 2, (at[1] + to[1]) / 2, { steps: 4 }); await p.mouse.move(...to, { steps: 4 }); await p.mouse.up();
     const h1 = await heading(p); await p.evaluate(() => document.querySelector('[data-turn="1"]').click()); const h2 = await heading(p); await p.evaluate(() => { for (const t of [-10, -1]) document.querySelector(`[data-turn="${t}"]`).click(); }); const h3 = await heading(p);
     ok(Math.abs((h1 - h0 + 360) % 360 - 90) <= 1 && (h2 - h1 + 360) % 360 === 1 && (h2 - h3 + 360) % 360 === 11 && await p.evaluate(() => globalThis.__azb.S.view.cN) === v0, JSON.stringify({ h0, h1, h2, h3 }));
