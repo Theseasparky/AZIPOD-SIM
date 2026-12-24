@@ -321,8 +321,9 @@ function gfxQuality(backend: string): 'low' | 'high' {
   if (S.disp.gfx !== 'auto') return S.disp.gfx;
   return matchMedia('(pointer: coarse)').matches || !backend ? 'low' : 'high';
 }
-async function ensure3d() {
-  if (v3 || v3Loading) return;
+/** `reset`: made anew after the driver took it away; false when it would not start. */
+async function ensure3d(reset = false): Promise<boolean> {
+  if (v3 || v3Loading) return !!v3;
   v3Loading = true; const wait = (on: boolean) => { $('v3d-wait').hidden = !on; }; wait(true);
   let got = false;
   try {
@@ -330,15 +331,35 @@ async function ensure3d() {
     const v = await m.createView($<HTMLCanvasElement>('c3d'));
     v.cam = S.disp.cam;
     v.setQuality(gfxQuality(v.backend));
-    v.onBusy = wait;
+    if (v.lost) throw new Error('graphics context lost');
+    v.onBusy = b => { if (v === v3) wait(b); }; v.onLost = () => { if (v === v3) lost3d(); };
     v3 = v; v.setTime(timeOfDay()); layout3d(); v.build();
     creditFn = m.sceneryCredit; set3dTag();
+    return true;
   } catch (err) {
     console.error(err);
-    S.disp.view = '2d'; layout3d(); syncButtons(); wait(false);
-    toast(got ? `3D view could not start on this device (${(err as Error).message || err}). Staying on the chart.`
+    if (reset) return false;
+    leave3d(got ? `3D view could not start on this device (${(err as Error).message || err}). Staying on the chart.`
       : !navigator.onLine ? '3D needs a connection the first time. Try again when online.' : '3D could not be loaded. Try again; if it still fails, reload the page.');
+    return false;
   } finally { v3Loading = false; }
+}
+/** Back to the chart, and why. */
+function leave3d(why: string) { S.disp.view = '2d'; layout3d(); syncButtons(); $('v3d-wait').hidden = true; toast(why); }
+let lostAt = -Infinity;
+/** The driver has taken the 3D view away. A new one takes its place on a new canvas (the old one may never be given back);
+ *  where that will not start, or is taken away again within a minute, the chart does. */
+async function lost3d() {
+  const again = performance.now() - lostAt < 60000; lostAt = performance.now(); v3 = null;
+  const c = $('c3d'); c.replaceWith(c.cloneNode());
+  if (S.disp.view === '2d') return;                        // made when it is looked at again
+  for (const ms of again ? [] : [0, 700, 1500]) {
+    if (ms) await new Promise(r => setTimeout(r, ms));     // the driver may need a moment itself
+    if (await ensure3d(true)) return;
+    const c = $('c3d'); c.replaceWith(c.cloneNode());
+    if ((S.disp.view as string) === '2d') return;
+  }
+  leave3d('3D was reset by the graphics driver. Tap 3D to restart.');
 }
 function set3d(mode: typeof S.disp.view) {
   S.disp.view = mode;
@@ -349,7 +370,7 @@ function set3d(mode: typeof S.disp.view) {
 }
 // look around: drag; zoom (binoculars) with wheel or pinch
 {
-  const c = $('c3d'), pts = new Map<number, [number, number]>();
+  const c = $('v3d'), pts = new Map<number, [number, number]>();       // not on the canvas: that can be replaced
   let pinch0 = 0;
   c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); pinch0 = 0; });
   c.addEventListener('pointermove', e => {

@@ -271,7 +271,13 @@ export class View3D {
     const be = (this.renderer as unknown as { backend: { isWebGPUBackend?: boolean } }).backend;
     this.backend = be?.isWebGPUBackend ? 'WebGPU' : 'WebGL2';
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
+    // the driver took the graphics away (a reset, too little memory): nothing of this view can be drawn any more
+    const r = this.renderer, said = r.onDeviceLost;
+    r.onDeviceLost = info => { said.call(r, info); this.lost = true; this.end(); this.onLost(); };
   }
+  lost = false; onLost: () => void = () => {};
+  /** Draws nothing from now on, and lets go of what the renderer holds. */
+  end() { this.turn++; this.ready = false; this.builtFor = this.harbourFor = ''; this.shipGen++; this.harbourGen++; Promise.resolve(this.renderer.dispose()).catch(() => {}); }
 
   /** Low: phones (sky reflections, 1k shadows). High: planar reflections, ambient occlusion, 2k shadows. */
   setQuality(q: Quality) {

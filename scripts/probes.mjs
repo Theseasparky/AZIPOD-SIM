@@ -1466,6 +1466,23 @@ probe('P6-02', "3D quality turned up and down, her own fenders hung twice, a loc
   await place3d(p, 'ijm-lock-in'); await frames3d(p, 2, { cam: 'bridge' }); await place3d(p, 'quai27'); await frames3d(p, 2, { cam: 'chase' }); ok(await tex() === low && !errors.length, `${await tex()} textures, ${errors}`);
 }, true);
 
+/** Whether the 3D canvas holds a picture: more than a few colours in it. */
+const drawn3d = p => p.evaluate(async () => { const v = globalThis.__azb.v3, gl = v?.renderer.backend.gl; if (!gl || !v.ready) return 0; await new Promise(requestAnimationFrame); v.render(); const px = new Uint8Array(4 * 64 * 64); gl.readPixels(gl.drawingBufferWidth / 2 - 32, gl.drawingBufferHeight / 2 - 32, 64, 64, gl.RGBA, gl.UNSIGNED_BYTE, px); const n = new Set(); for (let i = 0; i < px.length; i += 4) n.add(px[i] << 16 | px[i + 1] << 8 | px[i + 2]); return n.size; });
+const lose3d = (p, restore = true) => p.evaluate(async restore => { const v = globalThis.__azb.v3, x = v.renderer.backend.gl.getExtension('WEBGL_lose_context'); v.taken = true; x.loseContext(); await new Promise(r => setTimeout(r, 30)); if (restore) x.restoreContext(); }, restore);
+const again3d = p => p.waitForFunction(() => { const v = globalThis.__azb.v3; return v && !v.taken && v.ready && document.getElementById('v3d-wait').hidden; }, null, { timeout: 20000, polling: 50 }).then(() => true, () => false);
+probe('P6-03', 'the driver takes the 3D graphics away: the view is drawn again (3 s asked for, 5 allowed where the processor draws), with what she was doing, and can be turned by hand', async open => {
+  const p = await open('?scenario=trials&ship=lady', { store: PLACE3D, vp: { width: 700, height: 420 } }), errors = []; p.on('pageerror', e => errors.push(e.message)); await in3d(p, 2); ok(await drawn3d(p) > 8, `before: ${await drawn3d(p)} colours`);
+  await p.click('#b-cam'); const cam = await p.evaluate(() => globalThis.__azb.S.disp.cam), t = Date.now(); await lose3d(p); ok(await again3d(p), 'no 3D again'); const ms = Date.now() - t; ok(ms < 5000, `again after ${ms} ms`);
+  ok(await drawn3d(p) > 8, `after: ${await drawn3d(p)} colours`); ok(await p.evaluate(() => globalThis.__azb.v3.cam) === cam && await p.isHidden('#toast') && await p.textContent('#b-3d') !== '2D' && !errors.length, `${cam}, ${await toastText(p)}, ${errors}`);
+  const yaw = () => p.evaluate(() => { const c = globalThis.__azb.v3.camera.quaternion; return c.toArray().map(v => v.toFixed(3)).join(); }), a = await yaw(); await p.mouse.move(350, 200); await p.mouse.down(); await p.mouse.move(450, 200, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(300); ok(await yaw() !== a, `drag: ${a} then ${await yaw()}`);
+}, true);
+probe('P6-03', 'taken away a second time at once, or no new one to be had: back to the chart, and why; 3D can be asked for again', async open => {
+  const p = await open('?scenario=trials&ship=lady', { store: PLACE3D, vp: { width: 700, height: 420 } }), chart = async t => ok(await p.waitForFunction(() => /^3D was reset by the graphics driver\. Tap 3D to restart\.×?$/.test(document.getElementById('toast').textContent) && document.getElementById('v3d').hidden && document.getElementById('b-3d').textContent === '2D', null, { timeout: 9000 }).then(() => true, () => false), `${t}: ${await toastText(p)}`);
+  await in3d(p, 1); await lose3d(p, false); ok(await again3d(p), 'no 3D again'); await lose3d(p, false); await chart('twice'); await in3d(p, 1); ok(await again3d(p) && await p.isVisible('#v3d'), 'not asked for again');
+  await p.evaluate(() => document.getElementById('b-3d').click()); await p.evaluate(() => document.getElementById('b-3d').click()); ok(await p.isHidden('#v3d'), 'still in 3D'); await lose3d(p, false); await p.waitForTimeout(300); await in3d(p, 1); ok(await again3d(p) && await drawn3d(p) > 8, 'lost behind the chart');
+  await p.reload(); await p.waitForFunction(() => globalThis.__azb?.S.rt); await in3d(p, 1); await p.evaluate(() => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return /webgl|webgpu/.test(k) ? null : g.call(this, k, ...a); }; }); await lose3d(p, false); await chart('no new one');
+}, true);
+
 // ---------------------------------------------------------------- run them, a few pages at a time
 const only = process.env.ONLY?.split(','), list = probes.filter(p => !only || only.some(o => p.id.startsWith(o)));
 let failed = 0; const lines = [];
