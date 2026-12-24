@@ -85,7 +85,7 @@ const PROCEDURES: Procedure[] = [
       { text: 'Crash manoeuvring: astern on the telegraph, acknowledged by the engine room; brake air in the astern direction once the rpm is below 40 % of MCR; the start kick at zero rpm. The IMO criterion for the track reach is under 15 ship lengths.', src: ['marinesite-crash', 'imo-msc137'], conf: 'rule' },
     ],
     sim: 'In the model every direct-reversing ship starts astern once the shaft is down to the same share of full rpm, after a wait that depends on her speed and on how fast the propeller slows, and stops inside the IMO limit.',
-    proof: 'ts-crash-astern',
+    measures: 'stop', proof: 'ts-crash-astern',
   },
   {
     id: 'jet-stop', track: 'special', fam: ['jet'], review: 'draft', minKn: 6,
@@ -103,7 +103,7 @@ const PROCEDURES: Procedure[] = [
       { text: 'Reverse thrust needs no change of engine rotation: the reverse duct moves from fully up to fully down. Astern thrust is up to 60 % of ahead thrust and the smooth shift gives a powerful braking function for emergencies. At the zero-speed position the thrusts balance and the craft holds station; independent steering is available at every position.', src: ['hamiltonjet-hj'], conf: 'published' },
     ],
     sim: 'In the model the stop is quick and straight: buckets down and throttle up take the way off within a couple of ship lengths, where with the buckets up and the engines idling she would coast on for minutes.',
-    proof: 'jet-stop',
+    measures: 'stop', proof: 'jet-stop',
   },
 ];
 

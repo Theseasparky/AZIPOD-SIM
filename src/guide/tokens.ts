@@ -5,6 +5,7 @@ import { BT_FLOOR, REV_DELAY, podBollard, thrusterEff } from '../physics/sim';
 import { AIR_BRAKE_N, LOAD_PROG_N, CAMSHAFT_T } from '../physics/units/shaft';
 import { PUBLISHED } from '../physics/validation';
 import type { ShipSpec } from '../physics/ship';
+import { HOW, type Order } from './controls';
 
 const num = (x: number, d = 0) => String(+x.toFixed(d));
 /** The speed [kn] at which the cards say what a tunnel thruster still gives (the model tests found about half by 3 to 4 kn). */
@@ -49,6 +50,9 @@ const SPEC: Record<string, (s: ShipSpec) => string> = {
 /** Published stopping distances for the Azipod model tests, in ship lengths: {pub.swing180}. */
 const PUB: Record<string, string> = Object.fromEntries(PUBLISHED.map(p => [`pub.${p.key}`, p.sd.toFixed(1)]));
 
+/** How an order is given on her console: {do.ahead}, {do.stop}. */
+const DO = (name: string) => (name.startsWith('do.') && name.slice(3) in HOW ? name.slice(3) as Order : null);
+
 const TOKEN = /\{([A-Za-z][\w.]*)\}/g;
 
 /** Names of the tokens a text uses. */
@@ -56,11 +60,11 @@ export function tokensIn(text: string): string[] {
   return [...text.matchAll(TOKEN)].map(m => m[1]);
 }
 
-export const isToken = (name: string) => name in SPEC || name in PUB;
+export const isToken = (name: string) => name in SPEC || name in PUB || !!DO(name);
 
 /** The text with its tokens resolved for this ship; unknown tokens are left as written. */
 export function fill(text: string, spec: ShipSpec): string {
-  return text.replace(TOKEN, (whole, name: string) => (name in PUB ? PUB[name] : name in SPEC ? SPEC[name](spec) : whole));
+  return text.replace(TOKEN, (whole, name: string) => { const o = DO(name); return o ? HOW[o](spec) : name in PUB ? PUB[name] : name in SPEC ? SPEC[name](spec) : whole; });
 }
 
 /** The text with its tokens removed, for scanning the words around them. */

@@ -64,7 +64,7 @@ export function lintContent(c: Content, env: LintEnv): string[] {
     }
   };
 
-  const base = (it: { id: string; track: string; fam: string[]; ships?: string[]; review: string; title: string; brief: string }) => {
+  const base = (it: { id: string; track: string; fam: string[]; ships?: string[]; needs?: string[]; review: string; title: string; brief: string }) => {
     if (seen.has(it.id)) bad(it.id, 'duplicate id');
     seen.add(it.id);
     if (!ID.test(it.id)) bad(it.id, 'id must be lower-case words joined by hyphens');
@@ -77,6 +77,7 @@ export function lintContent(c: Content, env: LintEnv): string[] {
       if (!sp) bad(it.id, `unknown ship "${s}"`);
       else if (!it.fam.includes(familyOf(sp))) bad(it.id, `ship "${s}" is family "${familyOf(sp)}", not one of ${it.fam.join(', ')}`);
     }
+    for (const n of it.needs ?? []) if (!['tugs', 'tow', 'berth'].includes(n)) bad(it.id, `unknown need "${n}"`);
     if (it.review !== 'draft' && it.review !== 'reviewed') bad(it.id, 'review must be draft or reviewed');
     if (!it.title.trim()) bad(it.id, 'title is empty');
     if (it.title.length > CAP.title) bad(it.id, `title is ${it.title.length} characters (max ${CAP.title})`);
@@ -120,6 +121,7 @@ export function lintContent(c: Content, env: LintEnv): string[] {
     claims(e.id, e.real);
     const sp = env.ships[e.ship];
     if (!sp) bad(e.id, `unknown ship "${e.ship}"`);
+    else if (e.ships && !e.ships.includes(e.ship)) bad(e.id, `ship "${e.ship}" is not one of the ships it is offered on`);
     else if (!e.fam.includes(familyOf(sp))) bad(e.id, `ship "${e.ship}" is family "${familyOf(sp)}", not one of ${e.fam.join(', ')}`);
     if (!env.scenarios.some(s => s.id === e.scenario)) bad(e.id, `unknown scenario "${e.scenario}"`);
     if (!e.objectives.length) bad(e.id, 'has no objectives');

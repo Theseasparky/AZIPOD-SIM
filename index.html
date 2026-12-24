@@ -163,9 +163,19 @@
     <p class="hint">Let go with a little sternway and let her fall back on the chain; hold on the brake when enough is out. Four to five times the depth of chain is a usual scope; a short stay holds little. One shackle is 27.5 m.</p>
   </section>
   <section class="panel" id="p-coach" hidden aria-label="Training guide">
-    <div class="panel-head"><span class="tag" id="coach-head">Coach</span><button class="x" data-close="p-coach" aria-label="Close">×</button></div>
-    <div id="coach-body" aria-live="polite"></div>
-    <div class="coach-btns" id="coach-btns"></div>
+    <div class="panel-head">
+      <div class="ptabs" id="coach-tabs" role="tablist" aria-label="Coach">
+        <button role="tab" id="ct-hints" data-tab="hints" aria-controls="coach-pane" aria-selected="true">Hints</button>
+        <button role="tab" id="ct-drills" data-tab="drills" aria-controls="coach-pane" aria-selected="false" tabindex="-1">Drills</button>
+        <button role="tab" id="ct-debrief" data-tab="debrief" aria-controls="coach-pane" aria-selected="false" tabindex="-1">Debrief</button>
+      </div>
+      <button class="x" data-close="p-coach" aria-label="Close">×</button>
+    </div>
+    <div id="coach-pane" role="tabpanel" aria-labelledby="ct-hints">
+      <div id="coach-body" aria-live="polite"></div>
+      <div class="coach-btns" id="coach-btns"></div>
+    </div>
+    <p class="hint" id="coach-draft">These training notes are drafts, not yet reviewed.</p>
   </section>
 
   <footer class="tray">
@@ -306,7 +316,8 @@
         <label class="chk"><input type="checkbox" id="g-steps" /> Steps: drills and exercises that you start yourself</label>
         <label class="chk"><input type="checkbox" id="g-vec" /> Vectors: suggested settings on the dials (INDEP mode) and marks on the chart</label>
         <span class="lbl">Detail</span>
-        <div class="seg" id="seg-glevel"><button data-v="brief">Brief</button><button data-v="explain">Explain</button></div>
+        <div class="seg" id="seg-glevel" role="group" aria-label="Detail" aria-describedby="g-off"><button data-v="brief">Brief</button><button data-v="explain">Explain</button></div>
+        <p class="note" id="g-off">Turn the training guide on first: then you can choose what it shows, and how much it explains.</p>
         <span class="lbl">Tips seen</span>
         <div class="seg"><button id="g-forget">Show them all again</button></div>
       </div>

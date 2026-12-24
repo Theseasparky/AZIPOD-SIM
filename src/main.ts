@@ -26,6 +26,7 @@ import { initLockPanel, updateLockPanel } from './ui/lockpanel';
 import { initBridgePanel, updateBridgePanel } from './ui/bridgepanel';
 import { exerciseOn, exerciseOver, initGuide, resetGuide, updateGuide } from './ui/guide';
 import type { Exercise } from './guide/types';
+import { small, takesTugs } from './guide/families';
 import { displacement, nearestBerth, type BerthSpec } from './physics/berths';
 import { IceState } from './physics/ice';
 import { HeelGauge, buildDpStation, buildJetStation, buildStation, buildTugStation, initialOrders, Station, POD_ROWS } from './ui/stations';
@@ -71,7 +72,6 @@ function applyEnv() {
 }
 
 /** Under 500 t: too small for harbour tugs, and she starts stopped in a place laid out for big ships. */
-const small = (sp: ShipSpec) => displacement(sp) < 500e3;
 
 /** Load a scenario: at its start, or (practice off a berth) at a given pose. */
 function loadScenario(sc: Scenario, at?: { n: number; e: number; psi: number; kn: number }) {
@@ -122,7 +122,7 @@ function loadScenario(sc: Scenario, at?: { n: number; e: number; psi: number; kn
       ...(water ? { lock: water.lock ?? undefined, lineZ: lineHeights(sc, water, SHIP) } : {}),
       // lines on the side she lies to at the berth she makes for; any berth with bollards can take them
       mooringSide: S.berth.target?.side ?? sc.mooringSide ?? (sc.bollards.length ? -1 : undefined),
-      tugSide: SHIP.towPoints || small(SHIP) || !sc.tugSide ? undefined : S.berth.pick?.sc === sc.id ? (-S.berth.pick.side as -1 | 1) : sc.tugSide });
+      tugSide: !takesTugs(SHIP) || !sc.tugSide ? undefined : S.berth.pick?.sc === sc.id ? (-S.berth.pick.side as -1 | 1) : sc.tugSide });
   if (sc.linesBoth) S.rt.setMooringSide(0);
   S.rt.sensors.mode = S.sensMode;
   loadShipFenders();                                      // the fenders this device hangs over her side

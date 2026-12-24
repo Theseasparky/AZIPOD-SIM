@@ -1,9 +1,10 @@
 # Training guide: sources, rules and open items
 
 The training guide is an optional layer in SHIPSHAPE (Menu → Training guide, off by default). It offers
-tips, step-by-step procedures and suggested vectors for the Azipod ships, the tugs and the specialised
-propulsion (two-stroke telegraph ships, controllable-pitch and electric twin screws, waterjets, Voith
-Schneider, DP and thrusters). This page says how its content is kept honest. What actually ships is
+tips, step-by-step procedures and suggested vectors in five parts: getting started (the first four drills,
+for any ship), the Azipod ships, the tugs, the specialised propulsion (two-stroke telegraph ships,
+controllable-pitch and electric twin screws, waterjets, Voith Schneider, DP and thrusters) and motor yachts
+in a marina. This page says how its content is kept honest. What actually ships is
 listed, claim by claim, in [TRAINING-CLAIMS.md](TRAINING-CLAIMS.md), which is generated from the code.
 
 It is a training aid built on published sources. There is no single global standard for handling
@@ -24,7 +25,9 @@ Like the rest of SHIPSHAPE it is **not for navigation**.
    own particular (for example the reverse-order limit) or a published figure (for example the model-test
    stopping distances in `src/physics/validation.ts`). A loose "30 s" fails the build. The lint cannot
    see a figure written out in words ("about twenty seconds"); each of those in a `sim` note has its own
-   test in `scripts/guide-test.ts` that runs the model and fails if the note stops being true.
+   test in `scripts/guide-test.ts` that runs the model and fails if the note stops being true. A step for
+   every ship words its order as a `{do.ahead}`, `{do.stop}` and so on (`src/guide/controls.ts`), which reads
+   as the orders of her own console.
 5. **`brief` and `why` restate the claims.** Nothing in them asserts a real-world fact that is not in a
    `real` claim below it.
 6. **Sources that disagree are both shown.** The two published Azipod crash-stop variants (pods turned
@@ -32,7 +35,10 @@ Like the rest of SHIPSHAPE it is **not for navigation**.
 7. **Paraphrase, don't copy.** Short facts and figures with a citation; no long quotations.
 8. **Procedures are run.** Every procedure has a scripted headless run in the tests; if the model
    disagrees with the published outcome the card says so instead of passing quietly.
-9. **Draft until reviewed.** Every card starts as `draft` (a small DRAFT chip in the Explain view). Only
+9. **Only what can be done here.** A drill that needs tugs, a line to a ship or a berth to lie along says so
+   (`needs`), and COACH offers it only to ships and in places that have them.
+10. **Draft until reviewed.** Every card starts as `draft`: a small DRAFT chip at both levels of detail, and a
+   line in COACH for as long as nothing has been reviewed. Only
    the author promotes cards to `reviewed`, track by track, after reading the claims register.
 
 ## Confidence levels
@@ -72,6 +78,7 @@ much of it has been read against the claims that cite it; it is updated as the c
 | `fujino-1978` | Fujino, Saruta and Ida (1978), effectiveness of the side thruster | paper | stern thrusters under way | abstract read (Nov 2026) |
 | `wikipedia-dp` | Wikipedia, *Dynamic positioning* | web | the three DP equipment classes (a summary of IMO MSC/Circ.645) | read (Nov 2026); the IMO text is not |
 | `marinesite-crash` | Crash manoeuvring, crash stop of the main engine (marinesite.info) | web | crash astern sequence | full page read (Nov 2026); an informal teaching page, so every claim from it is tagged "rule" |
+| `uscg-boat-crew` | U.S. Coast Guard (2017), *Boat Crew Handbook: Seamanship Fundamentals*, BCH 16114.4 | manual | stopping, turning on two engines, coming alongside and backing into a slip, for small craft | chapter 6 read for stopping, opposed propulsion and manoeuvring to and from a dock (Dec 2026); written for boat crews, so each claim says so |
 | `imo-a601` | IMO A.601(15), manoeuvring information on board | standard | pilot card, wheelhouse poster | annex read: application, pilot card, wheelhouse poster, booklet (Nov 2026) |
 | `imo-msc137` | IMO MSC.137(76), ship manoeuvrability (via the ABS guide) | standard | trial limits such as the crash-stop distance | scope, criteria table and the turning, zig-zag, initial-turning and track-reach sections of the ABS guide read (Nov 2026); the IMO text and its explanatory notes are not |
 

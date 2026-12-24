@@ -1002,6 +1002,56 @@ probe('P4-09g', 'while she is held PAUSED stands on the chart and by the clock, 
   }
 });
 
+const coach = p => p.evaluate(() => { const t = id => document.getElementById(id).innerText.replace(/\s+/g, ' ').trim(); return { open: !document.getElementById('p-coach').hidden, tab: document.querySelector('#coach-tabs [aria-selected=true]').id, body: t('coach-body'), btns: t('coach-btns'), draft: !document.getElementById('coach-draft').hidden && t('coach-draft'), focus: document.activeElement?.id }; });
+const coachIs = (p, re, tab) => p.waitForFunction(([src, tab]) => new RegExp(src).test(document.getElementById('coach-body').innerText) && (!tab || document.querySelector('#coach-tabs [aria-selected=true]').id === tab), [re.source, tab], { timeout: 15000 }).then(() => true, () => false);
+probe('P4-10', 'COACH with the 50 ft yacht: first drills, her own turn on the engines, the marina exercises, and nothing about tugs', async open => {
+  const p = await open('?scenario=ftl-canals&ship=my50&guide=on'); await p.click('#b-coach'); let c = await coach(p);
+  ok(c.open && c.tab === 'ct-drills' && /Getting started/.test(c.body) && /Come alongside/.test(c.body) && /Turn on the engines/.test(c.body) && /Back in between the pilings/.test(c.body), JSON.stringify(c)); ok(!/tug/i.test(c.body), c.body);
+  ok(!/tug/i.test(await p.evaluate(() => document.getElementById('guide-ref').textContent.match(/[^.]*\bdrill/gi)?.join() ?? '')), 'the reference has a tug drill');
+  // stern-to: she does not lie along anything there; and tug drills are for places with tugs
+  await open('?scenario=aci-sternto&guide=on').then(async q => { await q.click('#b-coach'); c = await coach(q); ok(/Getting started/.test(c.body) && !/Come alongside/.test(c.body), c.body); });
+  for (const [q, want] of [['quai27&ship=spirit', true], ['trials&ship=spirit', false]]) { const v = await open(`?scenario=${q}&guide=on`); await v.click('#b-coach'); c = await coach(v); ok(/Work two assist tugs/.test(c.body) === want, `${q}: ${c.body}`); }
+});
+probe('P4-10', 'DRAFT stands by every drill, tip and result at the brief level too, with a line that says what it means', async open => {
+  const p = await open('?scenario=quai27&ship=spirit&guide=on'); await p.click('#b-coach'); let c = await coach(p), [rows, chips] = await p.evaluate(() => [document.querySelectorAll('#coach-body .coach-list').length, document.querySelectorAll('#coach-body .coach-list .gc.draft').length]);
+  ok(await p.evaluate(() => globalThis.__azb.S.guide.level) === 'brief' && rows > 6 && chips === rows && c.draft === 'These training notes are drafts, not yet reviewed.', `${chips} of ${rows}, ${c.draft}`);
+  await p.click('[data-a="p:start-turn"]'); c = await coach(p); ok(/DRAFT/.test(c.body) && /Step 1 of 3/.test(c.body), c.body);
+  for (let i = 0; i < 3; i++) await p.click('#coach-btns [data-a=next]'); c = await coach(p); ok(c.tab === 'ct-debrief' && /0 of 3 steps done ?DRAFT/.test(c.body), JSON.stringify(c));
+});
+probe('P4-10', 'Hints, Drills and Debrief: with the mouse, and with the arrow keys, which do not steer her', async open => {
+  for (const vp of [{ width: 1280, height: 720 }, PHONE, { width: 844, height: 390 }]) {
+    const p = await open('?scenario=quai27&ship=spirit&guide=on', { vp, touch: vp.width < 900 }); await p.evaluate(() => document.getElementById('b-coach').click()); const a0 = (await state(p)).alpha.join();
+    for (const [id, re] of [['ct-hints', /Nothing to suggest/], ['ct-debrief', /Nothing to debrief yet/], ['ct-drills', /Getting started/]]) { await p.click('#' + id); ok(await coachIs(p, re, id), `${vp.width}: ${JSON.stringify(await coach(p))}`); }
+    for (const [k, id] of [['ArrowRight', 'ct-debrief'], ['ArrowRight', 'ct-hints'], ['ArrowLeft', 'ct-debrief'], ['Home', 'ct-hints'], ['End', 'ct-debrief']]) { await p.keyboard.press(k); const c = await coach(p); ok(c.tab === id && c.focus === id && await p.getAttribute('#coach-pane', 'aria-labelledby') === id && await p.evaluate(() => document.querySelectorAll('#coach-tabs [tabindex="0"], #coach-tabs button:not([tabindex])').length) === 1, `${k}: ${JSON.stringify(c)}`); }
+    ok((await state(p)).alpha.join() === a0, 'the arrows turned the pods'); const over = await p.evaluate(() => { const r = document.getElementById('p-coach').getBoundingClientRect(); return [...document.querySelectorAll('#coach-tabs button, #p-coach .x')].filter(b => { const q = b.getBoundingClientRect(); return q.left < r.left || q.right > r.right || q.top < r.top; }).length; }); ok(!over, `${vp.width}: ${over} outside the panel`);
+  }
+});
+probe('P4-10', 'the first drill ticks off as she does it, and its figures stay in Debrief in the next place', async open => {
+  const p = await open('?scenario=trials&ship=my50&guide=on'); await p.evaluate(() => { const { S } = globalThis.__azb; S.rt.state.u = 0; S.speedIdx = 2; }); await p.click('#b-coach'); await p.click('[data-a="p:start-ahead"]');
+  const lever = v => p.evaluate(v => { const { S } = globalThis.__azb, n = S.rt.spec.pods[0].shaft.engine.nMin; S.rt.cmd.pods.forEach(c => { c.rpm = v * n; }); }, v); let said = [];
+  await lever(1); ok(await coachIs(p, /Step 2 of 5/), JSON.stringify(await coach(p))); await lever(0); ok(await coachIs(p, /Step 3 of 5/), JSON.stringify(await coach(p)));
+  await lever(-1); ok(await coachIs(p, /Step 5 of 5/), JSON.stringify(await coach(p))); await lever(0); ok(await coachIs(p, /Ahead, stop, astern: done/, 'ct-debrief'), JSON.stringify(await coach(p))); said = (await coach(p)).body; ok(/Distance run in all \d+ m/.test(said), said);
+  await p.click('#coach-btns [data-a=close]'); ok(!(await coach(p)).open, 'CLOSE closes it'); await goTo(p, 'Quai 27'); await p.click('#b-coach'); await p.click('#ct-debrief'); ok(await coachIs(p, /Ahead, stop, astern: done/), JSON.stringify(await coach(p)));
+});
+probe('P4-10', 'a yacht exercise ends when she lies at her berth, and says how she touched and where she lies', async open => {
+  const p = await open('?scenario=trials&ship=my50&guide=on'); await p.click('#b-coach'); await p.click('[data-a="e:ex-yacht-seawall"]'); await p.waitForFunction(() => globalThis.__azb.S.sc.id === 'ftl-canals' && /Measuring/.test(document.getElementById('coach-body').innerText), null, { timeout: 20000 });
+  await p.evaluate(() => { const { S } = globalThis.__azb, b = S.berth.target, s = S.rt.state; S.speedIdx = 3; S.rt.cmd.pods.forEach(c => { c.rpm = 0; }); s.pods.forEach(q => { q.rpm = 0; }); Object.assign(s, { n: b.n, e: b.e, psi: b.psi * Math.PI / 180, u: 0, v: 0, r: 0 }); });
+  ok(await coachIs(p, /Where she lies/, 'ct-debrief'), JSON.stringify(await coach(p))); const c = await coach(p); ok(/Hardest touch \d+ cm\/s/.test(c.body) && /Overall: (OK|borderline)/.test(c.body) && /Las Olas/.test(c.body), c.body);
+});
+probe('P4-10', 'a tip while the player reads another tab only marks Hints; with the panel shut it opens there, and goes again', async open => {
+  const p = await open('?scenario=trials&ship=spirit&guide=on'), tip = (page = p) => page.evaluate(() => { const { S } = globalThis.__azb, s = S.rt.state; s.u = 6; s.pods.forEach(q => { q.alpha = 1.2; }); S.rt.cmd.pods.forEach(c => { c.alpha = 1.2; c.rpm = 0.8; }); });
+  const t = setInterval(() => tip().catch(() => {}), 100); try {
+    await p.waitForFunction(() => !document.getElementById('p-coach').hidden, null, { timeout: 20000 }); let c = await coach(p); ok(c.tab === 'ct-hints' && /DRAFT/.test(c.body) && /GOT IT/.test(c.btns), JSON.stringify(c)); await p.click('#coach-btns [data-a=ok]'); ok(!(await coach(p)).open, 'GOT IT closes what a tip opened');
+    const q = await open('?scenario=trials&ship=spirit&guide=on,notips'); await q.click('#b-coach'); ok((await coach(q)).tab === 'ct-drills', 'opens on the drills'); await q.evaluate(() => { globalThis.__azb.S.guide.tips = true; });
+    const t2 = setInterval(() => tip(q).catch(() => {}), 100); try { ok(await q.waitForFunction(() => document.getElementById('ct-hints').textContent === 'Hints (1)', null, { timeout: 20000 }).then(() => true, () => false) && (await coach(q)).tab === 'ct-drills', JSON.stringify(await coach(q))); await q.click('#ct-hints'); c = await coach(q); ok(/GOT IT/.test(c.btns), JSON.stringify(c)); await q.click('#coach-btns [data-a=ok]'); c = await coach(q); ok(c.open && !/GOT IT/.test(c.btns), JSON.stringify(c)); } finally { clearInterval(t2); }
+  } finally { clearInterval(t); }
+});
+probe('P4-10', 'the menu says why Brief and Explain cannot be used while the guide is off', async open => {
+  const p = await open('?scenario=quai27'); await p.click('#b-menu'); await p.click('[data-tab=settings]'); await p.evaluate(() => { document.getElementById('sec-guide').open = true; });
+  const at = () => p.evaluate(() => { const g = document.getElementById('seg-glevel'); return { off: [...g.children].every(b => b.disabled), why: document.getElementById(g.getAttribute('aria-describedby')).getClientRects().length > 0 }; });
+  let a = await at(); ok(a.off && a.why && /^Turn the training guide on first/.test(await p.textContent('#g-off')), JSON.stringify(a)); await p.click('#g-on'); a = await at(); ok(!a.off && !a.why, JSON.stringify(a));
+});
+
 // ---------------------------------------------------------------- run them, a few pages at a time
 const only = process.env.ONLY?.split(','), list = probes.filter(p => !only || only.some(o => p.id.startsWith(o)));
 let failed = 0, next = 0; const lines = [];

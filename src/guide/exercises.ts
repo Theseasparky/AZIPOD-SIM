@@ -10,6 +10,7 @@ import { wrapAngle } from '../physics/ship';
 import { PUBLISHED } from '../physics/validation';
 import { TUG_FADE } from '../physics/mooring';
 import { AIR_BRAKE_N } from '../physics/units/shaft';
+import { TOUCH, thing, tolFor } from '../outcome';
 import { guideSpeed } from './align';
 import { wayOff } from './context';
 import type { Ctx } from './context';
@@ -29,7 +30,7 @@ export function overall(rows: readonly Row[]): Verdict | null {
   return v.find(x => x !== 'OK' && x !== 'borderline') ?? v.find(x => x === 'borderline') ?? v[0] ?? null;
 }
 
-const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+export const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
 /** The powered stopping methods of Nowicki's model tests, in ship lengths, and the speed they began at [kn]. */
 const POWERED = PUBLISHED.filter(p => p.key !== 'inertia').map(p => p.sd);
@@ -105,6 +106,36 @@ export const METRICS: Record<string, (c0: Ctx) => Acc> = {
     };
   },
 };
+
+/** Metrics for small craft at a berth. */
+Object.assign(METRICS, {
+  /** The hardest touch on anything: a finger, a piling, a quay or another boat. */
+  touch: (c0: Ctx) => {
+    let hard: { with: string; vn: number } | null = null, moored: Runtime['traffic'] = [];
+    return {
+      update: (_c: Ctx, rt: Runtime) => { moored = rt.traffic; for (const e of rt.contactLog) if (e.t >= c0.t) for (const h of e.hits) if (!hard || h.vn > hard.vn) hard = h; },
+      row: (): Row => ({
+        label: 'Hardest touch', you: hard ? `${(hard.vn * 100).toFixed(0)} cm/s on ${hard.with === 'fender' ? 'the fenders' : thing(hard.with, moored)}` : 'none',
+        ref: `the simulator calls ${(TOUCH * 100).toFixed(0)} cm/s and less a gentle touch`, verdict: judge(hard?.vn ?? 0, TOUCH, 'too fast', 2 * TOUCH),
+      }),
+    };
+  },
+  /** Where she lies from the berth's mark. */
+  lies: () => ({
+    update: () => {},
+    row: (c: Ctx): Row => {
+      if (!c.berth) return { label: 'Where she lies', you: 'no berth' };
+      const t = tolFor(c.spec), { along, off, dpsi } = c.berth, m = (x: number) => `${Math.abs(x).toFixed(1)} m`, turn = Math.abs(dpsi) / DEG;
+      return {
+        label: 'Where she lies', you: `${m(along)} ${along < 0 ? 'short of' : 'past'} the mark, ${m(off)} off the line, ${turn.toFixed(0)}° out`,
+        ref: `the simulator counts her as berthed within ${t.along.toFixed(1)} m, ${t.off.toFixed(1)} m and ${t.hdg}°`,
+        verdict: Math.abs(along) <= t.along && Math.abs(off) <= t.off && turn <= t.hdg ? 'OK' : 'too far',
+      };
+    },
+  }),
+});
+/** She lies at her berth, stopped. */
+const berthed = (c: Ctx) => { const t = tolFor(c.spec), b = c.berth; return !!b && Math.abs(b.along) <= t.along && Math.abs(b.off) <= t.off && Math.abs(b.dpsi) <= t.hdg * DEG && c.sog < t.kn * KN; };
 
 /** Metrics for the tug track. */
 Object.assign(METRICS, {
@@ -219,6 +250,7 @@ export class ExRun {
   private t0 = NaN;
   private last = NaN;
   private landedAt = NaN;
+  private lay = 0;
   private cmd0: { alpha: number; rpm: number }[];
   private c0: Ctx;
 
@@ -252,6 +284,7 @@ export class ExRun {
       if (Number.isNaN(this.landedAt) && rt.contactLog.some(e => e.t >= this.t0)) this.landedAt = c.t;
       if (!Number.isNaN(this.landedAt) && c.t - this.landedAt > 8) this.finished = true;      // let her settle on the fenders
     }
+    if (this.ex.end === 'berthed') { this.lay = berthed(c) ? this.lay + dt : 0; if (this.lay >= 5) this.finished = true; }
     if (this.ex.end === 'time' && t >= this.ex.limit) this.finished = true;
     if (!this.finished && t > this.ex.limit) { this.finished = true; this.timedOut = true; }
   }

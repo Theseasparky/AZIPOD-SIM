@@ -149,7 +149,7 @@ const PROCEDURES: Procedure[] = [
       { text: 'A manual stop wanders: small asymmetries in pod angle or timing give a large deviation from a straight track.', src: ['nowicki-2014'], conf: 'measured' },
     ],
     sim: 'In this model the 180° turn is the shortest of the stops that use the pods\' power, and the pods take {slew180} s to swing round.',
-    proof: 'pod-stop-turn-round',
+    measures: 'stop', proof: 'pod-stop-turn-round',
   },
   {
     id: 'pod-stop-reverse', track: 'azipod', fam: ['pod'], ships: TWIN, review: 'draft', minKn: 4,
@@ -167,7 +167,7 @@ const PROCEDURES: Procedure[] = [
       { text: 'Reversing the propellers (astern rpm as ahead) took {pub.reverse} L from about 12 kn in the model tests, against {pub.swing180} L for turning the pods round. Reversing the electric drive takes about 60 s.', src: ['nowicki-2014'], conf: 'measured' },
     ],
     sim: 'Ordered at once from speed, an astern order is held off for {revDelay} s here before the rpm comes off, and she runs a little further. Staged as above she stops, in more ship lengths than by the 180° turn.',
-    proof: 'pod-stop-reverse',
+    measures: 'stop', proof: 'pod-stop-reverse',
   },
 ];
 

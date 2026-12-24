@@ -197,9 +197,11 @@ const depth = (s: Scenario) => s.needsData ? 'from the chart' : Number.isFinite(
 
 // ---------------------------------------------------------------- learn
 const TRACKS: { id: Track; slug: string; title: string; lede: string }[] = [
+  { id: 'start', slug: 'getting-started', title: 'Getting started', lede: 'The first four things to do with any ship: ahead and astern, a turn, a stop where you meant to stop, and coming alongside. Each step ticks off when she has done it.' },
   { id: 'azipod', slug: 'azipod', title: 'Handling Azipod ships', lede: 'How podded propulsion behaves at slow speed and in a stop: turning the pods round, the reverse interlock, walking the ship sideways, and where she pivots.' },
   { id: 'tugs', slug: 'tugs', title: 'Tug handling', lede: 'Azimuth stern drive, Voith Schneider and rotor tugs: how each pushes and pulls, the escort envelope behind a ship under way, and the orders a pilot gives.' },
   { id: 'special', slug: 'propulsion', title: 'Specialised propulsion', lede: 'Direct-reversing two-strokes, controllable-pitch propellers, waterjets and dynamic positioning: what each does that a plain propeller does not, and where it catches people out.' },
+  { id: 'yacht', slug: 'motor-yachts', title: 'Motor yachts in a marina', lede: 'Twin-screw yachts from 40 to 90 ft: turning on the engines, then a seawall, a T-head, a stern-to berth and a slip between pilings, in four real marinas.' },
 ];
 const conf: Record<Claim['conf'], string> = { measured: 'Measured', published: 'Published', rule: 'Rule of thumb', derived: 'From the model' };
 const SRC = new Map(SOURCES.map(s => [s.id, s]));
@@ -389,7 +391,7 @@ ${c.sim ? `<p class="note"><b>In SHIPSHAPE:</b> ${esc(fill(c.sim, sp))}</p>` : '
 <ol>${p.steps.map(s => `<li>${esc(fill(s.text, sp))}${s.why ? ` <span class="note">${esc(fill(s.why, sp))}</span>` : ''}</li>`).join('')}</ol>
 ${p.real.length ? `<h4 class="kicker">At sea</h4>${claimsHtml(p.real, sp)}` : ''}
 ${p.sim ? `<p class="note"><b>In SHIPSHAPE:</b> ${esc(fill(p.sim, sp))}</p>` : ''}
-<p class="note">Run it on ${shipLinks(forShips(p))}: open the ship, then Coach → Drills.</p></article>`; };
+<p class="note">${p.steps.some(x => x.text.includes('{do.')) ? `The controls named are the ${esc(sp.name)}’s; in the app the steps name those of the ship you are on. ` : ''}Run it on ${forShips(p).length === ships.length ? 'any ship' : shipLinks(forShips(p))}${p.needs?.includes('berth') ? ', at a place with a berth to lie along' : ''}: open the ship, turn on the training guide in the menu, then COACH, Drills.</p></article>`; };
     const exHtml = (e: Exercise) => { const sp = SHIPS[e.ship]; return `<article class="item" id="${e.id}" aria-labelledby="${e.id}-h"><h3 id="${e.id}-h">${esc(e.title)}</h3>
 <p>${esc(fill(e.brief, sp))}</p>
 <ul>${e.objectives.map(o => `<li>${esc(fill(o, sp))}</li>`).join('')}</ul>

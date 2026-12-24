@@ -21,7 +21,9 @@ import { SCENARIOS, berthFor, fits } from '../src/scenarios';
 import { closingFast, closingSpeed, guideSpeed } from '../src/guide/align';
 import { ExRun, METRICS } from '../src/guide/exercises';
 import { CHECKS, HOLD, Runner } from '../src/guide/procedures';
-import { scriptedCrashAstern, scriptedJetStop, scriptedStop, withShip } from '../src/guide/proofs';
+import type { Memo } from '../src/guide/procedures';
+import type { Order } from '../src/guide/controls';
+import { give, scriptedCrashAstern, scriptedJetStop, scriptedStop, withShip } from '../src/guide/proofs';
 import { Coach, MIN_SHOW } from '../src/guide/coach';
 import { guideCtx } from '../src/guide/context';
 import type { Ctx } from '../src/guide/context';
@@ -30,12 +32,13 @@ import { dockingStick, ghostFromStick, pivotPoint, podGhost, tugOrders } from '.
 import type { Rule } from '../src/guide/rules';
 import { CONTENT } from '../src/guide/content';
 import { renderClaims } from '../src/guide/dossier';
-import { appliesTo, familyOf, trackOf } from '../src/guide/families';
+import { appliesTo, familyOf, hasNeeds, sideTo, takesTugs, trackOf } from '../src/guide/families';
+import { HOW, consoleOf } from '../src/guide/controls';
 import { CAP, lintContent, quantity } from '../src/guide/lint';
 import type { LintEnv } from '../src/guide/lint';
 import { SOURCES, SRC } from '../src/guide/sources';
 import { fill, isToken, stripTokens, tokensIn } from '../src/guide/tokens';
-import { FAMS } from '../src/guide/types';
+import { FAMS, TRACKS } from '../src/guide/types';
 import type { Card, Content, Exercise, Procedure, TipRule } from '../src/guide/types';
 
 let pass = 0;
@@ -43,6 +46,7 @@ const test = (name: string, fn: () => void) => {
   try { fn(); pass++; console.log('  ok  ', name); }
   catch (e) { console.log('  FAIL', name, '\n       ', (e as Error).message); process.exitCode = 1; }
 };
+const memo = (rpm0: number, flags: Memo['flags'] = {}): Memo => ({ rpm0, psi0: 0, swung: 0, flags });
 const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
 
 /** The registries the real content is checked against. Later steps add the rules, checks, proofs and metrics. */
@@ -240,7 +244,7 @@ console.log('coach');
   });
   const ctx = (t: number, over: Partial<Ctx> = {}): Ctx => ({
     t, spec: sp, fam: 'pod', lever: 'twin', sog: 0, psi: 0, pos: { n: 0, e: 0 }, u: 0, v: 0, r: 0, bow: 0, stern: 0, wind: 0, ukc: Infinity,
-    units: [], revBlocked: [], powerLimited: false, engine: [], dp: null, heel: null, tow: null, tugs: [], berth: null, quay: [], ...over,
+    units: [], revBlocked: [], powerLimited: false, order: 0, idle: true, lines: 0, fast: 0, engine: [], dp: null, heel: null, tow: null, tugs: [], berth: null, quay: [], ...over,
   });
   const fast: Rule = c => c.sog > 1, slow: Rule = c => c.sog < 0.5;
   const on = { tips: true, seen: new Set<string>() };
@@ -376,7 +380,7 @@ console.log('azipod tips and the closing-speed guideline');
   const sp = SHIPS.spirit;
   const base = (over: Partial<Ctx> = {}): Ctx => ({
     t: 0, spec: sp, fam: 'pod', lever: 'twin', sog: 0, psi: 0, pos: { n: 0, e: 0 }, u: 0, v: 0, r: 0, bow: 0, stern: 0, wind: 0, ukc: Infinity,
-    units: [{ alpha: 0, rpm: 0, cmdAlpha: 0, cmdRpm: 0 }, { alpha: 0, rpm: 0, cmdAlpha: 0, cmdRpm: 0 }], revBlocked: [false, false], powerLimited: false, engine: [], dp: null, heel: null, tow: null, tugs: [],
+    units: [{ alpha: 0, rpm: 0, cmdAlpha: 0, cmdRpm: 0 }, { alpha: 0, rpm: 0, cmdAlpha: 0, cmdRpm: 0 }], revBlocked: [false, false], powerLimited: false, order: 0, idle: true, lines: 0, fast: 0, engine: [], dp: null, heel: null, tow: null, tugs: [],
     berth: null, quay: [], ...over,
   });
   test('the guideline is half the distance in cm/s, capped by the approach-speed limit and floored', () => {
@@ -420,7 +424,7 @@ console.log('docking suggestion and pivot point');
   const masses = { surge: h.M[0], sway: h.M[4], yaw: h.M[8] }, lim = joyLimits(sp, 1);
   const base = (over: Partial<Ctx> = {}): Ctx => ({
     t: 0, spec: sp, fam: 'pod', lever: 'indep', sog: 0, psi: 90 * DEG, pos: { n: 0, e: 0 }, u: 0, v: 0, r: 0, bow: 0, stern: 0, wind: 0, ukc: Infinity,
-    units: [], revBlocked: [], powerLimited: false, engine: [], dp: null, heel: null, tow: null, tugs: [], berth: { name: 'B', along: -30, off: 0, dpsi: 0, dist: 30 },
+    units: [], revBlocked: [], powerLimited: false, order: 0, idle: true, lines: 0, fast: 0, engine: [], dp: null, heel: null, tow: null, tugs: [], berth: { name: 'B', along: -30, off: 0, dpsi: 0, dist: 30 },
     quay: [{ d: 20, closing: 0.3, side: 1, x: 100 }, { d: 20, closing: 0.3, side: 1, x: -100 }], ...over,
   });
   const ends = (side: 1 | -1, bow: number, stern: number, d = 20) => [{ d, closing: bow, side, x: 100 }, { d, closing: stern, side, x: -100 }];
@@ -500,6 +504,19 @@ console.log('docking suggestion and pivot point');
 
 console.log('drills and exercises');
 /** The scripted proof of every procedure: what its card says about the model, checked on every ship it speaks to. */
+/** A drill played on a real run from rest in a calm, on each ship it speaks to: every step has to tick off. */
+interface Drill { rt: Runtime; run: Runner; order(o: Order, limit: number): void; until(secs: number): void }
+function everyShip(id: string, play: (d: Drill, sp: ShipSpec) => void) {
+  const p = CONTENT.procedures.find(x => x.id === id)!, on = Object.values(SHIPS).filter(s => appliesTo(p, s));
+  for (const sp of on) withShip(sp, () => {
+    const jet = sp.pods[0].kind === 'waterjet', rt = new Runtime(sp, makeState(sp, 0, 0, 0, 0), { pods: sp.pods.map(() => ({ alpha: 0, rpm: 0, ...(jet ? { bucket: 0 } : {}) })), bt: 0 }, calm, OPEN);
+    if (!sp.towPoints && rt.canJoy) rt.setLever('indep');
+    const run = new Runner(p, guideCtx(rt));
+    const until = (secs: number) => { const i = run.index; for (let t = 0; t < secs && run.index === i; t += DT) { rt.step(DT); run.step(guideCtx(rt), DT); } };
+    play({ rt, run, until, order(o, limit) { const i = run.index; give(rt, o); until(limit); assert.notEqual(run.index, i, `${sp.id}: "${p.steps[i].text}" ticks off within ${limit} s`); } }, sp);
+    assert.ok(run.finished && run.states.every(x => x === 'done'), `${sp.id}: ${run.states.join()}`);
+  });
+}
 const PROOF_TESTS: Record<string, () => void> = {
   'pod-stop-turn-round': () => {
     for (const id of ['becancour', 'lady', 'spirit', 'paspaley-pearl']) {
@@ -538,6 +555,56 @@ const PROOF_TESTS: Record<string, () => void> = {
       assert.ok(!coast.stopped, `${sp.id}: with the buckets up and the engines idling she should still be running on after ${coast.time.toFixed(0)} s (${JSON.stringify(coast)})`);
     }
   },
+  'start-ahead': () => everyShip('start-ahead', (d, sp) => {
+    d.order('ahead', 1200); d.order('stop', 30);
+    d.order('astern', 1200); d.until(1200); assert.equal(d.run.index, 4, `${sp.id} goes astern`);
+    d.order('stop', 1200);
+  }),
+  'start-turn': () => everyShip('start-turn', (d, sp) => {
+    d.order('ahead', 1200); d.order('turn', 1200);
+    assert.ok(d.rt.state.psi > 0, `${sp.id}: her bow goes to starboard, as the words for her console say (${(d.rt.state.psi / DEG).toFixed(0)}°)`);
+    // back to ahead, and the other way for as long as she swings
+    for (let t = 0; t < 900 && !d.run.finished; t++) { const st = d.rt.state; give(d.rt, 'steady'); if (st.r * sp.L > 0.03) give(d.rt, 'turn', -0.3); d.until(1); }
+  }),
+  'start-stop': () => everyShip('start-stop', (d, sp) => {
+    d.run.ack(); d.until(1); d.order('ahead', 1200); d.order('stop', 30);
+    d.order('astern', 1200); d.order('stop', 1200);
+    const ran = /([\d.]+) L/.exec(d.run.rows(sp.L)[0].you);
+    assert.ok(ran && +ran[1] > 0, `${sp.id}: ${JSON.stringify(d.run.rows(sp.L))}`);
+  }),
+  'start-alongside': () => {
+    // what each step asks for is there to be done by every ship: the poses of a berthing, one after the other
+    everyShip('start-alongside', (d, sp) => {
+      const c0 = guideCtx(d.rt, { n: 0, e: 0, psi: 0, name: 'Quay' }), at = (along: number, off: number, turn: number, kn: number, fast = 0) =>
+        ({ ...c0, u: kn * KN, sog: kn * KN, fast, berth: { ...c0.berth!, along, off, dpsi: turn * DEG, dist: Math.hypot(along, off) } });
+      const hold = (c: Ctx, i: number, say: string) => { for (let t = 0; t < 1; t += 0.1) d.run.step(c, 0.1); assert.equal(d.run.index, i, `${sp.id}: ${say}`); };
+      hold(at(-3 * sp.LOA, 3 * sp.B, 20, 2), 0, 'still far off'); hold(at(-sp.LOA, 2 * sp.B, 20, 5), 0, 'too fast'); hold(at(-sp.LOA, 2 * sp.B, 20, 2.5), 1, 'down to a walk');
+      hold(at(0, 2 * sp.B, 25, 0), 1, 'not parallel'); hold(at(0, 2 * sp.B, 2, 0.2), 2, 'abreast'); hold(at(0, 0.6, 1, 0.1), 3, 'on the berth'); hold(at(0, 0.3, 0, 0, 1), -1, 'a line fast');
+    });
+    // and a real one: the Spirit goes in on the joystick from two beams off, and sends a line
+    withShip(SHIPS.spirit, () => {
+      const sp = SHIPS.spirit, bollards = [-80, -30, 30, 80].map((n): [number, number] => [n, sp.B / 2 + 3]);
+      const rt = new Runtime(sp, makeState(sp, 0, -2 * sp.B, 0, 0), { pods: sp.pods.map(() => ({ alpha: 0, rpm: 0 })), bt: 0 }, calm, { ...OPEN, bollards, mooringSide: 1 });
+      const berth = { n: 0, e: 0, psi: 0, name: 'Quay' }, run = new Runner(CONTENT.procedures.find(p => p.id === 'start-alongside')!, guideCtx(rt, berth));
+      rt.setLever('joy');
+      for (let t = 0; t < 900 && run.index < 3 && run.index >= 0; t += DT) { rt.joy.x = Math.max(-0.6, Math.min(0.6, -0.02 * rt.state.e - 4 * rt.state.v)); rt.joy.y = -2 * rt.state.u; rt.step(DT); run.step(guideCtx(rt, berth), DT); }
+      assert.equal(run.index, 3, `alongside at ${rt.state.e.toFixed(1)} m off, ${rt.state.v.toFixed(2)} m/s`);
+      rt.joy.x = rt.joy.y = 0; assert.ok(rt.sendLine(0), 'the line reaches');
+      for (let t = 0; t < 300 && !run.finished; t += DT) { rt.step(DT); run.step(guideCtx(rt, berth), DT); }
+      assert.deepEqual(run.states, ['skipped', 'done', 'done', 'done'], 'she began abreast of the berth');
+    });
+  },
+  'yacht-spin': () => everyShip('yacht-spin', (d, sp) => {
+    const n = sp.pods[0].shaft!.engine.nMin; let far = 0;
+    d.until(1); assert.ok(d.run.index > 0, 'she lies still');
+    d.rt.cmd.pods.forEach((c, i) => { c.rpm = sp.pods[i].y > 0 ? n : -n; });
+    for (let t = 0; t < 300 && d.run.index < 3; t += 0.5) { d.until(0.5); far = Math.max(far, Math.hypot(d.rt.state.n, d.rt.state.e)); }
+    assert.ok(d.run.index === 3 && d.rt.state.psi < 0, `${sp.id}: starboard ahead and port astern take her bow to port (${(d.rt.state.psi / DEG).toFixed(0)}°)`);
+    assert.ok(far < sp.LOA && d.rt.state.u > 0, `${sp.id}: within a length (${(far / sp.LOA).toFixed(2)} L), creeping ahead (${d.rt.state.u.toFixed(2)} m/s)`);
+    d.rt.cmd.pods.forEach((c, i) => { c.rpm = sp.pods[i].y > 0 ? -n : n; });
+    for (let t = 0; t < 60 && Math.abs(d.rt.state.r) * sp.L > 0.05; t += 0.1) d.until(0.1);
+    d.rt.cmd.pods.forEach(c => { c.rpm = 0; }); d.until(60);
+  }),
   'tug-assist': () => {
     const sp = SHIPS.spirit;
     /** Two tugs on her port side push at half for a minute, with her making `kn`; then they are stopped for 20 s. */
@@ -586,6 +653,27 @@ const PROOF_TESTS: Record<string, () => void> = {
 };
 {
   for (const [id, proof] of Object.entries(PROOF_TESTS)) test(`proof ${id}: what the card says about the model holds on every ship it speaks to`, proof);
+  /** From rest: dead slow ahead for `secs`, then one order for a minute or two; what is left of her speed, and of her swing. */
+  const after = (sp: ShipSpec, secs: number, orders: Order[], wait: number) => withShip(sp, () => {
+    const rt = new Runtime(sp, makeState(sp, 0, 0, 0, 0), { pods: sp.pods.map(() => ({ alpha: 0, rpm: 0 })), bt: 0 }, calm, OPEN), go = (t: number) => { for (let i = 0; i < t; i += DT) rt.step(DT); };
+    give(rt, 'ahead'); go(secs); if (orders[0] === 'turn') { give(rt, 'turn'); while (rt.state.psi < 20 * DEG) rt.step(DT); }
+    const u0 = rt.state.u; give(rt, orders.at(-1)!); go(wait);
+    return { left: rt.state.u / u0, swing: Math.abs(rt.state.r) * sp.L / Math.max(1, Math.hypot(rt.state.u, rt.state.v)) };
+  });
+  test('start-ahead: a minute after the stop order the big cargo and cruise ships keep nine tenths of their speed, the motor yachts about half or less', () => {
+    for (const sp of Object.values(SHIPS)) {
+      if (sp.LOA > 200) { const { left } = after(sp, 300, ['stop'], 60); assert.ok(left > 0.89, `${sp.id} ${left.toFixed(2)}`); }
+      if (consoleOf(sp) === 'gear') { const { left } = after(sp, 60, ['stop'], 60); assert.ok(left < 0.57, `${sp.id} ${left.toFixed(2)}`); }
+    }
+  });
+  test('start-turn: the VLCC, the bulk carrier and the biggest container ship go on swinging with the helm amidships', () => {
+    for (const id of ['kvlcc2', 'panamax', 'ulcv']) { const { swing } = after(SHIPS[id], 300, ['turn', 'steady'], 120); assert.ok(swing > 0.12, `${id} ${swing.toFixed(3)}`); }
+    const { swing } = after(SHIPS.spirit, 300, ['turn', 'steady'], 120); assert.ok(swing < 0.06, `spirit ${swing.toFixed(3)}`);
+  });
+  test('the first orders are worded for every console, with no figure in them', () => {
+    for (const sp of Object.values(SHIPS)) for (const [o, say] of Object.entries(HOW)) { const t = say(sp); assert.ok(t.length > 5 && /\.$/.test(t) && !quantity(t), `${sp.id} ${o}: ${t}`); }
+    assert.match(fill('{do.ahead}', SHIPS.kcs), /^Telegraph to DEAD SLOW AHEAD/); assert.match(fill('{do.stop}', SHIPS.my50), /neutral/); assert.ok(!isToken('do.nothing'));
+  });
   test('every procedure in the content has a proof, and every proof has a procedure', () => {
     assert.deepEqual(CONTENT.procedures.map(p => p.proof).sort(), Object.keys(PROOF_TESTS).sort());
   });
@@ -594,13 +682,56 @@ const PROOF_TESTS: Record<string, () => void> = {
   const cx = (over: Partial<Ctx> = {}): Ctx => ({
     t: 0, spec: sp, fam: 'pod', lever: 'indep', sog: 6, psi: 0, pos: { n: 0, e: 0 }, u: 6, v: 0, r: 0, bow: 0, stern: 0, wind: 0, ukc: Infinity,
     units: [{ alpha: 0, rpm: 0.5, cmdAlpha: 0, cmdRpm: 0.5 }, { alpha: 0, rpm: 0.5, cmdAlpha: 0, cmdRpm: 0.5 }],
-    revBlocked: [false, false], powerLimited: false, engine: [], dp: null, heel: null, tow: null, tugs: [], berth: null, quay: [], ...over,
+    revBlocked: [false, false], powerLimited: false, order: 0, idle: true, lines: 0, fast: 0, engine: [], dp: null, heel: null, tow: null, tugs: [], berth: null, quay: [], ...over,
   });
   const units = (alpha: number, rpm: number, cmdAlpha = alpha, cmdRpm = rpm) => [{ alpha, rpm, cmdAlpha, cmdRpm }, { alpha, rpm, cmdAlpha, cmdRpm }];
   const proc = CONTENT.procedures.find(p => p.id === 'pod-stop-turn-round')!;
   /** Feed the runner `secs` seconds of one situation. */
   const feed = (r: Runner, c: Ctx, secs = HOLD + 0.2) => { for (let t = 0; t < secs; t += 0.1) r.step({ ...c, t: c.t + t }, 0.1); };
 
+  test('assist tugs are for ships that take them, and only where there are any', () => {
+    const p = (id: string) => CONTENT.procedures.find(x => x.id === id)!, e = CONTENT.exercises.find(x => x.id === 'ex-tug-assist')!;
+    for (const id of ['my40', 'my50', 'my90', 'gb42', 'asd-tug', 'vsp-tug', 'rotor-tug']) {
+      assert.ok(!takesTugs(SHIPS[id]) && !appliesTo(p('tug-assist'), SHIPS[id]) && !appliesTo(e, SHIPS[id]), id);
+      assert.ok(!CONTENT.cards.some(k => k.needs?.includes('tugs') && appliesTo(k, SHIPS[id])), `${id}: a card on ordering tugs`);
+    }
+    assert.ok(appliesTo(p('tug-assist'), sp) && appliesTo(e, sp));
+    const tug = { name: 'FWD', order: 0, F: 0, Fmax: 6e5, side: 1 as const, x: 90 };
+    assert.ok(!hasNeeds(p('tug-assist'), cx()) && hasNeeds(p('tug-assist'), cx({ tugs: [tug, tug] })));
+    assert.ok(!hasNeeds(p('tug-release'), cx()) && hasNeeds(p('tug-release'), cx({ tow: { T: 0, mbl: 1, released: false, parted: false, dev: 0 } })));
+    const yacht = CONTENT.procedures.filter(x => appliesTo(x, SHIPS.my50) && x.track === 'tugs').concat(CONTENT.exercises.filter(x => appliesTo(x, SHIPS.my50) && x.track === 'tugs') as never[]);
+    assert.deepEqual(yacht, []);
+  });
+  test('coming alongside is offered at a berth she lies along, not stern-to or in a slip', () => {
+    const p = CONTENT.procedures.find(x => x.id === 'start-alongside')!, at = (name: string, lines = 8) => hasNeeds(p, cx({ lines, berth: { name, along: 0, off: 0, dpsi: 0, dist: 0 } }));
+    assert.ok(at('Quai 27') && !at('Quai 27', 0) && !hasNeeds(p, cx({ lines: 8 })));
+    const along = SCENARIOS.filter(s => s.berthName && sideTo(s.berthName)).map(s => s.id), other = SCENARIOS.filter(s => s.berthName && !sideTo(s.berthName)).map(s => s.id);
+    assert.deepEqual(along.sort(), ['ftl-bahia-wharf', 'ftl-canals', 'ftl-marinabay', 'ftl-newriver', 'mbm-thead']);
+    assert.deepEqual(other.sort(), ['aci-bowto', 'aci-pier', 'aci-sternto', 'dk-pile', 'dk-shift', 'ftl-bahia-basin', 'ftl-marinabay-slip', 'mbm-bowin', 'mbm-sternin']);
+  });
+  test('each marina has an exercise for the motor yachts, offered on them only', () => {
+    const ex = CONTENT.exercises.filter(e => e.track === 'yacht'), area = (id: string) => SCENARIOS.find(s => s.id === id)!.name.split(' · ')[0];
+    assert.deepEqual(ex.map(e => e.scenario.split('-')[0]).sort(), ['aci', 'dk', 'ftl', 'mbm'], ex.map(e => area(e.scenario)).join());
+    for (const e of ex) { assert.ok(appliesTo(e, SHIPS.my40) && !appliesTo(e, SHIPS.superyacht) && !appliesTo(e, sp), e.id); assert.equal(SCENARIOS.find(s => s.id === e.scenario)!.ship, e.ship, `${e.id}: the place's own ship`); }
+  });
+  test('a berth exercise ends once she has lain at her berth for a few seconds, and says what she touched and where she lies', () => {
+    const ex = CONTENT.exercises.find(e => e.end === 'berthed')!, my = SHIPS.my50, at = (t: number, along: number, off: number, deg: number, sog = 0) => cx({ t, spec: my, u: 0, sog, berth: { name: 'B', along, off, dpsi: deg * DEG, dist: 0 } });
+    const run = new ExRun(ex, at(0, -40, 5, 60, 1)), rt = { contactLog: [] as unknown[], traffic: [] } as unknown as Runtime;
+    for (let t = 0; t < 60; t += 0.5) run.update(at(t, -40, 5, 60, 1), rt);
+    for (let t = 60; t < 63; t += 0.5) run.update(at(t, 0.5, 0.3, 2), rt);
+    run.update(at(63, 0.5, 0.3, 2, 1), rt); assert.ok(!run.finished, 'still moving');
+    (rt.contactLog as unknown[]).push({ t: 62, vn: 0.14, maxDefl: 0, hits: [{ with: 'finger', vn: 0.14, t: 62 }] });
+    for (let t = 64; t < 72; t += 0.5) run.update(at(t, 0.5, 0.3, 2), rt);
+    assert.ok(run.finished && !run.timedOut);
+    const [touch, lies] = run.rows(at(72, 0.5, -0.3, 2));
+    assert.equal(touch.you, '14 cm/s on finger pier'); assert.equal(touch.verdict, 'borderline');
+    assert.equal(lies.you, '0.5 m past the mark, 0.3 m off the line, 2° out'); assert.equal(lies.verdict, 'OK');
+    assert.equal(run.rows(at(72, -4, 0, 0))[1].verdict, 'too far');
+    assert.equal(METRICS.touch(cx()).row(cx()).you, 'none');
+  });
+  test('a drill that is no stop is not set beside the published stopping distances', () => {
+    for (const p of CONTENT.procedures) { const rows = new Runner(p, cx()).rows(290); assert.equal(rows.some(x => /Nowicki/.test(x.ref ?? '')), p.measures === 'stop', p.id); }
+  });
   test('the runner starts at the first step and waits for the player to read it', () => {
     const r = new Runner(proc, cx());
     assert.equal(r.index, 0); assert.deepEqual(r.states.slice(0, 2), ['now', 'todo']);
@@ -655,12 +786,12 @@ const PROOF_TESTS: Record<string, () => void> = {
     assert.ok(Math.abs(r.path - 25) < 1e-6 && Math.abs(r.time - 5) < 1e-6 && Math.abs(r.heading - 0.02) < 1e-9);
   });
   test('the checks read the dials: reverse limit, astern and idle', () => {
-    assert.ok(!CHECKS['rpm-below-limit'](cx(), { rpm0: 0.5, flags: {} }) && CHECKS['rpm-below-limit'](cx({ units: units(0, 0.2) }), { rpm0: 0.5, flags: {} }));
-    assert.ok(CHECKS['astern-ordered'](cx({ units: units(0, 0.2, 0, -0.9) }), { rpm0: 0.5, flags: {} }));
-    assert.ok(CHECKS['pods-idle'](cx({ units: units(0, 0, 0, 0) }), { rpm0: 0.5, flags: {} }) && !CHECKS['pods-idle'](cx(), { rpm0: 0.5, flags: {} }));
-    assert.ok(CHECKS.stopped(cx({ sog: 0.1 }), { rpm0: 0, flags: {} }) && !CHECKS.stopped(cx(), { rpm0: 0, flags: {} }));
-    assert.ok(CHECKS.stopped(cx({ sog: 3 * KN, u: 0.1 }), { rpm0: 0, flags: {} }), 'a ship sheering sideways with her way off is stopped as the IMO crash stop counts it');
-    assert.ok(!CHECKS.stopped(cx({ sog: 3 * KN, u: 3 * KN }), { rpm0: 0, flags: {} }));
+    assert.ok(!CHECKS['rpm-below-limit'](cx(), memo(0.5)) && CHECKS['rpm-below-limit'](cx({ units: units(0, 0.2) }), memo(0.5)));
+    assert.ok(CHECKS['astern-ordered'](cx({ units: units(0, 0.2, 0, -0.9) }), memo(0.5)));
+    assert.ok(CHECKS['pods-idle'](cx({ units: units(0, 0, 0, 0) }), memo(0.5)) && !CHECKS['pods-idle'](cx(), memo(0.5)));
+    assert.ok(CHECKS.stopped(cx({ sog: 0.1 }), memo(0)) && !CHECKS.stopped(cx(), memo(0)));
+    assert.ok(CHECKS.stopped(cx({ sog: 3 * KN, u: 0.1 }), memo(0)), 'a ship sheering sideways with her way off is stopped as the IMO crash stop counts it');
+    assert.ok(!CHECKS.stopped(cx({ sog: 3 * KN, u: 3 * KN }), memo(0)));
   });
 
   const stopEx = CONTENT.exercises.find(e => e.id === 'ex-pod-stop')!, landEx = CONTENT.exercises.find(e => e.id === 'ex-pod-alongside')!;
@@ -760,7 +891,7 @@ console.log('tug cards: what the notes on the model say');
   ];
   const ctx = (over: Partial<Ctx> = {}): Ctx => ({
     t: 0, spec: sp, fam: 'pod', lever: 'twin', sog: 0, psi: 90 * DEG, pos: { n: 0, e: 0 }, u: 0, v: 0, r: 0, bow: 0, stern: 0, wind: 0, ukc: Infinity,
-    units: [], revBlocked: [], powerLimited: false, engine: [], dp: null, heel: null, tow: null, tugs: tugs(-1), berth: { name: 'B', along: -30, off: 0, dpsi: 0, dist: 30 },
+    units: [], revBlocked: [], powerLimited: false, order: 0, idle: true, lines: 0, fast: 0, engine: [], dp: null, heel: null, tow: null, tugs: tugs(-1), berth: { name: 'B', along: -30, off: 0, dpsi: 0, dist: 30 },
     quay: [{ d: 20, closing: 0, side: 1, x: 100 }, { d: 20, closing: 0, side: 1, x: -100 }], ...over,
   });
 
@@ -866,7 +997,7 @@ console.log('tug cards: what the notes on the model say');
     assert.equal(run('tugspeed', [ctx({ u: 3 * KN, tugs: tugs(-1, { F: 5e4 }) }), ctx({ u: 1 * KN, tugs: tugs(-1, { F: 5e4 }) }), ctx({ u: 5 * KN, tugs: tugs(-1) })]), '3.0 kn');
   });
   test('the tug checks read the tugs and the line', () => {
-    const m = (flags: { tugsWorked?: boolean } = {}) => ({ rpm0: 0, flags });
+    const m = (flags: Memo['flags'] = {}) => memo(0, flags);
     assert.ok(CHECKS['slow-for-tugs'](ctx({ u: 2 * KN }), m()) && !CHECKS['slow-for-tugs'](ctx({ u: 5 * KN }), m()));
     assert.ok(CHECKS['tugs-ordered'](ctx({ tugs: tugs(-1, { order: 0.5 }) }), m()) && !CHECKS['tugs-ordered'](ctx({ tugs: [{ ...tugs(-1)[0], order: 0.5 }, tugs(-1)[1]] }), m()) && !CHECKS['tugs-ordered'](ctx({ tugs: [] }), m()));
     assert.ok(!CHECKS['tugs-stopped'](ctx(), m()), 'tugs that never worked are not eased');
@@ -891,9 +1022,9 @@ console.log('specialised cards: what the notes on the model say');
   const kv = SHIPS.kvlcc2, hsc = SHIPS['hsc-cat'], psv = SHIPS.psv;
   const ctxFor = (spec: ShipSpec, over: Partial<Ctx> = {}): Ctx => ({
     t: 0, spec, fam: familyOf(spec), lever: 'twin', sog: 0, psi: 0, pos: { n: 0, e: 0 }, u: 0, v: 0, r: 0, bow: 0, stern: 0, wind: 0, ukc: Infinity,
-    units: spec.pods.map(() => ({ alpha: 0, rpm: 0, cmdAlpha: 0, cmdRpm: 0 })), revBlocked: [], powerLimited: false, engine: [], dp: null, heel: null, tow: null, tugs: [], berth: null, quay: [], ...over,
+    units: spec.pods.map(() => ({ alpha: 0, rpm: 0, cmdAlpha: 0, cmdRpm: 0 })), revBlocked: [], powerLimited: false, order: 0, idle: true, lines: 0, fast: 0, engine: [], dp: null, heel: null, tow: null, tugs: [], berth: null, quay: [], ...over,
   });
-  const memo = (flags: Record<string, boolean> = {}) => ({ rpm0: 0, flags });
+  const m = (flags: Memo['flags'] = {}) => memo(0, flags);
   const noContact = { contactLog: [] } as unknown as Runtime;
   const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
 
@@ -968,16 +1099,16 @@ console.log('specialised cards: what the notes on the model say');
   test('the tip and the drill checks read the engine room and the buckets', () => {
     assert.ok(RULES['astern-waiting'](ctxFor(kv, { engine: ['WAITING · SHAFT TOO FAST'] })) && !RULES['astern-waiting'](ctxFor(kv, { engine: ['STOP'] })) && !RULES['astern-waiting'](ctxFor(kv)));
     const ord = (cmdRpm: number, rpm = 0.9) => ctxFor(kv, { units: [{ alpha: 0, rpm, cmdAlpha: 0, cmdRpm }] });
-    assert.ok(CHECKS['telegraph-astern'](ord(-0.8), memo()) && !CHECKS['telegraph-astern'](ord(0.8), memo()) && !CHECKS['telegraph-astern'](ord(0), memo()));
-    assert.ok(CHECKS['astern-started'](ord(-0.8, -0.1), memo()) && !CHECKS['astern-started'](ord(-0.8), memo()));
+    assert.ok(CHECKS['telegraph-astern'](ord(-0.8), m()) && !CHECKS['telegraph-astern'](ord(0.8), m()) && !CHECKS['telegraph-astern'](ord(0), m()));
+    assert.ok(CHECKS['astern-started'](ord(-0.8, -0.1), m()) && !CHECKS['astern-started'](ord(-0.8), m()));
     const r = new Runner(CONTENT.procedures.find(p => p.id === 'ts-crash-astern')!, ctxFor(kv));
     assert.ok(!CHECKS['engine-waiting'](ctxFor(kv), r.memo));
     r.step(ctxFor(kv, { engine: ['WAITING · SHAFT TOO FAST'] }), 0.1);
     assert.ok(r.memo.flags.waited && CHECKS['engine-waiting'](ctxFor(kv), r.memo), 'the wait is remembered');
     const jet = (bucket: number, rpm: number) => ctxFor(hsc, { units: hsc.pods.map(() => ({ alpha: 0, rpm, cmdAlpha: 0, cmdRpm: rpm, bucket, cmdBucket: bucket })) });
-    assert.ok(CHECKS['buckets-down'](jet(-1, 0.3), memo()) && !CHECKS['buckets-down'](jet(1, 0.3), memo()));
-    assert.ok(CHECKS['astern-throttle'](jet(-1, 0.8), memo()) && !CHECKS['astern-throttle'](jet(-1, 0.3), memo()));
-    assert.ok(CHECKS['bucket-zero'](jet(0.1, 0.3), memo()) && !CHECKS['bucket-zero'](jet(1, 0.3), memo()) && !CHECKS['bucket-zero'](jet(-1, 0.8), memo()));
+    assert.ok(CHECKS['buckets-down'](jet(-1, 0.3), m()) && !CHECKS['buckets-down'](jet(1, 0.3), m()));
+    assert.ok(CHECKS['astern-throttle'](jet(-1, 0.8), m()) && !CHECKS['astern-throttle'](jet(-1, 0.3), m()));
+    assert.ok(CHECKS['bucket-zero'](jet(0.1, 0.3), m()) && !CHECKS['bucket-zero'](jet(1, 0.3), m()) && !CHECKS['bucket-zero'](jet(-1, 0.8), m()));
   });
 
   test('the crash-astern drill ticks through, step by step, on a real run of the VLCC', () => {
@@ -1145,13 +1276,14 @@ console.log('shipped content');
     const p = lintContent(CONTENT, realEnv());
     assert.deepEqual(p, [], p.join('\n'));
   });
-  test('every propulsion family has cards, every ship sees at least one, and every track has a drill and an exercise', () => {
+  test('every propulsion family has cards, every ship sees at least one, and every track but the first has a drill and an exercise', () => {
     for (const f of FAMS) assert.ok(CONTENT.cards.filter(c => c.fam.includes(f)).length >= 2, `family ${f}`);
     for (const sp of Object.values(SHIPS)) assert.ok(CONTENT.cards.some(c => appliesTo(c, sp)), `${sp.id} has no card`);
-    for (const t of ['azipod', 'tugs', 'special']) {
+    for (const t of TRACKS) {
       assert.ok(CONTENT.procedures.some(p => p.track === t), `${t}: no drill`);
-      assert.ok(CONTENT.exercises.some(e => e.track === t), `${t}: no exercise`);
+      assert.ok(t === 'start' || CONTENT.exercises.some(e => e.track === t), `${t}: no exercise`);
     }
+    for (const sp of Object.values(SHIPS)) assert.ok(CONTENT.procedures.filter(p => p.track === 'start' && appliesTo(p, sp)).length === 4, `${sp.id}: the first drills are for every ship`);
   });
   test('docs/TRAINING-CLAIMS.md is the register of what ships', () => {
     assert.equal(read('../docs/TRAINING-CLAIMS.md'), renderClaims(CONTENT, SOURCES), 'out of date: run npm run guide:dossier');

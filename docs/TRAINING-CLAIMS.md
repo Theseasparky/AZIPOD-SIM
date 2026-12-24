@@ -3,7 +3,61 @@
 Generated from `src/guide/content` by `npm run guide:dossier`. Do not edit by hand: `npm test` fails when it is out of date.
 The sources are listed in [TRAINING.md](TRAINING.md). Numbers written as `{token}` are filled in from the ship's own particulars or a published figure.
 
-**27 cards · 6 procedures · 7 exercises · 40 draft · 0 reviewed**
+**27 cards · 11 procedures · 11 exercises · 49 draft · 0 reviewed**
+
+## Getting started
+
+### `start-ahead` · Ahead, stop, astern · procedure · draft
+
+Applies to: pod, asd, vsp, rotor, twostroke, cpp, jet, dp · proof `start-ahead`
+
+- **Brief:** Find out how soon she moves, how she runs on, and what brings her back.
+  1. {do.ahead} Watch SOG rise. A big ship takes minutes: 1× at the top runs time faster. (check `making-way`)
+  2. {do.stop} Watch SOG again: she runs on without power. (check `orders-off`)
+  3. {do.astern} Keep it there until SOG is nearly zero. (check `checked-astern`)
+  4. A little longer, and she moves astern. (check `sternway`)
+  5. {do.stop} A touch ahead takes the last of the way off her. (check `still-after-astern`)
+- **Real world:**
+  - `published` For boat crews: a heavy vessel carries her way after the propulsion is stopped and runs on for some distance. Knowing how far she runs from different speeds is very important when manoeuvring. — *uscg-boat-crew*
+- **In SHIPSHAPE:** A minute after the stop order the big cargo and cruise ships in this model still have nine tenths of their speed. The motor yachts have about half of theirs, or less.
+
+### `start-turn` · Turn her, then steady her · procedure · draft
+
+Applies to: pod, asd, vsp, rotor, twostroke, cpp, jet, dp · proof `start-turn`
+
+- **Brief:** Swing her bow to starboard, then stop the swing. It takes an order of its own.
+  1. {do.ahead} Get her moving. (check `making-way`)
+  2. {do.turn} (check `turned`)
+  3. {do.steady} If she goes on swinging, a little the other way stops her. (check `steadied`)
+- **Real world:**
+  - `published` For boat crews: the rudder swings the stern the opposite way to the bow, about the pivot point. Before a turn, make sure that the stern will clear the pier. — *uscg-boat-crew*
+- **In SHIPSHAPE:** In this model the VLCC, the bulk carrier and the biggest container ship go on swinging after the helm is back amidships. They need the helm the other way.
+
+### `start-stop` · Stop her where you mean to · procedure · draft
+
+Applies to: pod, asd, vsp, rotor, twostroke, cpp, jet, dp · proof `start-stop`
+
+- **Brief:** Pick a mark, run up to it and stop her there. How far she runs on tells you when to begin.
+  1. Pick a mark ahead of her, a few of her own lengths off: a buoy, a corner, a bridge. (check `ack`)
+  2. {do.ahead} Head for the mark. (check `making-way`)
+  3. {do.stop} Do it well before the mark, and see how much way she keeps. (check `orders-off`)
+  4. {do.astern} Have the way off her by the mark. (check `checked-astern`)
+  5. {do.stop} Is she short of the mark, or past it? Begin that much later or earlier next time. (check `still-after-check`)
+- **Real world:**
+  - `published` For boat crews: at low speed ahead, astern propulsion is often used both to check her way and to gain sternway. — *uscg-boat-crew*
+
+### `start-alongside` · Come alongside · procedure · draft
+
+Applies to: pod, asd, vsp, rotor, twostroke, cpp, jet, dp · proof `start-alongside` · needs berth
+
+- **Brief:** Slow down early, stop abreast of the berth, then go in sideways and send a line.
+  1. Come toward the berth at a small angle. Be down to a walk when you are a ship's length off. (check `slow-near-berth`)
+  2. Stop her abreast of the berth, parallel to it and a little way off. (check `abreast-berth`)
+  3. Go in sideways, bow and stern together, and slower the nearer you get. (check `on-the-berth`)
+  4. {do.stop} Now open LINES and send one ashore. (check `line-fast`)
+- **Real world:**
+  - `published` For boat crews: control matters when docking, not speed. Keep just enough way on to steer against the wind and the current, and approach into them where possible. — *uscg-boat-crew*
+  - `published` For boat crews: when the wind blows off the dock, approach at a sharp angle, 45° or more. When it blows onto the dock, approach parallel to the berth, and touch with no movement ahead or astern. — *uscg-boat-crew*
 
 ## Azipod ships
 
@@ -277,7 +331,7 @@ Applies to: vsp
 
 ### `tug-assist` · Work two assist tugs · procedure · draft
 
-Applies to: pod, twostroke, cpp, jet, dp, asd, vsp, rotor · proof `tug-assist`
+Applies to: pod, twostroke, cpp, jet, dp, asd, vsp, rotor · proof `tug-assist` · needs tugs
 
 - **Brief:** Slow her first, order each tug by place, action and power, and bring them back to stop before she lands.
   1. Slow her before you call the tugs: they have little grip on a ship that is still making way. (check `slow-for-tugs`)
@@ -291,7 +345,7 @@ Applies to: pod, twostroke, cpp, jet, dp, asd, vsp, rotor · proof `tug-assist`
 
 ### `tug-release` · Release the line before she girts · procedure · draft
 
-Applies to: asd, vsp, rotor · proof `tug-release`
+Applies to: asd, vsp, rotor · proof `tug-release` · needs tow
 
 - **Brief:** If the line pulls her across and heels her toward the deck edge, release the towline at once.
   1. Watch the heel gauge and the lead of the line: a line pulling across the tug heels it toward the deck edge. (check `ack`)
@@ -490,6 +544,71 @@ psv in `dp` · measured from the start for 600 s
 - **Real world:**
   - `rule` Class 2 has redundancy so that no single fault in an active system will cause the system to fail: loss of position should not occur from a single fault of an active component such as a generator, thruster or switchboard. — *wikipedia-dp*
 
+## Motor yachts in a marina
+
+### `yacht-spin` · Turn on the engines · procedure · draft
+
+Applies to: cpp (my40, my50, my90, gb42) · proof `yacht-spin`
+
+- **Brief:** One engine ahead, the other astern, both just in gear: turn her half round where she lies.
+  1. Take the way off her, then both levers to neutral. (check `still`)
+  2. Tap LINKED so that it reads SPLIT. Starboard lever ahead, port lever astern: her bow goes to port. (check `opposed`)
+  3. Wait until she points the other way. If she creeps ahead, give the astern engine a little more. (check `half-round`)
+  4. Both levers to neutral. A touch with the levers the other way stops the swing. (check `swing-stopped`)
+- **Real world:**
+  - `published` For boat crews: with the engines opposed, a twin-screw boat can turn right round in her own length. Boats work better ahead than astern, so she may gather some headway: a little more astern makes up for it. — *uscg-boat-crew*
+  - `published` For boat crews: learn this first in calm weather, in open water and at low speed. — *uscg-boat-crew*
+- **In SHIPSHAPE:** In a calm, all four boats turn half round in this model within one length of where they began, and creep a little ahead while they do it.
+
+### `ex-yacht-seawall` · Alongside in a canal · exercise · draft
+
+my50 in `ftl-canals` · measured from the start until she has berthed, at most 1500 s
+
+- **Brief:** Take the 50 ft yacht into a narrow canal and lay her port side to the seawall, between two other boats.
+  - Line her up before you go in: there is no room to turn round.
+  - Stop abreast of the gap, parallel to the wall.
+  - Let her go in sideways, and touch gently.
+- **Debrief:** touch, lies, time
+- **Real world:**
+  - `published` For boat crews: when the wind blows onto the dock, approach parallel to the berth with the fenders out, and touch with no movement ahead or astern. — *uscg-boat-crew*
+
+### `ex-yacht-thead` · Onto the T-head, wind off the dock · exercise · draft
+
+my90 in `mbm-thead` · measured from the start until she has berthed, at most 1200 s
+
+- **Brief:** Bring the 90 ft yacht alongside the T-head at Miami Beach Marina while the trade wind blows her off.
+  - Stop abreast of the T-head before you go in.
+  - Walk her sideways: engines opposed, rudders over, bow thruster to match.
+  - Bring bow and stern in together against the wind.
+- **Debrief:** touch, lies, time
+- **Real world:**
+  - `published` For boat crews: when the wind blows off the dock, approach at a sharp angle, 45° or more. — *uscg-boat-crew*
+  - `published` For boat crews: spring lines are very useful when mooring with a wind or current that sets her off the dock. — *uscg-boat-crew*
+
+### `ex-yacht-sternto` · Stern-to between two boats · exercise · draft
+
+my50 in `aci-sternto` · measured from the start until she has berthed, at most 1500 s
+
+- **Brief:** Turn the 50 ft yacht in the fairway at ACI Marina Split and back her into the gap on pontoon D.
+  - Stop abreast of the gap, then turn her on the engines until her stern points at it.
+  - Back in slowly, and hold her straight against the crosswind.
+  - Stop before her stern touches the pontoon.
+- **Debrief:** touch, lies, time
+- **Real world:**
+  - `published` For boat crews: when precise control is needed, keep her heading into the wind or the current, or as near to it as possible. — *uscg-boat-crew*
+
+### `ex-yacht-piles` · Back in between the pilings · exercise · draft
+
+my50 in `dk-pile` · measured from the start until she has berthed, at most 1500 s
+
+- **Brief:** Back the 50 ft yacht into a slip at Dinner Key with the trade wind across its mouth.
+  - Turn her before the slip, not in it.
+  - Point her stern at the gap between the pilings and back in, straight and slow.
+  - Lay her along the finger pier.
+- **Debrief:** touch, lies, time
+- **Real world:**
+  - `published` For boat crews: come to a slip at low speed and square to it, half a boat length to a length off, then back in with the engines in gear and neutral by turns to keep her slow. — *uscg-boat-crew*
+
 ## Sources cited
 
 - `nowicki-2014` Nowicki, J. (2014), Stopping of Ships Equipped with Azipods, TransNav 8(3), doi:10.12716/1001.08.03.07 <https://www.transnav.eu/files/Stopping_of_Ships_Equipped_with_Azipods,519.pdf>
@@ -509,5 +628,6 @@ psv in `dp` · measured from the start for 600 s
 - `kijima-1975` Kijima, K. and Inoue, S. (1975), Influence of forward speed on the manoeuvrability of a ship with a side thruster, West Japan Society of Naval Architects, paper 50 (abstract read) <https://trid.trb.org/View/159173>
 - `fujino-1978` Fujino, M., Saruta, T. and Ida, T. (1978), Experimental studies on the effectiveness of the side thruster, Journal of the Kansai Society of Naval Architects 168, p. 35 (abstract read) <https://trid.trb.org/View/85435>
 - `wikipedia-dp` Dynamic positioning, Wikipedia: its summary of the IMO MSC/Circ.645 equipment classes (the IMO text itself has not been read) <https://en.wikipedia.org/wiki/Dynamic_positioning>
+- `uscg-boat-crew` U.S. Coast Guard (2017), Boat Crew Handbook: Seamanship Fundamentals, BCH 16114.4, chapter 6, Boat handling <https://www.uscga-district-7.org/pdf/operations/seamanship_fundamentals_dec_2017.pdf>
 - `imo-a601` IMO Resolution A.601(15), Provision and display of manoeuvring information on board ships <https://wwwcdn.imo.org/localresources/en/KnowledgeCentre/IndexofIMOResolutions/AssemblyDocuments/A.601(15).pdf>
 - `imo-msc137` IMO MSC.137(76), Standards for ship manoeuvrability, as summarised in the ABS Guide for Vessel Maneuverability <https://ww2.eagle.org/content/dam/eagle/rules-and-guides/current/conventional_ocean_service/145_vesselmaneuverability/Vessel_Maneuverability_Guide_e-Feb17.pdf>
