@@ -1,5 +1,6 @@
 // Restricted-water effects: depth field, squat, grounding, bank suction, pod wash reflection.
 import { G, KN, RHO, ShipSpec } from './ship';
+import { criticalSquat, depthFroude } from './shallow';
 import type { Obstacle, Pt } from './contact';
 import { unitAxis } from './units/kinds';
 import type { ShipState, Wrench } from './sim';
@@ -42,7 +43,9 @@ export function depthField(base: number, shoals: Shoal[]): DepthField {
   };
 }
 
-/** Barrass squat [m]: Cb·V²/100 in open water, rising toward Cb·V²/50 in confined water (V in kn). */
+/** Barrass squat [m]: Cb·V²/100 in open water, rising toward Cb·V²/50 in confined water (V in kn). Near the
+ *  critical speed the water is as good as confined whatever its width: the second form from a depth Froude number of
+ *  0.6 (blended in from 0.5). */
 export function squat(spec: ShipSpec, speed: number, depth: number, confined = 0) {
   if (!isFinite(depth)) return 0;
   const V = Math.abs(speed) / KN;
@@ -53,7 +56,7 @@ export function squat(spec: ShipSpec, speed: number, depth: number, confined = 0
   // No merchant ship gets there (Fn 0.3 is 32 kn for a 300 m ship); a motor yacht does at 6 to 9 kn. (Yachts only:
   // the records of the fast ferries and the other ships are kept as they were.)
   const Fn = Math.abs(speed) / Math.sqrt(9.81 * spec.L), hump = spec.type !== 'yacht' || Fn <= 0.3 ? 1 : Fn >= 0.6 ? 0 : (0.6 - Fn) / 0.3;
-  return hump * shallow * spec.Cb * V * V / (100 - 50 * confined);
+  return hump * shallow * spec.Cb * V * V / (100 - 50 * Math.max(confined, criticalSquat(depthFroude(speed, depth))));
 }
 
 /** Sample points along the keel for grounding checks (body x). */

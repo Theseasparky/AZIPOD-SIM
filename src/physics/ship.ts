@@ -3,6 +3,7 @@
 // Hull derivatives from Clarke, Gedling & Hine (1983) regression, split into
 // ideal-fluid (added-mass, handled by C_A incl. Munk moment) and viscous remainder (D).
 
+import { depthFroude, depthFroudeRise } from './shallow';
 import { RHO, NU_W, G, DEG } from './consts';
 import { DEEP, crossFlowRegression, kijimaLinear, shallowFactors, type CrossFlow } from './hull/unified';
 import { KVLCC2 } from '../ships/kvlcc2';
@@ -523,7 +524,7 @@ export function resistanceCt(s: ShipSpec, u: number, hT: number): number {
     ? 0.0046 * Math.exp(-(((Fn - 0.48) / 0.19) ** 2)) + 0.0026 * smooth(0.28, 0.62, Fn)
     : 0.0007 * Math.min((Fn / 0.25) ** 4, 6) * (s.cwMul ?? 1);
   const shallow = isFinite(hT) ? 1 + 0.6 / (hT * hT) : 1;
-  return (Cf * s.formFactor + Cw) * shallow;
+  return (Cf * s.formFactor + Cw) * shallow * depthFroudeRise(depthFroude(u, hT * (s.hullT ?? s.T)));
 }
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };

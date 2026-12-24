@@ -17,6 +17,7 @@ import { makeTowline, pointWorld, towForce, updateTowWinch } from './towline';
 import { DpSystem } from './dp';
 import { Traffic, hullsTouch, interaction } from './traffic';
 import { IceState } from './ice';
+import { FNH_ADVISE, depthFroude } from './shallow';
 import { HULL, hullWorld } from './contact';
 import { HarbourIndex, harbourIndex } from './spatial';
 import type { LockSim } from './lock';
@@ -78,6 +79,10 @@ export class Runtime {
   bank = { X: 0, Y: 0, N: 0, side: 0, clear: Infinity };
   wash: ReturnType<typeof washReflection> = { X: 0, Y: 0, N: 0, hits: [] };
   sq = 0; depthHere = Infinity; ukc = Infinity;
+  fnh = 0;                                 // depth Froude number: speed through the water over the critical speed here
+  private critSaid = false;
+  /** Near enough the critical speed for the depth that resistance and squat climb steeply (a fast craft past it is clear). */
+  get nearCritical() { return this.fnh > FNH_ADVISE && this.fnh < 1; }
   wasInContact = false; wasAground = false;
   contactLog: ContactEvent[] = [];
   /** Hull and propulsion damage, flooding and its consequences (off in the test harness and the regression runs). */
@@ -393,6 +398,11 @@ export class Runtime {
     this.bank = bankEffect(spec, st, this.harbour.obstacles, this.depthHere, this.index);
     const confined = this.bank.clear < 2 * spec.B ? 1 : 0;
     this.sq = squat(spec, stw, this.depthHere, confined);
+    this.fnh = depthFroude(stw, this.depthHere);
+    if (this.nearCritical !== this.critSaid && (this.nearCritical || this.fnh < FNH_ADVISE - 0.05 || this.fnh >= 1)) {
+      this.critSaid = this.nearCritical;
+      if (this.critSaid) this.alert('Approaching critical speed for this depth', 'heavy');
+    }
     // flooding takes what is left under her and no more: then she rests on the bottom
     const dmgT = this.damageOn ? Math.max(this.damage.draughtAt(spec.L / 2), this.damage.draughtAt(-spec.L / 2)) : 0;
     const afloat = this.depthHere - spec.T - this.sq;

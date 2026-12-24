@@ -4,6 +4,7 @@ import { SHIP, DEG, KN } from '../src/physics/ship';
 import { buildHull, setHull } from '../src/physics/contact';
 import { Model, makeState, emptyBreakdown, Env, rk4 } from '../src/physics/sim';
 import { Runtime } from '../src/physics/runtime';
+import { depthFroudeRise } from '../src/physics/shallow';
 import { SCENARIOS, currentField, depthAt, berthFor, fits } from '../src/scenarios';
 import type { Scenario } from '../src/scenarios';
 const OPEN = { obstacles: [], fenders: [], bollards: [], depthAt: () => Infinity };
@@ -48,6 +49,28 @@ test('bow thruster: half its side force by 3–4 kn (model tests), a tenth at se
   assert.ok(eff(3) > 0.5 && eff(4) < 0.5, `3 kn ${eff(3).toFixed(2)}, 4 kn ${eff(4).toFixed(2)}`);
   assert.ok(eff(12) > 0.095 && eff(12) < 0.105, `12 kn ${eff(12).toFixed(2)}`);
   for (const kn of [0.5, 1, 1.5, 2]) { const was = 0.5 + 0.5 * Math.exp(-((kn * KN / 1.2) ** 2)); assert.ok(Math.abs(eff(kn) / was - 1) < 0.05, `${kn} kn ${eff(kn).toFixed(3)}, was ${was.toFixed(3)}`); }
+});
+test('near the critical speed: resistance rises to three times by a depth Froude number of 0.9, squat follows the confined rule from 0.6, a fast craft past it is clear of both', () => {
+  const close = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ${b}`);
+  for (const f of [0, 0.3, 0.5, 1.3, 2]) close(depthFroudeRise(f), 1);
+  for (const f of [0.9, 1]) close(depthFroudeRise(f), 3);
+  for (let f = 0.5; f < 0.9; f += 0.05) assert.ok(depthFroudeRise(f + 0.05) > depthFroudeRise(f), `${f}`);
+  const sp = FLEET0.spirit, h = 1.2 * sp.T, at = (F: number) => F * Math.sqrt(9.81 * h);
+  const ratio = (F: number) => squat(sp, at(F), h) / (sp.Cb * (at(F) / KN) ** 2 / 100);
+  close(ratio(0.45), 1); close(ratio(0.62), 2); close(ratio(1.4), 1);
+});
+test('Spirit, full ahead with 20 % of her draught under her: she cannot pass 11.5 kn, and is told she nears the critical speed', () => {
+  const sp = FLEET0.spirit, d = 1.2 * sp.T;
+  const run = (depth: number) => {
+    const st = makeState(sp, 0, 0, 0, 10); st.pods.forEach(p => (p.rpm = 0.8));
+    const rt = new Runtime(sp, st, { pods: st.pods.map(() => ({ alpha: 0, rpm: 1 })), bt: 0 }, { ...calm, depth }, { ...OPEN, depthAt: () => depth });
+    let top = 0;
+    for (let i = 0; i < 20 * 400; i++) { rt.step(); top = Math.max(top, st.u / KN); }
+    return { top, said: rt.alerts.filter(a => /critical speed/.test(a.text)).length };
+  };
+  const shoal = run(d); assert.ok(shoal.top < 11.5 && shoal.top > 9, `${shoal.top.toFixed(1)} kn`);
+  const mid = run(2 * sp.T); assert.ok(mid.top < 18 && mid.said === 1, `${mid.top.toFixed(1)} kn, said ${mid.said}`);
+  assert.equal(run(Infinity).said, 0);
 });
 test('Spirit at 12 kn, bow thruster hard over for a minute: she does not answer it', () => {
   const sp = FLEET0.spirit, m = new Model(sp, Infinity), n = 12 / sp.vmaxKn;
