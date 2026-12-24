@@ -8,6 +8,7 @@ import { Traffic } from './physics/traffic';
 import { TrafficAI, groundVel, makeTraffic } from './physics/aitraffic';
 import { AisMap, computeAis } from './ui/ais';
 import { initChips } from './ui/chips';
+import { drawFold, folded, initFold } from './ui/fold';
 import { drawDamagePlan, renderDamage } from './ui/dmgpanel';
 import { EditMode, editAt, loadBerth, resetBerth } from './ui/berthedit';
 import { initBerthPicker, renderBerthPicker, targetFor } from './ui/berthpicker';
@@ -395,6 +396,7 @@ function updateHud() {
   $('r-time').textContent = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')} ${speedText(SPEEDS[S.speedIdx], pace.slow)}${S.paused ? ' paused' : ''}`;
   updateFlag();
   if (station) station.update(); else { updateTray(); heelAz.draw(); }
+  if (folded()) drawFold();
   updateLegend();
 }
 
@@ -1128,8 +1130,10 @@ function zeroAll() {
   S.rt.joy = { x: 0, y: 0, r: 0 };
 }
 const hudEl = $('hud');
-const toggleHud = () => { hudEl.setAttribute('aria-expanded', String(hudEl.getAttribute('aria-expanded') !== 'true')); requestAnimationFrame(() => { D.refreshLayout(); placePanels(); }); };
+const showHud = () => hudEl.setAttribute('aria-expanded', String(S.disp.hudOpen));
+const toggleHud = () => { S.disp.hudOpen = !S.disp.hudOpen; showHud(); requestAnimationFrame(() => { D.refreshLayout(); placePanels(); }); };
 initChips();
+initFold(relayout);
 /** A box that acts as a button: Enter and Space press it, as they would a real one. */
 const pressable = (el: HTMLElement, fn: () => void) => { el.onclick = fn; el.onkeydown = e => { if (e.target === el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (!e.repeat) fn(); } }; };
 pressable(hudEl, toggleHud);
@@ -1509,7 +1513,7 @@ function frame(now: number) {
     D.drawEnvGauge();
   }
   if (v3 && S.disp.view !== '2d') { v3.setTime(timeOfDay()); v3.render(); }
-  if (station) station.draw();
+  if (station && !folded()) station.draw();
   else { for (const d of dials) d.draw(); for (const l of levers) l.draw(); }
   slowT -= dtReal;
   if (slowT <= 0) { slowT = 0.1; updateHud(); updateLinesPanel(); updateTugsPanel(); updateAnchorPanel(); updateLockPanel(); updateBridgePanel(); updateGuide(); updateDamage(); if (S.rt.traffic.length) computeAis(); }
@@ -1533,7 +1537,8 @@ async function syncWakeLock() {
 setInterval(syncWakeLock, 2000);
 
 function resize() { D.resizeCanvas(); for (const d of [...dials, ...levers, heelAz]) d.resize(); station?.resize(); D.refreshLayout(); layout3d(); placePanels(); }
-const ro = new ResizeObserver(() => { D.refreshLayout(); layout3d(); placePanels(); for (const d of [...dials, ...levers, heelAz]) d.resize(); station?.resize(); });
+function relayout() { D.refreshLayout(); layout3d(); placePanels(); for (const d of [...dials, ...levers, heelAz]) d.resize(); station?.resize(); }
+const ro = new ResizeObserver(relayout);
 for (const el of [$('hud'), document.querySelector('.tray')!, document.querySelector('.mapbtns')!, $('rpm-0'), $('rpm-1')]) ro.observe(el);
 // no long-press menus or text selection on the controls
 $('app').addEventListener('contextmenu', e => { if (!(e.target as HTMLElement).closest('.sheet')) e.preventDefault(); });
@@ -1553,6 +1558,7 @@ function applySettings(v: Partial<Settings>) {
   if (v.sens) S.sensMode = v.sens;
   if (v.pred) { const { alts, ...rest } = v.pred; Object.assign(S.pred, rest); if (alts) S.pred.alts = new Set(alts); }
   if (S.disp.palette === 'auto') document.documentElement.removeAttribute('data-palette'); else document.documentElement.setAttribute('data-palette', S.disp.palette);
+  showHud();
 }
 const factorySettings = settingsNow();                    // as the app comes, before anything saved is read
 persist('azb-settings', settingsNow, v => applySettings(sanitizeSettings(v)));

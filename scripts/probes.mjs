@@ -1,6 +1,6 @@
 // Browser probes of the built app: things that only show with a page, a keyboard and storage around the physics.
 // Serves dist/ (or takes BASE_URL) and drives it with Playwright's Chromium. Run after a build: npm run probes
-//   ONLY=P0-01,P0-05 npm run probes      a few of them
+//   ONLY=P0-01,P3-04 npm run probes      a few of them, by how their number starts
 import { createServer } from 'node:http';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join } from 'node:path';
@@ -461,6 +461,8 @@ probe('P2-03', 'readouts: heading 000.0, no signed zeros, small plants in kW', a
 
 // ---------------------------------------------------------------- P3-01: every console on every screen
 /** Controls of the tray that are out of the window, or that lie on one another. */
+/** Until the console has the size it will keep. */
+const settled = page => page.evaluate(async () => { await document.fonts.ready; const t = document.querySelector('.tray'); for (let h = -1, n = 0; n < 10; ) { await new Promise(requestAnimationFrame); const q = t.getBoundingClientRect().height; n = q === h ? n + 1 : 0; h = q; } });
 const misfits = page => page.evaluate(() => {
   const seen = [...document.querySelectorAll('.tray button, .tray canvas, .tray input')].filter(e => e.getClientRects().length && !e.closest('.st-more')).map(e => [e.textContent.trim() || e.getAttribute('aria-label') || e.id || e.className, e.getBoundingClientRect()]);
   const out = seen.filter(([, r]) => r.left < -0.5 || r.right > innerWidth + 0.5 || r.top < 0 || r.bottom > innerHeight + 0.5).map(([n]) => `${n} is out of the window`);
@@ -582,8 +584,33 @@ probe('P3-04d', 'chips: MORE holds four of them under 600 px, the end fades, and
   ok(await p.evaluate(() => [...document.querySelectorAll('.mapbtns .mb')].filter(b => b.getClientRects().length).map(b => b.id).join().includes('b-follow,b-lines,b-tugs,b-anchor,b-place')), 'the order on a wide screen');
 });
 
+const chartShare = page => page.evaluate(() => { const L = globalThis.__azb.D.LAY; return (L.trayTop - document.getElementById('hud').getBoundingClientRect().bottom) / innerHeight; });
+probe('P3-04e', 'the chart has 55 % of a small phone and 60 % of a laptop between the readouts and the console', async open => {
+  const p = await open('', { vp: { width: 375, height: 667 } }); await p.waitForTimeout(300); const a = await chartShare(p); ok(a >= 0.55, `375×667: ${(a * 100).toFixed(1)} %`);
+  await p.setViewportSize({ width: 1280, height: 720 }); await p.waitForTimeout(300); const b = await chartShare(p); ok(b >= 0.6, `1280×720: ${(b * 100).toFixed(1)} %`);
+});
+probe('P3-04e', 'low window: HDG, SOG, ROT and UKC in one row, uncut; the rest at a press, and still there next time', async open => {
+  const p = await open('?scenario=trials&ship=spirit', { vp: { width: 320, height: 568 } }), seen = () => p.evaluate(() => [...document.querySelectorAll('.hud .lab, .hud .env span')].filter(e => e.getClientRects().length && e.textContent).map(e => e.textContent.split(' ')[0]).join());
+  ok(await seen() === 'HDG,SOG,ROT,UKC', await seen());
+  await p.evaluate(() => { const { S } = globalThis.__azb; S.rt.state.r = -0.0095; S.rt.state.u = 11.8; }); await p.waitForTimeout(400);
+  const cut = await p.evaluate(() => { const c = [...document.querySelectorAll('.hud .cell')].filter(e => e.getClientRects().length).map(e => [Math.min(...[...e.children].map(q => q.getBoundingClientRect().left)), Math.max(...[...e.children].map(q => q.getBoundingClientRect().right))]), h = document.getElementById('hud').getBoundingClientRect(); return c.some(([l, r], i) => r > h.right || (i && l < c[i - 1][1])) ? JSON.stringify(c) : ''; }); ok(!cut, cut);
+  await p.click('#hud'); ok(/FWD.*AFT.*LONG.*Wind/.test(await seen()), `opened: ${await seen()}`);
+  await p.waitForTimeout(2300); await p.reload(); await p.waitForFunction(() => globalThis.__azb?.S.rt); await p.waitForTimeout(300); ok(/Wind/.test(await seen()), `after a reload: ${await seen()}`);
+});
+for (const ship of ['spirit', 'kcs', 'my50', 'hsc-cat', 'psv', 'asd-tug', 'vsp-tug']) probe('P3-04e', `${ship}: the console folds down to its orders, and comes back as it was`, async open => {
+  const p = await open(`?scenario=trials&ship=${ship}`, { vp: { width: 375, height: 667 } }), f = await finger(p); await settled(p);
+  const folds = on => p.waitForFunction(v => document.querySelector('.tray').classList.contains('folded') === v, on, { timeout: 4000 }).then(() => settled(p)).then(() => true, () => false);
+  const seen = () => p.evaluate(() => [...document.querySelectorAll('.tray canvas, .tray button, .tray input')].filter(e => e.getClientRects().length && e.id !== 'tray-fold').length), n0 = await seen(), t0 = await box(p, '.tray'), b = await box(p, '#tray-fold');
+  await f.drag(b.x, b.y, b.x, b.y + 80); ok(await folds(true), 'a drag down does not fold it'); const t1 = await box(p, '.tray'), say = await p.textContent('#tray-orders'); ok(await seen() === 0 && t1.h <= 46, `${await seen()} controls left, ${t1.h} px high`); ok(/STOP|NEUTRAL|%|MID/.test(say), say);
+  await run(p, 5); await p.setViewportSize({ width: 852, height: 393 }); await settled(p); await p.setViewportSize({ width: 375, height: 667 }); await settled(p);
+  await f.drag(b.x, t1.y, b.x, t1.y - 80); ok(await folds(false), 'a drag up does not open it'); const t2 = await box(p, '.tray'), m = await misfits(p); ok(await seen() === n0 && Math.abs(t2.h - t0.h) < 2, `${await seen()} of ${n0} controls back, ${t2.h} px high instead of ${t0.h}`); ok(!m, m);
+  await f.tap(b.x, b.y - 8); ok(await folds(true), 'a tap does not fold it'); await p.focus('#tray-fold'); await p.keyboard.press('Enter'); ok(await folds(false) && await seen() === n0, 'Enter does not open it');
+  const drew = await p.evaluate(() => [...document.querySelectorAll('.tray canvas')].filter(c => c.getClientRects().length && !c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some(v => v)).length); ok(!drew, `${drew} dials are blank`);
+  ok(!p.errors.length, p.errors.join());
+});
+
 // ---------------------------------------------------------------- run them, a few pages at a time
-const only = process.env.ONLY?.split(','), list = probes.filter(p => !only || only.includes(p.id));
+const only = process.env.ONLY?.split(','), list = probes.filter(p => !only || only.some(o => p.id.startsWith(o)));
 let failed = 0, next = 0; const lines = [];
 await Promise.all(Array.from({ length: 4 }, async () => {
   while (next < list.length) {

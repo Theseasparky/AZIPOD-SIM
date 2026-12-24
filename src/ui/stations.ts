@@ -2,6 +2,7 @@
 // helm with rudder angle indicator, shaft gauges, thrusters. Every control follows the same
 // rule as the Azipod levers: the handle is the order, the ink needle or bar is what the
 // machinery is actually doing, dashed or hatched marks are limits.
+import { SHIFT_IN, rpmToShift, shiftToRpm, sideTag, telegraphSteps } from './orders';
 import { fmtPower, fmtPowerOf, pad3 } from './format';
 import { DEG, SHIP, ShipSpec } from '../physics/ship';
 import type { PodSpec } from '../physics/ship';
@@ -35,7 +36,6 @@ const ARROWS = Object.values(ARROW);
 
 const shafts = () => SHIP.pods.map((p, i) => [p, i] as [PodSpec, number]).filter(([p]) => p.kind === 'shaft');
 const sideCol = (p: PodSpec) => (p.y < -0.5 ? D.K.port : p.y > 0.5 ? D.K.stbd : D.K.ink);
-const sideTag = (p: PodSpec) => (p.y < -0.5 ? 'PORT' : p.y > 0.5 ? 'STBD' : '');
 
 abstract class Canvas {
   c: HTMLCanvasElement; g: CanvasRenderingContext2D; w = 0; h = 0;
@@ -51,16 +51,12 @@ abstract class Canvas {
 }
 
 // ---------------------------------------------------------------- engine telegraph
-const AHEAD_NAMES = ['DEAD SLOW', 'SLOW', 'HALF', 'FULL', 'NAV FULL'];
-const ASTERN_NAMES = ['DEAD SLOW', 'SLOW', 'HALF', 'FULL', 'EMERG'];
 const SHORT: Record<string, string> = { 'DEAD SLOW': 'D.SL', 'NAV FULL': 'NAV', EMERG: 'EMER' };
 class Telegraph extends Canvas {
   steps: { v: number; name: string }[];
   constructor(public units: number[], tel: { ahead: number[]; astern: number[] }) {
     super('tel', 'Engine telegraph: ahead up, astern down');
-    const a = tel.ahead.map((v, k) => ({ v, name: AHEAD_NAMES[k + AHEAD_NAMES.length - tel.ahead.length] ?? `AH ${k + 1}` }));
-    const s = tel.astern.map((v, k) => ({ v: -v, name: ASTERN_NAMES[k] ?? `AS ${k + 1}` }));
-    this.steps = [...a.reverse(), { v: 0, name: 'STOP' }, ...s];
+    this.steps = telegraphSteps(tel);
     let from = 0;
     const order = () => this.index(S.cmd.pods[this.units[0]].rpm), last = this.steps.length - 1, gap = () => (this.bot - this.top) / last;
     const go = (k: number) => this.set(Math.max(0, Math.min(last, Math.round(k))));
@@ -124,22 +120,7 @@ let combinator = false;
 const combinatorRpm = (pitch: number) => (combinator ? 0.72 + 0.28 * Math.min(1, Math.abs(pitch)) : 1);
 /** Where the slot of a lever runs: room for the handle to the left of it, for the words to the right. */
 const SLOT_X = 20;
-// Shift/throttle (a diesel on a reversing gearbox): NEUTRAL in the middle, the gear detents at ±SHIFT_IN
-// (clutch in, engine at idle), throttle from there to the ends. The order sent is the shaft speed.
-const SHIFT_IN = 0.2;
 const idleOf = (i: number) => SHIP.pods[i].shaft!.engine.nMin;
-/** Lever position → shaft-speed order. */
-export function shiftToRpm(lev: number, nMin: number) {
-  const a = Math.abs(lev);
-  if (a < 0.005) return 0;
-  return Math.sign(lev) * (a <= SHIFT_IN ? nMin : nMin + (a - SHIFT_IN) / (1 - SHIFT_IN) * (1 - nMin));
-}
-/** Shaft-speed order → lever position. */
-export function rpmToShift(rpm: number, nMin: number) {
-  const a = Math.abs(rpm);
-  if (a < 0.005) return 0;
-  return Math.sign(rpm) * (a <= nMin + 1e-6 ? SHIFT_IN : SHIFT_IN + (a - nMin) / (1 - nMin) * (1 - SHIFT_IN));
-}
 /** Vertical lever: CPP pitch (shaft at constant speed), for electric drive shaft rpm through zero, or a
  *  motor yacht's shift/throttle. */
 class PitchLever extends Canvas {

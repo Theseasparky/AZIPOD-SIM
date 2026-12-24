@@ -214,7 +214,7 @@ Six lines a side (head, forward breast, forward spring, aft spring, aft breast, 
 
 ## Fine-control buttons
 
-The consoles of the other ships (`src/ui/bench.ts`) are laid out by measuring: all cells in one row where they fit; if not, gauges, status, capability and instructor go behind an ENGINE ROOM or DETAILS button, one at a time; then the cells close up; and on a phone held upright they stand two across. Power, helm, thrusters and STOP are on every screen, with no sideways scrolling.
+The consoles of the other ships (`src/ui/bench.ts`) are laid out by measuring: all cells in one row where they fit; if not, gauges, status, capability and instructor go behind an ENGINE ROOM or DETAILS button, one at a time; then the cells close up; and on a phone held upright they stand two across. Power, helm, thrusters and STOP are on every screen, with no sideways scrolling. In a window under 760 px high the readouts take one row, and the rest of them come at a press. Any console folds down to one line with the orders in it (`src/ui/fold.ts`, `src/ui/orders.ts`).
 
 Beside every power lever and thruster, + and − buttons step the order by 2 % (one order on a telegraph or a bridge programme); beside every wheel, nozzle helm, pod dial and tug drive, 5° buttons. A tap is one step and holding repeats. They write through the same setters as a drag, so linked units move together and the limits hold (`src/ui/nudge.ts`, `nudgeLinear`, `nudgeAngle` and `nudgeOrder` in `src/ui/controls.ts`).
 

@@ -69,7 +69,8 @@ export function refreshLayout() {
   LAY.overlayTray = (tcs.backgroundColor === 'rgba(0, 0, 0, 0)' || tcs.backgroundColor === 'transparent') && tcs.backgroundImage === 'none';
   // its visible boxes: a display:contents wrapper has none of its own, so look through it
   const boxes = (el: Element): Element[] => (getComputedStyle(el).display === 'contents' ? [...el.children].flatMap(boxes) : [el]);
-  const kids = [...tray.children].flatMap(boxes).map(c => c.getBoundingClientRect()).filter(r => r.height > 0).map(r => r.top);
+  const folded = tray.classList.contains('folded');
+  const kids = [...tray.children].filter(c => folded || c.id !== 'tray-fold').flatMap(boxes).map(c => c.getBoundingClientRect()).filter(r => r.height > 0).map(r => r.top);
   LAY.trayTop = LAY.overlayTray && kids.length ? Math.min(...kids) : tray.getBoundingClientRect().top;
   LAY.padL = parseFloat(tcs.paddingLeft); LAY.padR = parseFloat(tcs.paddingRight);
 }
