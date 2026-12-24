@@ -1,6 +1,7 @@
 // The training guide's screen: the COACH panel, the menu section and the Reference list. The content and
 // the coach are in src/guide; this file only shows them, and does nothing at all while the guide is off.
 import { S } from './state';
+import { syncPanels } from './panels';
 import { tabRow } from './tabs';
 import { SCENARIOS } from '../scenarios';
 import { SHIP, SHIPS } from '../physics/ship';
@@ -186,12 +187,10 @@ function openPanel(t: Tab, tip = false) {
   tab = t; byTip = tip;
   render(true);
   $('p-coach').hidden = false;
-  hooks.placePanels();
-  $('b-coach').classList.add('on');
+  hooks.placePanels(); syncPanels();
 }
 function closePanel() {
-  $('p-coach').hidden = true; byTip = false; deferred = false; intro = false;
-  $('b-coach').classList.remove('on');
+  $('p-coach').hidden = true; byTip = false; deferred = false; intro = false; syncPanels();
 }
 /** An exercise is being run or debriefed. */
 export const exerciseOn = () => session?.kind === 'ex';

@@ -10,9 +10,9 @@ import { S } from './state';
 import * as D from './draw';
 import { uiTick } from './audio';
 import { AngleDetent, LinearDetent, detentSlider, dragControl, nudgeAngle, nudgeLinear, nudgeOrder, slotLever } from './controls';
-import { Bench } from './bench';
+import { Bench, headButton } from './bench';
 import { nudged, nudgeButton, nudgeSlider } from './nudge';
-import { across, actual, ahead, along, asSlider, lever, sayValue, turned, wheeled } from './slider';
+import { across, actual, ahead, along, asSlider, lever, refreshSliders, sayValue, turned, wheeled } from './slider';
 import { BAND, jetJoystick, jetToLever, leverToJet } from '../physics/units/jet';
 import { capability } from '../physics/dp';
 import { thrusterWeak } from '../physics/sim';
@@ -329,7 +329,7 @@ export function buildStation(host: HTMLElement): Station {
   // engines: telegraph (direct) or pitch lever (CPP) per shaft, linked by default
   const engCell = cell(cpp ? (units.some(([p]) => p.shaft!.prop.cpp?.program) ? 'Bridge control' : 'Pitch') : telegraph ? 'Telegraph' : shift ? 'Shift · throttle' : 'Propulsion', units.length > 1 ? 'LINKED' : telegraph ? 'BRIDGE CONTROL' : '', units.length > 1 ? `eng two n${units.length}` : 'eng');
   const engRow = document.createElement('div'); engRow.className = 'row'; engCell.appendChild(engRow);
-  const linkB = engCell.querySelector('b')!;
+  const linkB = units.length > 1 ? headButton(engCell, 'the levers move together, or each on its own', () => { linked = !linked; relink(); }) : null;
   for (const [p, i] of units) {
     const w = cpp ? new PitchLever([i], p.shaft!.prop.cpp!.asternPitch) : shift ? new PitchLever([i], 1, 'shift') : elec ? new PitchLever([i], 1, 'rpm') : new Telegraph([i], p.shaft!.telegraph);
     if (units.length > 1) { const t = document.createElement('span'); t.className = 'unit-tag'; t.textContent = sideTag(p); t.style.color = sideCol(p); engRow.appendChild(t); }
@@ -338,10 +338,9 @@ export function buildStation(host: HTMLElement): Station {
   const relink = () => {
     // each lever drives its own shaft, and the others too while linked
     levers.forEach((l, k) => (l.units = linked ? [units[k][1], ...units.filter((_, j) => j !== k).map(([, i]) => i)] : [units[k][1]]));
-    linkB.textContent = units.length > 1 ? (linked ? 'LINKED' : 'SPLIT') : linkB.textContent;
+    linkB?.say(linked ? 'LINKED' : 'SPLIT');
   };
   relink();
-  if (units.length > 1) { linkB.style.cursor = 'pointer'; linkB.onclick = () => { linked = !linked; relink(); }; }
   // shaft gauges
   const eType = units[0][0].shaft!.engine.type;
   const gCell = cell('Shaft', cpp ? (eType === 'turbine' ? 'GAS TURBINE · CPP' : eType === 'direct2s' ? '2-STROKE · CPP' : 'GEARED DIESEL') : telegraph ? '2-STROKE · DIRECT' : eType === 'electric' ? 'ELECTRIC DRIVE' : 'DIESEL · REVERSING GEAR', 'gauges');
@@ -663,13 +662,12 @@ export function buildTugStation(host: HTMLElement, vsp: boolean): Station {
     row.appendChild(box); ctl.push(w); canvases.push(w);
   }
   let linked = false;
-  const linkB = uc.querySelector('b')!;
   if (units.length > 1) {
-    linkB.style.cursor = 'pointer';
-    linkB.onclick = () => {
-      linked = !linked; linkB.textContent = linked ? 'LINKED' : 'INDEPENDENT';
+    const linkB = headButton(uc, 'the units turn and pull together, or each on its own', () => {
+      linked = !linked; linkB.say(linked ? 'LINKED' : 'INDEPENDENT');
       ctl.forEach((c, k) => (c.units = linked ? [units[k][1], ...units.filter((_, j) => j !== k).map(([, i]) => i)] : [units[k][1]]));
-    };
+    });
+    linkB.say('INDEPENDENT');
   }
   // heel
   const heel = SHIP.roll ? new HeelGauge() : null;
@@ -893,9 +891,8 @@ export function buildJetStation(host: HTMLElement): Station {
   const lrow = document.createElement('div'); lrow.className = 'row'; lc.appendChild(lrow);
   const levers = [new JetLever(port, 'Port'), new JetLever(stbd, 'Starboard')];
   levers.forEach((l, k) => { const t = document.createElement('span'); t.className = 'unit-tag'; t.textContent = k ? 'STBD' : 'PORT'; t.style.color = k ? D.K.stbd : D.K.port; lrow.appendChild(t); lrow.appendChild(nudged(l.c, 'side', `${k ? 'Starboard' : 'Port'} jet`, () => l.nudge(-1), () => l.nudge(1))); canvases.push(l); });
-  const linkB = lc.querySelector('b')!; linkB.style.cursor = 'pointer';
-  const relink = () => { levers[0].units = linked ? all : port; levers[1].units = linked ? all : stbd; linkB.textContent = linked ? 'LINKED' : 'SPLIT'; };
-  linkB.onclick = () => { linked = !linked; relink(); };
+  const linkB = headButton(lc, 'the levers move together, or each side on its own', () => { linked = !linked; relink(); });
+  const relink = () => { levers[0].units = linked ? all : port; levers[1].units = linked ? all : stbd; linkB.say(linked ? 'LINKED' : 'SPLIT'); };
   relink();
   // jet indicators
   const gc = cell('Nozzles · buckets', `${units.length} × WATERJET`, 'jetc');
@@ -905,18 +902,17 @@ export function buildJetStation(host: HTMLElement): Station {
   const hc = cell('Helm', 'TRANSIT', 'helm');
   const helm = new Helm(all, SHIP.pods[all[0]].jet!.nozzleMax); hc.appendChild(nudged(helm.c, 'ends', 'Nozzles 5°', () => helm.nudge(-5 * DEG), () => helm.nudge(5 * DEG), ['◀', '▶'], ['to port', 'to starboard'])); canvases.push(helm);
   const joy = new JetJoy(); joy.c.hidden = true; hc.appendChild(joy.c); canvases.push(joy);
-  const modeB = hc.querySelector('b')!; modeB.style.cursor = 'pointer';
+  const modeB = headButton(hc, 'levers and helm, or the joystick for the harbour', () => setMode(mode === 'joy' ? 'transit' : 'joy')); modeB.say('TRANSIT');
   const showMode = (m: typeof mode) => {
-    mode = m; modeB.textContent = m === 'joy' ? 'JOYSTICK' : 'TRANSIT'; hc.querySelector('span')!.textContent = m === 'joy' ? 'Joystick' : 'Helm';
+    mode = m; modeB.say(m === 'joy' ? 'JOYSTICK' : 'TRANSIT'); hc.querySelector('span')!.textContent = m === 'joy' ? 'Joystick' : 'Helm';
     helm.c.hidden = m === 'joy'; joy.c.hidden = m !== 'joy';
-    requestAnimationFrame(() => { helm.resize(); joy.resize(); });
+    requestAnimationFrame(() => { helm.resize(); joy.resize(); refreshSliders(); });
   };
   const setMode = (m: typeof mode) => {
     showMode(m);
     if (m === 'joy') { joy.fx = joy.fy = joy.nz = 0; } else { for (const l of levers) l.set(0); S.cmd.bt = 0; helm.set(0); }
     uiTick('detent');
   };
-  modeB.onclick = () => setMode(mode === 'joy' ? 'transit' : 'joy');
   // status: engines, cavitation, motions
   const sc = cell('Engines · comfort', '', 'status');
   const stat = document.createElement('div'); stat.className = 'stat'; sc.appendChild(stat);

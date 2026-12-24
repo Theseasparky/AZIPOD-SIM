@@ -8,6 +8,13 @@ const LAST = 'dpthr';
 
 export type Fit = 'row' | 'tight' | 'mini' | 'stack';
 
+/** The word at the right of a cell's heading as a button: LINKED, a press, SPLIT. `does`: what it is for. */
+export function headButton(cell: HTMLElement, does: string, press: () => void) {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'head'; b.onclick = press;
+  cell.querySelector(':scope > .tag > b')!.replaceWith(b);
+  return { say(word: string) { b.textContent = word; b.title = `${word}: ${does}`; b.setAttribute('aria-label', b.title); } };
+}
+
 export class Bench {
   readonly main = document.createElement('div');
   readonly more = document.createElement('div');

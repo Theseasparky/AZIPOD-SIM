@@ -70,31 +70,31 @@
 
   <nav class="mapbtns" aria-label="Chart and simulation">
     <div class="chiprow">
-    <button id="b-menu" class="mb" aria-label="Scenarios and settings">MENU</button>
+    <button id="b-menu" class="mb">MENU</button>
     <button id="b-install" class="mb on" hidden>INSTALL</button>
     <button id="b-pause" class="mb">PAUSE</button>
     <button id="b-speed" class="mb">1×</button>
     <button id="b-pred" class="mb on">PRED</button>
     <button id="b-view" class="mb">N-UP</button>
-    <button id="b-3d" class="mb" aria-label="Chart, split or 3D view">2D</button>
-    <button id="b-cam" class="mb" hidden aria-label="3D camera: bridge, port wing, starboard wing, chase">BRIDGE</button>
+    <button id="b-3d" class="mb">2D</button>
+    <button id="b-cam" class="mb" hidden>BRIDGE</button>
     <button id="b-follow" class="mb on" aria-pressed="true">FOLLOW</button>
     <button id="b-target" class="mb" hidden>TARGET</button>
     <span class="chips-more" id="chips-more">
     <button id="b-lines" class="mb" hidden>LINES</button>
     <button id="b-tugs" class="mb" hidden>TUGS</button>
-    <button id="b-anchor" class="mb" aria-label="Anchors and windlass">ANCHOR</button>
-    <button id="b-place" class="mb" aria-label="Place her anywhere on the chart">PLACE</button>
-    <button id="b-rewind" class="mb" aria-label="Rewind: back over the last three minutes">REWIND</button>
-    <button id="b-restart" class="mb" aria-label="Restart: back to the start of this scenario">RESTART</button>
+    <button id="b-anchor" class="mb">ANCHOR</button>
+    <button id="b-place" class="mb">PLACE</button>
+    <button id="b-rewind" class="mb">REWIND</button>
+    <button id="b-restart" class="mb">RESTART</button>
     <button id="b-help" class="mb sq" aria-haspopup="dialog">?</button>
     </span>
     <button id="b-own" class="mb" hidden>CUSTOM START · RESET</button>
-    <button id="b-bridge" class="mb" hidden aria-label="Bridges: clearance, air draft, call the tender">BRIDGES</button>
-    <button id="b-lock" class="mb" hidden aria-label="The lock: call the lock master, levels and signals">LOCK</button>
-    <button id="b-ais" class="mb" hidden aria-label="AIS targets">AIS</button>
-    <button id="b-dmg" class="mb" hidden aria-label="Damage control">DAMAGE</button>
-    <button id="b-coach" class="mb" hidden aria-label="Training guide: tips, steps and suggestions">COACH</button>
+    <button id="b-bridge" class="mb" hidden>BRIDGES</button>
+    <button id="b-lock" class="mb" hidden>LOCK</button>
+    <button id="b-ais" class="mb" hidden>AIS</button>
+    <button id="b-dmg" class="mb" hidden>DAMAGE</button>
+    <button id="b-coach" class="mb" hidden>COACH</button>
     <span class="zoom"><button id="b-zin" class="mb sq" aria-label="Zoom in" title="Zoom in">+</button><button id="b-zout" class="mb sq" aria-label="Zoom out" title="Zoom out">−</button></span>
     </div>
     <button id="b-more" class="mb" aria-expanded="false" aria-controls="chips-more">MORE</button>
@@ -105,7 +105,7 @@
   <div class="sr" id="advice" role="status"></div>
   <div class="sr" id="helm-announce" role="status"></div>
 
-  <aside class="legend" id="legend" hidden role="button" tabindex="0" aria-expanded="false"></aside>
+  <button class="legend" id="legend" type="button" hidden aria-expanded="false"></button>
 
   <div class="edit-bar" id="edit-bar" hidden role="toolbar" aria-label="Edit fenders and bollards">
     <span class="tag">Edit berth</span>
@@ -199,7 +199,7 @@
         <div class="btscale"><span id="bt-l">PORT</span><span id="bt-val">0</span><span id="bt-r">STBD</span></div>
       </div>
       <div class="ctl">
-        <button id="b-mode" class="cb" aria-label="Pod link: linked, independent or joystick">LINKED</button>
+        <button id="b-mode" class="cb">LINKED</button>
         <button id="b-zero" class="cb warn">ZERO</button>
       </div>
       <div class="ctl ctl2">
@@ -392,7 +392,7 @@
       <div id="validation"><p class="note">Computing…</p></div>
       </details>
       <details class="sec"><summary><h2>Sea trials <span class="sub">IMO MSC.137(76) limits apply to deep water</span></h2></summary>
-      <div class="tw"><table class="trials" id="trials"><tbody><tr><td>Computing…</td></tr></tbody></table></div>
+      <div class="tw" role="region" tabindex="0" aria-label="Table: sea trials"><table class="trials" id="trials"><tbody><tr><td>Computing…</td></tr></tbody></table></div>
       </details>
       <details class="sec"><summary><h2>Controls</h2></summary>
       <label class="chk"><input type="checkbox" id="s-keys" /> Single-key shortcuts: letters, digits and brackets work the bridge (Space, Esc and the arrows always do)</label>

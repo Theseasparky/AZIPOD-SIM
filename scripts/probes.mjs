@@ -1164,6 +1164,52 @@ probe('P5-03', 'waterjets linked: the other lever moves with the one that is wor
   await p.evaluate(() => document.activeElement.blur()); await p.keyboard.down('s'); await p.waitForTimeout(600); await p.keyboard.up('s'); const c = await now(); ok(c[0] < b[0] - 5 && c[1] === c[0], `${b} -> ${c}`);
 });
 
+// ---------------------------------------------------------------- P5-04: names, groups and states
+probe('P5-04a', 'every chip and console button is called by the word on it first, and the word follows its state', async open => {
+  const wrong = p => p.evaluate(() => [...document.querySelectorAll('.mapbtns .mb:not(.zoom .mb), .tray .cb, .tray .head')].filter(b => b.getClientRects().length && b.textContent.trim() && b.getAttribute('aria-label') && !b.getAttribute('aria-label').startsWith(b.textContent.trim())).map(b => `${b.textContent.trim()} is called ${b.getAttribute('aria-label')}`));
+  const p = await open('?scenario=quai27&ship=spirit'), name = id => p.getAttribute('#' + id, 'aria-label'); await p.waitForTimeout(400); ok(!(await wrong(p)).length, (await wrong(p)).join());
+  await p.click('#b-3d'); ok(/^SPLIT: .*view/.test(await name('b-3d')), await name('b-3d')); for (let i = 0; i < 4; i++) await p.click('#b-cam'); ok(/^PODS: 3D camera: .*pods/.test(await name('b-cam')), await name('b-cam')); await p.click('#b-3d'); await p.click('#b-3d');
+  await p.click('#b-pred'); ok(/^PRED\+IF: /.test(await name('b-pred')), await name('b-pred')); await p.click('#b-view'); ok(/^HEAD-UP: /.test(await name('b-view')), await name('b-view')); await p.click('#b-mode'); ok(/^INDEP: /.test(await name('b-mode')), await name('b-mode'));
+  await p.evaluate(() => { globalThis.__azb.S.rt.anchor(0, 'letgo'); }); await p.waitForFunction(() => /An anchor is down/.test(document.getElementById('b-anchor').getAttribute('aria-label')), null, { timeout: 5000 }); ok(!(await wrong(p)).length, (await wrong(p)).join());
+  for (const ship of ['ropax', 'hsc-cat', 'rotor-tug', 'my50']) { const q = await open(`?scenario=trials&ship=${ship}`); await q.waitForTimeout(300); ok(!(await wrong(q)).length, (await wrong(q)).join()); await q.context().close(); }
+});
+probe('P5-04b', 'lines and anchors: a named group each, what is on is pressed, and the focus stays where it was when the row changes', async open => {
+  const p = await open('?scenario=quai27&ship=spirit'); await p.evaluate(() => { const { S } = globalThis.__azb, t = S.berth.target; Object.assign(S.rt.state, { n: t.n, e: t.e, psi: t.psi * Math.PI / 180, u: 0, v: 0, r: 0 }); S.cmd.pods.forEach(q => { q.rpm = 0; }); S.rt.state.pods.forEach(q => { q.rpm = 0; }); });
+  await p.click('#b-lines'); const names = await p.evaluate(() => [...document.querySelectorAll('#lines [role=group]')].map(g => document.getElementById(g.getAttribute('aria-labelledby')).textContent)); ok(names.length >= 8 && new Set(names).size === names.length, names.join());
+  const one = names.find(n => !/SIDE|All/.test(n)), g = p.getByRole('group', { name: one, exact: true }); await g.getByRole('button', { name: 'SEND ASHORE' }).focus(); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
+  ok(await p.evaluate(() => document.activeElement.closest('.lrow')?.querySelector('.nm').textContent) === one, `the focus went to ${await at(p)}`);
+  await p.waitForFunction(n => globalThis.__azb.S.rt.lines.some(l => l.name === n && l.state === 'fast'), one, { timeout: 40000 }).catch(() => {}); if (await p.evaluate(n => globalThis.__azb.S.rt.lines.some(l => l.name === n && l.state === 'fast'), one)) {
+    await p.waitForTimeout(300); await g.getByRole('button', { name: 'BRAKE' }).focus(); await p.keyboard.press('Enter'); await p.waitForTimeout(200); ok(await g.getByRole('button', { name: 'BRAKE', pressed: true }).count() === 1 && await p.evaluate(() => document.activeElement.textContent) === 'BRAKE', 'BRAKE is not pressed, or the focus is gone');
+  } else throw new Error('the line never came fast');
+  await p.click('#b-anchor'); const a = p.getByRole('group', { name: /BOW/ }).first(); ok(await a.count() === 1, 'no anchor group'); await a.getByRole('button', { name: 'LET GO' }).focus(); await p.keyboard.press('Enter'); await p.waitForTimeout(400); ok(await a.getByRole('button', { name: 'LET GO', pressed: true }).count() === 1, 'LET GO is not pressed');
+});
+probe('P5-04c', 'one panel at a time; its chip says so and is lit; Esc shuts it and the focus goes back to the chip', async open => {
+  const p = await open('?scenario=miami-tstage&ship=spirit'); await p.waitForTimeout(500);
+  const up = () => p.evaluate(() => [...document.querySelectorAll('.panel')].filter(x => !x.hidden).map(x => x.id).join()), chips = () => p.evaluate(() => [...document.querySelectorAll('.mapbtns [aria-expanded=true]')].map(b => b.id).join());
+  const all = await p.evaluate(() => [...document.querySelectorAll('.mapbtns [aria-controls^=p-]')].filter(b => b.getClientRects().length).map(b => [b.id, b.getAttribute('aria-controls')])); ok(all.length >= 4, JSON.stringify(all));
+  for (const [chip, panel] of all) { await p.waitForTimeout(chip === 'b-rewind' ? 1200 : 0); await p.click('#' + chip); ok(await up() === panel && await chips() === chip, `${chip}: ${await up()} | ${await chips()}`); }
+  await p.keyboard.press('Escape'); ok(await up() === '' && await chips() === '', 'Esc after the mouse');
+  for (const [chip, panel] of all) {
+    await p.focus('#' + chip); await p.keyboard.press('Enter'); ok(await up() === panel, `${chip} from the keyboard: ${await up()}`); ok(await p.evaluate(id => document.getElementById(id).contains(document.activeElement), panel), `${chip}: the focus is on ${await at(p)}`);
+    await p.keyboard.press('Tab'); await p.keyboard.press('Escape'); ok(await up() === '' && await at(p) === chip, `${chip}: after Esc ${await up()} | ${await at(p)}`);
+  }
+  await p.focus('#b-anchor'); await p.keyboard.press('Enter'); await p.focus('#p-anchor [data-close]'); await p.keyboard.press('Enter'); await p.waitForTimeout(100); ok(await up() === '' && await at(p) === 'b-anchor', `× leaves the focus on ${await at(p)}`);
+  // on a phone the chip is behind MORE again by then
+  const q = await open('?scenario=quai27&ship=spirit', { vp: PHONE }); await q.focus('#b-more'); await q.keyboard.press('Enter'); await q.focus('#b-anchor'); await q.keyboard.press('Enter'); ok(await q.isVisible('#p-anchor'), 'no panel on the phone'); await q.keyboard.press('Escape'); ok(!await q.isVisible('#p-anchor') && await at(q) === 'b-more', `phone: ${await at(q)}`);
+});
+probe('P5-04d', 'the legend, LINKED and TRANSIT are buttons: Tab and Enter work them', async open => {
+  const p = await open('?scenario=trials&ship=ropax'); await p.click('#b-pred'); await p.waitForFunction(() => !document.getElementById('legend').hidden, null, { timeout: 15000 }); ok(await p.evaluate(() => document.getElementById('legend').tagName) === 'BUTTON', 'not a button');
+  const ex = () => p.getAttribute('#legend', 'aria-expanded'), e0 = await ex(); await p.focus('#legend'); await p.keyboard.press('Enter'); await p.waitForTimeout(200); ok(await ex() !== e0, 'Enter'); await p.keyboard.press('Space'); await p.waitForTimeout(200); ok(await ex() === e0 && !await p.evaluate(() => globalThis.__azb.S.paused), `Space: ${e0} → ${await ex()}, focus on ${await at(p)}, paused ${await p.evaluate(() => globalThis.__azb.S.paused)}`);
+  const l = p.getByRole('button', { name: /^LINKED/ }); await l.focus(); await p.keyboard.press('Enter'); ok(await p.getByRole('button', { name: /^SPLIT/ }).count() === 1, 'SPLIT'); await p.focus('.tray .lev'); await p.keyboard.press('PageUp'); const pi = await p.evaluate(() => globalThis.__azb.S.cmd.pods.map(q => q.pitch)); ok(pi[0] - pi[1] > 0.2, pi.join());
+  const q = await open('?scenario=trials&ship=hsc-cat'); await q.getByRole('button', { name: /^TRANSIT/ }).focus(); await q.keyboard.press('Enter'); await q.waitForTimeout(500); ok(await q.getByRole('button', { name: /^JOYSTICK/ }).count() === 1 && await q.getByRole('slider', { name: 'Joystick' }).count() === 1, 'no joystick');
+});
+probe('P5-04e', 'the tables of the pilot card, the trials and the validation: every column has a name, and one that scrolls can be reached', async open => {
+  const p = await open('?scenario=trials&ship=spirit'); await p.click('#b-menu'); await p.click('.tabs [data-tab=settings]'); await p.evaluate(() => document.querySelectorAll('#pane-settings details').forEach(d => { d.open = true; }));
+  await p.waitForFunction(() => document.querySelector('.ptable') && document.querySelector('#validation .trials') && document.querySelector('#trials thead'), null, { timeout: 50000 });
+  const bad = await p.evaluate(() => [...document.querySelectorAll('.ptable, .trials')].flatMap(t => { const h = [...t.rows[0].cells], n = Math.max(...[...t.rows].map(r => r.cells.length)); return h.length === n && h.every(c => c.tagName === 'TH' && c.scope === 'col' && c.textContent.trim()) ? [] : [t.rows[0].innerText]; })); ok(!bad.length, bad.join(' | '));
+  const tw = await p.evaluate(() => [...document.querySelectorAll('.tw')].filter(t => !(t.tabIndex === 0 && t.getAttribute('role') === 'region' && t.getAttribute('aria-label'))).length); ok(!tw, `${tw} without a name`);
+});
+
 // ---------------------------------------------------------------- run them, a few pages at a time
 const only = process.env.ONLY?.split(','), list = probes.filter(p => !only || only.some(o => p.id.startsWith(o)));
 let failed = 0, next = 0; const lines = [];

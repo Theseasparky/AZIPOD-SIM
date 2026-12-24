@@ -17,6 +17,7 @@ import { askOpen, askPlace } from './ui/suit';
 import { consoleUp, helpOpen, initHelp, nameChip, nameChips, openHelp, tickHints } from './ui/help';
 import { cancelReplay, clearTape, initReplay, openReplay, record, rewind } from './ui/replay';
 import { drawGoal, hideGoal, initGoal, showGoal } from './ui/goal';
+import { initPanels, openPanel, refill, shutPanel, syncPanels } from './ui/panels';
 import { across, actual, ahead, along, asSlider, lever, refreshSliders, sayValue, turned } from './ui/slider';
 import { EASY, setWelcomeSkipped, showWelcome, welcomeOpen, welcomeSkipped } from './ui/welcome';
 import { drawDamagePlan, renderDamage } from './ui/dmgpanel';
@@ -143,7 +144,7 @@ function loadScenario(sc: Scenario, at?: { n: number; e: number; psi: number; kn
   S.pred.tracks = [];
   S.quay.forEach(q => { q.d = Infinity; q.rate = 0; });
   $('b-lines').hidden = !S.rt.lines.length; $('b-tugs').hidden = !S.rt.tugs.length;     // a tug as own ship does not call tugs
-  onlyPanel(null);
+  openPanel(null);
   initLockPanel(); initBridgePanel();
   resetGuide();
   ($('bt') as HTMLInputElement).value = '0';
@@ -460,15 +461,15 @@ function updateLegend() {
   if (rt.sq > 0.15) fx.push(`Squat ${rt.sq.toFixed(2)} m, UKC ${Math.max(0, rt.ukc).toFixed(2)} m`);
   if (rt.nearCritical) fx.push(`Approaching critical speed for this depth: ${Math.round(rt.fnh * 100)} %`);
   const shown = S.pred.mode ? S.pred.tracks.filter(t => t.alt === 'current' || (S.pred.mode === 2 && S.pred.alts.has(t.alt))) : [];
-  const row = (t: Track) => { const o = D.trackOutcome(t); return `<div class="row"><span class="sw" style="background:${D.altColor(t.alt)}"></span><span class="nm">${D.ALT_SHORT[t.alt]}</span><span class="oc${o.bad ? ' bad' : ''}">${o.text}</span></div>`; };
+  const row = (t: Track) => { const o = D.trackOutcome(t); return `<span class="row"><span class="sw" style="background:${D.altColor(t.alt)}"></span><span class="nm">${D.ALT_SHORT[t.alt]}</span><span class="oc${o.bad ? ' bad' : ''}">${o.text}</span></span>`; };
   if (legendOpen) {
-    if (S.pred.mode) { rows.push(`<div class="hd">Prediction ${S.pred.count} × ${S.pred.interval} s, ${S.pred.source === 'onboard' ? 'onboard' : 'ideal'} ▴</div>`); shown.forEach(t => rows.push(row(t))); }
-    if (fx.length) rows.push(`<div class="hd">Effects</div>` + fx.map(t => `<div class="row"><span class="oc">${t}</span></div>`).join(''));
-  } else if (shown.length || fx.length) {
-    // collapsed: the as-set track plus anything that ends badly
+    if (S.pred.mode) { rows.push(`<span class="hd">Prediction ${S.pred.count} × ${S.pred.interval} s, ${S.pred.source === 'onboard' ? 'onboard' : 'ideal'} <i aria-hidden="true">▴</i></span>`); shown.forEach(t => rows.push(row(t))); }
+    if (fx.length) rows.push(`<span class="hd">Effects</span>` + fx.map(t => `<span class="row"><span class="oc">${t}</span></span>`).join(''));
+  } else if (S.pred.mode || fx.length) {
+    // collapsed: the as-set track plus anything that ends badly. Up before the first track is worked out too, or the focus would fall off it
     const bad = shown.filter(t => t.alt !== 'current' && D.trackOutcome(t).bad).length;
     const cur = shown.find(t => t.alt === 'current');
-    rows.push(`<div class="hd">Prediction ${S.pred.interval} s${bad ? `, ${bad} what-if ⚠` : ''}${fx.length ? `, ${fx.length} effect${fx.length > 1 ? 's' : ''}` : ''} ▾</div>`);
+    rows.push(`<span class="hd">Prediction ${S.pred.interval} s${bad ? `, ${bad} what-if ⚠` : ''}${fx.length ? `, ${fx.length} effect${fx.length > 1 ? 's' : ''}` : ''} <i aria-hidden="true">▾</i></span>`);
     if (cur) rows.push(row(cur));
   }
   const html = rows.join('');
@@ -824,20 +825,22 @@ function buildLines() {
   linesSig = rt.lines.map(l => l.state + l.mode + l.name).join();
   const rig = rt.linesRigged, fastOn = (sd: -1 | 1) => rt.lines.some(l => l.state === 'fast' && lineSide(l) === sd);
   // side: one side or both; a side with lines fast cannot be given up
-  const sideRow = rt.lines.length ? `<div class="lrow"><span class="nm">SIDE</span><span class="t">${rig === 0 ? 'both sides rigged' : 'rig the lines on'}</span>
+  const sideRow = rt.lines.length ? `<div class="lrow" role="group" aria-labelledby="ln-side"><span class="nm" id="ln-side">SIDE</span><span class="t">${rig === 0 ? 'both sides rigged' : 'rig the lines on'}</span>
       <div class="btns">${([[-1, 'PORT'], [1, 'STBD'], [0, 'BOTH']] as const).map(([v, lab]) => {
         const blocked = v !== 0 && fastOn(-v as -1 | 1);
         return `<button data-side="${v}" aria-pressed="${rig === v}"${blocked && rig !== v ? ' disabled' : ''}>${lab}</button>`;
       }).join('')}</div></div>` : '';
   // the whole side at once (or both sides): all ashore, every winch the same way, all let go
   const groups = (rig === 0 ? [[-1, 'All port lines'], [1, 'All starboard lines'], [0, 'All lines, both sides']] : [[rig, 'All lines']]) as [-1 | 0 | 1, string][];
-  const allRows = rt.lines.length ? groups.map(([sd, lab]) => `<div class="lrow all"><span class="nm">${lab}</span><span class="t"></span>
-      <div class="btns"><button data-all="${sd}" data-m="pass">ALL ASHORE</button>${rig !== 0 || sd === 0 ? MODES.map(([m, t]) => `<button data-all="${sd}" data-m="${m}">${t}</button>`).join('') : ''}<button data-all="${sd}" data-m="go">LET GO ALL</button></div></div>`).join('') : '';
-  box.innerHTML = sideRow + allRows + rt.lines.map((l, i) => `
-    <div class="lrow"><span class="nm">${l.name}</span><span class="t" id="lt-${i}">${l.state.toUpperCase()}</span>
+  // pressed: every line of that side that is fast is worked that way
+  const allIn = (sd: number, m: WinchMode) => { const ls = rt.lines.filter(l => l.state === 'fast' && (!sd || lineSide(l) === sd)); return ls.length > 0 && ls.every(l => l.mode === m); };
+  const allRows = rt.lines.length ? groups.map(([sd, lab]) => `<div class="lrow all" role="group" aria-labelledby="ln-all${sd}"><span class="nm" id="ln-all${sd}">${lab}</span><span class="t"></span>
+      <div class="btns"><button data-all="${sd}" data-m="pass">ALL ASHORE</button>${rig !== 0 || sd === 0 ? MODES.map(([m, t]) => `<button data-all="${sd}" data-m="${m}" aria-pressed="${allIn(sd, m)}">${t}</button>`).join('') : ''}<button data-all="${sd}" data-m="go">LET GO ALL</button></div></div>`).join('') : '';
+  refill(box, sideRow + allRows + rt.lines.map((l, i) => `
+    <div class="lrow" role="group" aria-labelledby="ln-${i}" aria-describedby="lt-${i}"><span class="nm" id="ln-${i}">${l.name}</span><span class="t" id="lt-${i}">${l.state.toUpperCase()}</span>
       <div class="btns">${l.state === 'fast'
         ? MODES.map(([m, lab]) => `<button data-l="${i}" data-m="${m}" aria-pressed="${l.mode === m}">${lab}</button>`).join('') + `<button data-l="${i}" data-m="go">LET GO</button>`
-        : `<button data-l="${i}" data-m="pass">${l.state === 'parted' ? 'SEND NEW LINE' : 'SEND ASHORE'}</button>`}</div></div>`).join('');
+        : `<button data-l="${i}" data-m="pass">${l.state === 'parted' ? 'SEND NEW LINE' : 'SEND ASHORE'}</button>`}</div></div>`).join(''));
   const l0 = rt.lines[0];
   if (l0) $('lines-hint').textContent = `${byHand(SHIP.L) ? `Hand the lines over within ${LINE.toss} m of a cleat.` : `Lines go ashore when the fairlead is within ${Math.round(l0.reach ?? LINE.reach)} m of a bollard.`} AUTO-T takes them up gently and keeps a light pull, HEAVE stalls at ${linePull(l0, LINE.stall * (l0.pull ?? 1))}, the brake renders above ${linePull(l0, LINE.brake * (l0.k ?? 1))}, lines part at ${linePull(l0, lineMBL(l0))}.`;
   box.querySelectorAll<HTMLButtonElement>('button[data-side]').forEach(b => b.onclick = () => {
@@ -887,14 +890,14 @@ let anchorSig = '';
 function buildAnchors() {
   const box = $('anchors'), rt = S.rt;
   const orders: [string, string][] = [['letgo', 'LET GO'], ['walk', 'WALK OUT'], ['brake', 'HOLD'], ['heave', 'HEAVE']];
-  box.innerHTML = rt.anchors.map((a, i) => `<div class="lrow"><span class="nm">${a.name}</span><span class="t" id="an-${i}"></span>
-    <div class="btns">${orders.map(([m, t]) => `<button data-a="${i}" data-m="${m}" aria-pressed="false">${t}</button>`).join('')}</div></div>`).join('');
+  refill(box, rt.anchors.map((a, i) => `<div class="lrow" role="group" aria-labelledby="as-${i}" aria-describedby="an-${i}"><span class="nm" id="as-${i}">${a.name}</span><span class="t" id="an-${i}"></span>
+    <div class="btns">${orders.map(([m, t]) => `<button data-a="${i}" data-m="${m}" aria-pressed="false">${t}</button>`).join('')}</div></div>`).join(''));
   box.querySelectorAll<HTMLButtonElement>('button').forEach(b => (b.onclick = () => { S.rt.anchor(+b.dataset.a!, b.dataset.m as 'letgo'); uiTick('step'); anchorSig = ''; updateAnchorPanel(); }));
   anchorSig = '';
 }
 function updateAnchorPanel() {
   const rt = S.rt, on = rt.anchors.some(a => a.state === 'down');
-  $('b-anchor').classList.toggle('on', on);
+  $('b-anchor').classList.toggle('on', on); nameChip('b-anchor');
   if ($('p-anchor').hidden) return;
   if (!document.getElementById('an-0')) buildAnchors();
   rt.anchors.forEach((a, i) => {
@@ -911,7 +914,7 @@ function updateAnchorPanel() {
     $('anchors').querySelectorAll<HTMLButtonElement>('button').forEach(b => { const a = rt.anchors[+b.dataset.a!]; b.setAttribute('aria-pressed', String(a.state === 'down' && a.mode === b.dataset.m)); });
   }
 }
-$('b-anchor').onclick = () => { onlyPanel('p-anchor'); buildAnchors(); updateAnchorPanel(); };
+$('b-anchor').onclick = () => { openPanel('p-anchor'); buildAnchors(); updateAnchorPanel(); };
 function placePanels() {
   for (const id of ['p-lines', 'p-tugs', 'p-dmg', 'p-lock', 'p-bridge', 'p-coach', 'p-anchor', 'p-replay']) {
     const el = $(id);
@@ -923,16 +926,10 @@ function placePanels() {
     el.style.maxHeight = `${Math.max(side && !coach ? Math.min(140, room - D.LAY.hudBottom) : 140, room - (coach && innerHeight <= 520 ? 0 : D.LAY.chipsBottom))}px`;
   }
 }
-/** One panel at a time: shows this one, or shuts it if it is the one open; null shuts whatever is. */
-function onlyPanel(id: string | null) {
-  if (id !== 'p-replay') cancelReplay();
-  for (const p of document.querySelectorAll<HTMLElement>('.panel')) p.hidden = p.id !== id || !p.hidden;
-  placePanels();
-}
-document.querySelectorAll<HTMLButtonElement>('[data-close]').forEach(b => (b.onclick = () => ($(b.dataset.close!).hidden = true)));
-$('b-lines').onclick = () => { onlyPanel('p-lines'); buildLines(); };
-$('b-bridge').onclick = () => { onlyPanel('p-bridge'); updateBridgePanel(true); };
-$('b-lock').onclick = () => { onlyPanel('p-lock'); updateLockPanel(true); };
+initPanels({ place: placePanels, leaving: next => { if (next !== 'p-replay') cancelReplay(); } });
+$('b-lines').onclick = () => { openPanel('p-lines'); buildLines(); };
+$('b-bridge').onclick = () => { openPanel('p-bridge'); updateBridgePanel(true); };
+$('b-lock').onclick = () => { openPanel('p-lock'); updateLockPanel(true); };
 // ---------------------------------------------------------------- random traffic and the AIS card
 /** (Re)draw the random traffic for this scenario round own ship; scripted scenario traffic stays. */
 function setRandomTraffic(rebuild3d = true) {
@@ -948,8 +945,7 @@ function setRandomTraffic(rebuild3d = true) {
 function syncAis() {
   const any = S.rt.traffic.some(t => !t.setup.moored);
   $('b-ais').hidden = !any;
-  $('b-ais').classList.toggle('on', S.traffic.open);
-  $('ais').hidden = !any || !S.traffic.open;
+  $('ais').hidden = !any || !S.traffic.open; syncPanels();
 }
 $('b-ais').onclick = () => { S.traffic.open = !S.traffic.open; syncAis(); uiTick('detent'); };
 const aisMap = new AisMap($('ais-map') as HTMLCanvasElement, $('ais-info'), $('ais-rng'));
@@ -969,7 +965,7 @@ let editMode: AnyEdit | null = null;
 function setEdit(m: AnyEdit | null) {
   if (m) closeStartPick();
   const was = editMode; editMode = m; D.setEditing(!!m);
-  if (m) onlyPanel(null);   // the chart clear to tap on
+  if (m) openPanel(null);   // the chart clear to tap on
   $('edit-bar').hidden = !m;
   document.querySelectorAll<HTMLButtonElement>('[data-em]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.em === m)));
   if (m) $('edit-hint').textContent = m === 'remove' ? 'Tap a bollard or fender (on the quay or on her side) to take it away.'
@@ -1004,7 +1000,7 @@ function openStartPick() {
   $('start-bar').hidden = false; $('st-clear').hidden = !savedStart(S.sc);
   if (S.disp.view === '3d') set3d('split');               // the chart, to tap on
   pause.add('place'); S.view.follow = false; syncButtons();
-  onlyPanel(null);
+  openPanel(null);
   startHint();
 }
 function closeStartPick() {
@@ -1077,7 +1073,7 @@ initBerthPicker({
 
 // ---------------------------------------------------------------- damage control
 let lostShown = false;
-$('b-dmg').onclick = () => { onlyPanel('p-dmg'); updateDamage(); };
+$('b-dmg').onclick = () => { openPanel('p-dmg'); updateDamage(); };
 function updateDamage() {
   const d = S.rt.damage;
   $('b-dmg').hidden = !S.rt.damageOn || !d.any;
@@ -1089,7 +1085,7 @@ function updateDamage() {
     $('p-dmg').hidden = false; placePanels();
   }
 }
-$('b-tugs').onclick = () => { onlyPanel('p-tugs'); };
+$('b-tugs').onclick = () => { openPanel('p-tugs'); };
 
 // ---------------------------------------------------------------- map gestures
 const ptrs = new Map<number, { x: number; y: number }>();
@@ -1167,7 +1163,7 @@ function syncButtons() {
   $('b-cam').textContent = CAMS.find(c => c[0] === S.disp.cam)?.[1] ?? 'BRIDGE';
   // the button is the player's own hold; while she is being placed there is nothing for it to do
   tog('b-pause', pause.has('user') || pause.has('place') || pause.has('replay'));
-  ($('b-pause') as HTMLButtonElement).disabled = pause.has('place') || pause.has('replay'); tog('b-rewind', pause.has('replay'));
+  ($('b-pause') as HTMLButtonElement).disabled = pause.has('place') || pause.has('replay');
   showSpeed();
   $('b-hdg').setAttribute('aria-pressed', String(S.rt?.dp.hdgHold ?? false));
   $('b-pos').setAttribute('aria-pressed', String(S.rt?.dp.posHold ?? false));
@@ -1194,7 +1190,7 @@ const restart = () => { void openScenario(S.sc, { pick: false }); };
 $('b-restart').onclick = restart;
 $('b-rewind').onclick = openReplay;
 initHelp({ rows: () => station?.rows ?? POD_ROWS, changed: () => syncButtons() });
-initReplay({ console: () => station?.save?.() ?? null, restored: onRewound, opened: () => { onlyPanel(null); syncButtons(); }, closed: syncButtons });
+initReplay({ console: () => station?.save?.() ?? null, restored: onRewound, opened: () => { openPanel(null); syncButtons(); }, closed: syncButtons });
 let askedAt = -Infinity;
 /** The key sits among the keys that steer: with a run worth keeping behind her, a slip only asks. */
 function restartKey() {
@@ -1230,9 +1226,8 @@ const toggleHud = () => { S.disp.hudOpen = !S.disp.hudOpen; showHud(); requestAn
 initChips();
 initFold(relayout);
 /** A box that acts as a button: Enter and Space press it, as they would a real one. */
-const pressable = (el: HTMLElement, fn: () => void) => { el.onclick = fn; el.onkeydown = e => { if (e.target === el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (!e.repeat) fn(); } }; };
 hudEl.onclick = toggleHud;                                 // anywhere on the readouts, and with a key on their button
-pressable($('legend'), () => { legendOpen = !legendOpen; updateLegend(); });
+$('legend').onclick = () => { legendOpen = !legendOpen; updateLegend(); };
 const sheet = $<HTMLDialogElement>('sheet');
 $('b-menu').onclick = () => {
   if (sheet.open) return;
@@ -1281,7 +1276,7 @@ function closeTopmost() {
   if (welcomeOpen()) return;                              // it closes itself, for those who have read it before
   if (!sheet.hidden) dismissSheet();
   else if (startPick.on) closeStartPick();
-  else document.querySelector<HTMLElement>('.panel:not([hidden]) [data-close]')?.click();
+  else shutPanel();
 }
 const setSpeed = (i: number) => { S.speedIdx = Math.max(0, Math.min(SPEEDS.length - 1, i)); syncButtons(); };
 /** Keys that do one thing at a press, however long they are held. */
@@ -1675,7 +1670,7 @@ function frame(now: number) {
   else { for (const d of dials) d.draw(); for (const l of levers) l.draw(); }
   slowT -= dtReal; sayT -= dtReal;
   if (sayT <= 0) { sayT = 0.5; refreshSliders(); }
-  if (slowT <= 0) { slowT = 0.1; updateEnd(); updateHud(); drawGoal(); tickHints(CAPTURE || modalOpen() || !!editMode || exerciseOn() || ff.left > 0); updateLinesPanel(); updateTugsPanel(); updateAnchorPanel(); updateLockPanel(); updateBridgePanel(); updateGuide(); updateDamage(); if (S.rt.traffic.length) computeAis(); }
+  if (slowT <= 0) { slowT = 0.1; updateEnd(); updateHud(); syncPanels(); drawGoal(); tickHints(CAPTURE || modalOpen() || !!editMode || exerciseOn() || ff.left > 0); updateLinesPanel(); updateTugsPanel(); updateAnchorPanel(); updateLockPanel(); updateBridgePanel(); updateGuide(); updateDamage(); if (S.rt.traffic.length) computeAis(); }
   if (S.rt.traffic.length && !$('ais').hidden && $('ais-head').getAttribute('aria-expanded') === 'true') aisMap.draw();
   // adaptive resolution: if frames run long for 2 s, render at a lower pixel density
   frameEma += (performance.now() - t0 - frameEma) * 0.05;
@@ -1759,7 +1754,7 @@ if (qGuide) {
 }
 initGuide({
   placePanels,
-  closeOthers: () => { onlyPanel(null); },
+  closeOthers: () => { openPanel(null); },
   openMenu: () => { if (sheet.hidden) $('b-menu').click(); },
   startExercise,
 });

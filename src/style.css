@@ -41,7 +41,7 @@ button, summary, input[type=checkbox] { touch-action: manipulation; }
 @media (hover: hover) {
   .mb:hover, .cb:hover, .x:hover, .rev:hover, .lrow .btns button:hover, .seg button:hover, .chips button:hover, .ais-rng:hover, .ais-fold:hover { background: var(--color-paper-4); }
 }
-.mb.on, .mb[aria-pressed="true"], .cb[aria-pressed="true"], .cb.on, .rev[aria-pressed="true"],
+.mb.on, .mb[aria-pressed="true"], .mb[aria-expanded="true"], .cb[aria-pressed="true"], .cb.on, .rev[aria-pressed="true"],
 .lrow .btns button[aria-pressed="true"], .seg button[aria-pressed="true"], .chips button[aria-pressed="true"],
 .st-gen .dpmode .cb.on, .st-gen .dpref .cb.on {
   color: var(--color-accent); box-shadow: inset 0 0 0 var(--rule-hair) var(--color-accent);
@@ -53,7 +53,7 @@ button:disabled, .seg button:disabled, .coach-list .cb:disabled { opacity: 0.55;
 button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 /* over the pale day chart the ring would have the luminance of the chart, so the chart buttons put a dark halo under it */
 .mb:focus-visible { box-shadow: inset 0 0 0 var(--rule-hair) var(--color-rule-2), 0 0 0 5px var(--color-halo); }
-.mb.on:focus-visible, .mb[aria-pressed="true"]:focus-visible { box-shadow: inset 0 0 0 var(--rule-hair) var(--color-accent), 0 0 0 5px var(--color-halo); }
+.mb.on:focus-visible, .mb[aria-pressed="true"]:focus-visible, .mb[aria-expanded="true"]:focus-visible { box-shadow: inset 0 0 0 var(--rule-hair) var(--color-accent), 0 0 0 5px var(--color-halo); }
 
 /* ---------- readouts: a ledger of figures with their units, over the chart ---------- */
 .hud {
@@ -217,9 +217,10 @@ input[type=range] { width: 100%; accent-color: var(--color-accent); touch-action
 .legend {
   position: absolute; z-index: var(--z-raised); left: var(--gutL); max-width: min(330px, calc(100% - 120px));
   background: var(--ticks), var(--color-paper-2); padding: var(--space-xs) 10px;
-  font-size: var(--text-xs); line-height: 1.5; display: flex; flex-direction: column; gap: 1px;
-  pointer-events: auto; cursor: pointer;
+  font: inherit; font-size: var(--text-xs); line-height: 1.5; display: flex; flex-direction: column; gap: 1px;
+  pointer-events: auto; cursor: pointer; border: 0; text-align: left; color: inherit;
 }
+.legend i { font-style: normal; }
 .legend .row { display: flex; gap: 6px; align-items: baseline; }
 .legend .sw { width: 14px; height: 3px; flex: none; border-radius: 2px; align-self: center; }
 .legend .nm { color: var(--color-ink); font-weight: 400; white-space: nowrap; }
@@ -390,7 +391,8 @@ select.pick { min-width: 0; width: 100%; height: 36px; padding: 0 10px; font-siz
 .trials { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
 .trials td { padding: var(--space-xs) 6px; border-bottom: var(--rule-hair) solid var(--color-rule); vertical-align: top; }
 .trials td.v { white-space: nowrap; font-weight: 400; }
-.trials td.n { color: var(--color-muted); font-size: var(--text-xs); }
+.trials th { padding: var(--space-xs) 6px; border-bottom: var(--rule-hair) solid var(--color-rule); text-align: left; font-weight: 400; }
+.trials td.n, .trials th { color: var(--color-muted); font-size: var(--text-xs); }
 .trials .pass { color: var(--color-stbd); font-weight: 400; }
 .trials .fail { color: var(--color-warn); font-weight: 400; }
 .tw { overflow-x: auto; }
@@ -571,6 +573,10 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
 .st-gen .cell { background: var(--ticks); padding: var(--space-xs) 10px; display: flex; flex-direction: column; gap: var(--space-2xs); align-items: center; flex: none; }
 .st-gen .cell > .tag { align-self: stretch; display: flex; justify-content: space-between; gap: 10px; font-size: var(--text-2xs); color: var(--color-muted); }
 .st-gen .cell > .tag b { color: var(--color-ink); font-weight: 400; }
+.st-gen .cell > .tag .head { position: relative; padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; text-transform: inherit; color: var(--color-ink); text-decoration: underline; text-decoration-color: var(--color-rule-2); text-underline-offset: 3px; cursor: pointer; }
+.st-gen .cell > .tag .head:hover { text-decoration-color: currentColor; }
+/* most of the reach is upwards: a lever at full ahead is close below */
+.st-gen .cell > .tag .head::after { content: ''; position: absolute; inset: -20px -8px -8px; }
 .st-gen .cell > .tag b.warn { color: var(--color-warn); }
 .st-gen .btns > .tag { display: none; }
 .st-gen .row { display: flex; gap: 6px; align-items: center; }
@@ -649,7 +655,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
 .compact.stack { --stH: clamp(112px, 17vh, 160px); grid-auto-flow: row; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-columns: auto; justify-content: stretch; }
 .compact.stack > .cell { width: auto; min-width: 0; align-items: stretch; }
 .compact > .cell > .tag > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.compact > .cell > .tag > b { flex: 0 1 auto; }
+.compact > .cell > .tag > :is(b, .head) { flex: 0 1 auto; }
 .compact > .cell > .tag > span { flex: 1 0 auto; }
 .stack > .cell > .row { justify-content: center; }
 .stack > .cell > canvas { align-self: center; }

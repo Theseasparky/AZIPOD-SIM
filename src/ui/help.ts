@@ -21,7 +21,7 @@ const CHIPS: Record<string, [does: string, key?: string]> = {
   'b-pred': ['shows where she will be. Cycles off, track, what-if', 'P'],
   'b-view': ['turns the chart: north up, or her heading up', 'H'],
   'b-3d': ['chart, split screen or 3D view', 'V'],
-  'b-cam': ['3D camera: bridge, port wing, starboard wing, chase', 'C'],
+  'b-cam': ['3D camera: bridge, port wing, starboard wing, chase, pods', 'C'],
   'b-follow': ['keeps the chart on her', 'F'],
   'b-target': ['shows the berth to make for'],
   'b-lines': ['mooring lines and their winches'],
@@ -46,8 +46,10 @@ const CONSOLE: Record<string, [does: string, key?: string]> = {
   'b-hdg': ['the joystick keeps her heading'],
   'b-pos': ['the joystick keeps her in place'],
 };
+/** What a chip is lit for, where its word does not say it. */
+const LIT: Record<string, () => string> = { 'b-anchor': () => (S.rt?.anchors.some(a => a.state === 'down') ? 'An anchor is down' : '') };
 /** Its word, what it does and its key: the same for the eye (the tooltip) and the ear. `more` is said last. */
-export function nameChip(id: string, more = '') {
+export function nameChip(id: string, more = LIT[id]?.() ?? '') {
   const [does, key] = CHIPS[id] ?? CONSOLE[id], b = $(id), k = key && (hers(key) ? `Shift+${key}` : key);
   const say = `${b.textContent!.trim()}: ${does}${more ? `. ${more}` : ''}${k ? ` (${k})` : ''}`;
   if (b.title === say) return;
