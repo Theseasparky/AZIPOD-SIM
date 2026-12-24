@@ -14,7 +14,7 @@ const server = createServer((req, res) => {
   let p = decodeURIComponent((req.url || '/').split('?')[0]); if (p.endsWith('/')) p += 'index.html';
   const f = join(DIST, p);
   if (!f.startsWith(DIST) || !existsSync(f) || !statSync(f).isFile()) { res.writeHead(404).end(); return; }
-  res.writeHead(200, { 'content-type': TYPES[extname(f)] ?? 'application/octet-stream' }); res.end(readFileSync(f));
+  const b = readFileSync(f); res.writeHead(200, { 'content-type': TYPES[extname(f)] ?? 'application/octet-stream', 'content-length': b.length }); res.end(b);
 }).listen(0, '127.0.0.1');
 await new Promise(r => server.once('listening', r));
 const base = process.env.BASE_URL ?? `http://127.0.0.1:${server.address().port}/`;
@@ -913,6 +913,21 @@ probe('P4-08', 'a link brings its weather, through a restart too, and leaves wha
   const kept = await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('azb-settings')); return [s.ship, s.disp.palette, s.disp.cam, JSON.parse(localStorage.getItem('azb-guide')).on, localStorage.getItem('azb-last')].join(); }); ok(kept === 'kcs,day,chase,false,', kept);
   await p.evaluate(() => { globalThis.copied = null; Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { globalThis.copied = t; } } }); document.getElementById('b-link').click(); }); const url = await p.evaluate(() => globalThis.copied); ok(new URL(url).search === '?scenario=canal&ship=lady&wind=22@200&current=1.5@090', url);
   await goTo(p, 'Trials'); ok(await w() !== '22@200 1.5@90', 'the next place has its own weather');
+});
+
+// ---------------------------------------------------------------- P4-09: loading, the berth line, lines, PLACE, paused
+const kbps = async (p, k) => { const c = await p.context().newCDPSession(p); await c.send('Network.enable'); await c.send('Network.emulateNetworkConditions', { offline: false, latency: 20, downloadThroughput: k * 1024, uploadThroughput: 1e6 }); };
+probe('P4-09a', 'a chart on a slow line: its row says how far it is; opened without the menu, a message does', async open => {
+  const p = await open('?scenario=trials'); await kbps(p, 400); await p.click('#b-menu'); await p.click('.tabs [data-tab=places]'); await p.fill('#menu-q', 'Los Angeles'); const row = p.locator('#scenarios .row:not([hidden]) > button').last(), was = await row.locator('.who').textContent(); await row.click();
+  const far = async () => { const m = /^Loading chart… (\d\.\d) \/ (\d\.\d) MB$/.exec(await p.evaluate(() => document.querySelector('#scenarios button[aria-busy] .who')?.textContent ?? '')); return m && [+m[1], +m[2]]; };
+  let a, b; for (let k = 0; k < 60 && !(a = await far()); k++) await p.waitForTimeout(80); await p.waitForTimeout(700); b = await far(); ok(a && b && b[0] > a[0] && a[1] === 1.6 && b[1] === 1.6, `${a} then ${b}`); ok(!await p.isVisible('#loading'), 'said twice');
+  await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.querySelector('#scenarios button[aria-busy]')); ok(await row.locator('.who').textContent() === was && /^trials/.test(await where(p)), 'given up, and the row still says so');
+  const q = await open('?scenario=la-cruise', { ready: false, slow: /\.az[cp]/ }); await q.waitForFunction(() => /^Loading the chart: Los Angeles/.test(document.getElementById('loading').textContent) && !document.getElementById('loading').hidden); await q.waitForFunction(() => globalThis.__azb.S.rt && document.getElementById('loading').hidden, null, { timeout: 20000 });
+});
+probe('P4-09a', 'a place under the mouse, or with the focus, is fetched ahead; passing over a row is not enough', async open => {
+  const p = await open('?scenario=trials'), got = []; p.on('request', r => { const m = /(\w+)-[^/]*\.az[pc]/.exec(r.url()); if (m) got.push(m[1]); }); await p.click('#b-menu'); await p.click('.tabs [data-tab=places]'); await p.fill('#menu-q', 'Split'); const row = p.locator('#scenarios .row:not([hidden]) > button').last();
+  await row.hover(); await p.mouse.move(2, 2); await p.waitForTimeout(500); ok(!got.length, `passing: ${got}`); await row.hover(); await p.waitForTimeout(600); ok(got.sort().join() === 'split,split', `under the mouse: ${got}`);
+  await row.click(); await p.waitForFunction(() => globalThis.__azb.S.sc.area === 'split'); ok(got.length === 2, `fetched twice: ${got}`);
 });
 
 // ---------------------------------------------------------------- run them, a few pages at a time

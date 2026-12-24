@@ -37,6 +37,7 @@ import type { Alt, PredictJob, Track } from './physics/predict';
 import { SCENARIOS, OPEN_WATER, safeStart, startDepthOk, Scenario, berthFor, currentField, currentNow, streamFactor, depthAt, canStart, homeOf, placeFor, suits, navDepthAt, waterOf, type Water } from './scenarios';
 import { TIDE_STAGES, type TideStage } from './physics/levels';
 import { ensureScenario } from './scenes/loaders';
+import { areaProgress, prefetchArea } from './scenes/areafetch';
 import { AREAS } from './scenes/areas';
 import { loadChart } from './ui/chart';
 import { haptic, suspendAudio, uiTick, unlockAudio, updateAudio } from './ui/audio';
@@ -176,12 +177,25 @@ function lineHeights(sc: Scenario, w: Water, sp: ShipSpec) {
 let sheetStarted = false;
 const postedData = new Set<string>();
 let openSeq = 0;
-let loading = '';                                         // the place being fetched, or ''
+let loading: Scenario | null = null;                      // the place being fetched
+/** While a place is being fetched: how far it is, on its row in the menu, or over the chart when the menu is closed. */
+let loadShow = 0;
+function showLoading() {
+  clearTimeout(loadShow);
+  const c = loading?.area ? areaProgress(loading.area) : null, mb = (x: number) => (x / 1e6).toFixed(1), far = c ? `${mb(c.got)} / ${mb(c.all)} MB` : '';
+  document.querySelectorAll<HTMLElement>('#scenarios .row').forEach(r => {
+    const on = !!loading && r.dataset.place === loading.id, b = r.querySelector('button')!, w = r.querySelector<HTMLElement>('.who')!;
+    if (on) { b.setAttribute('aria-busy', 'true'); w.dataset.was ??= w.textContent!; w.textContent = `Loading chart… ${far}`; }
+    else if (w.dataset.was !== undefined) { b.removeAttribute('aria-busy'); w.textContent = w.dataset.was; delete w.dataset.was; }
+  });
+  const box = $('loading'); box.hidden = !loading || !$('sheet').hidden;
+  if (loading) { const t = `Loading the chart: ${loading.name}`; if ($('loading-what').textContent !== t) $('loading-what').textContent = t; $('loading-far').textContent = far; loadShow = window.setTimeout(showLoading, 120); }
+}
 /** Give up on a place still being fetched, if there is one on screen to stay in. */
 function cancelLoad() {
   if (!loading || !S.rt) return;
-  openSeq++; toast(`Loading ${loading} was cancelled`);
-  loading = ''; pause.drop('load'); syncButtons();
+  openSeq++; toast(`Loading ${loading.name} was cancelled`);
+  loading = null; showLoading(); pause.drop('load'); syncButtons();
 }
 /** Weather from the link she was opened with, for as long as she stays in its place; and the player's own ship meanwhile. */
 let asLinked: Partial<Weather> | null = null, linkedShip: { own: string | null } | undefined;
@@ -197,14 +211,14 @@ const tooShallow = (sp: ShipSpec, at: Scenario) => (at.tugsOnly && !sp.towPoints
  */
 async function openScenario(sc: Scenario, { at, ship: shipId = S.shipId, keep = 'ship', pick = true }: { at?: { n: number; e: number; psi: number; kn: number }; ship?: string | null; keep?: 'ship' | 'place'; pick?: boolean } = {}) {
   const seq = ++openSeq;                                  // a later pick wins over a download still in flight
-  const done = () => { if (seq === openSeq) { loading = ''; pause.drop('load'); syncButtons(); } };
+  const done = () => { if (seq === openSeq) { loading = null; showLoading(); pause.drop('load'); syncButtons(); } };
   let said = '';
   for (;;) {
     const sp = SHIPS[shipId ?? sc.ship ?? 'becancour'];
     // a hand-built place too shallow for her is known before anything is loaded: its own ship instead
     if (shipId && !sc.needsData && !canStart(sc, sp)) { said = `${tooShallow(sp, sc)}. Loaded with the ${SHIPS[sc.ship ?? 'becancour'].name}.`; shipId = null; continue; }
     if (sc.needsData || sc.chart) {
-      loading = sc.name; pause.add('load');
+      loading = sc; pause.add('load'); clearTimeout(loadShow); loadShow = window.setTimeout(showLoading, 150);      // nothing to say about one that is here already
       try {
         const [data] = await Promise.all([ensureScenario(sc), sc.chart ? loadChart(sc.chart) : null]);
         // the worker installs the same pack with the berths the main thread settled on (no checking twice)
@@ -1348,12 +1362,19 @@ $('menu-qx').onclick = () => { const q = $<HTMLInputElement>('menu-q'); q.value 
 const START = 'place:start', START_HERE: [string, string][] = [[EASY.scenario, EASY.ship], ['mbm-practice', 'my50'], ['swing', 'spirit']];
 let rowId = 0;
 /** One ship or place: a button named by its title alone, described by its line and chips; `more` goes behind More, beside it. */
-function menuRow(o: { title: string; line: string; chips: string[]; who?: string; more?: string; cur: boolean; go(): void }) {
+function menuRow(o: { title: string; line: string; chips: string[]; who?: string; more?: string; cur: boolean; place?: Scenario; go(): void }) {
   const row = document.createElement('div'), b = document.createElement('button'), id = `row${++rowId}`;
   row.className = 'row'; b.className = o.cur ? 'cur' : ''; if (o.cur) b.setAttribute('aria-current', 'true');
   b.setAttribute('aria-labelledby', id); b.setAttribute('aria-describedby', `${id}l ${id}c${o.who ? ` ${id}w` : ''}`);
   b.innerHTML = `<b id="${id}">${o.title}</b><span id="${id}l">${o.line}</span><span class="tags" id="${id}c">${o.chips.map(c => `<i>${c}</i>`).join(' ')}</span>${o.who ? `<span class="who" id="${id}w">${o.who}</span>` : ''}`;
   b.onclick = o.go; row.append(b);
+  const at = o.place;
+  if (at) {
+    row.dataset.place = at.id;
+    // about to be picked: start fetching it, unless this connection counts its bytes
+    let t = 0; const soon = (ms: number) => { clearTimeout(t); if (at.area && !(navigator as { connection?: { saveData?: boolean } }).connection?.saveData) t = window.setTimeout(() => prefetchArea(at.area!), ms); };
+    b.onpointerenter = e => { if (e.pointerType === 'mouse') soon(150); }; b.onfocus = () => soon(300); b.onpointerleave = b.onblur = () => clearTimeout(t);
+  }
   if (o.more) { const d = document.createElement('details'); d.className = 'more-of'; d.innerHTML = `<summary aria-label="More about ${o.title}">More</summary><p>${o.more}</p>`; row.append(d); }
   return row;
 }
@@ -1405,7 +1426,7 @@ function renderScenarioList() {
     const sp = SHIPS[ship ?? S.shipId ?? ''], own = SHIPS[s.ship ?? 'becancour'], shallow = sp && !canStart(s, sp);
     const with_ = shallow ? `${s.tugsOnly && !sp.towPoints ? 'Needs a tug' : `Too shallow for the ${sp.name}`} · opens with the ${own.name}` : `With the ${(sp ?? own).name}${sp && !suits(s, sp) ? `, though written for the ${own.name}` : ''}`;
     return menuRow({
-      title: s.name, line: s.goal ?? '', more: s.brief, who: with_, cur: s === S.sc && (!ship || ship === SHIP.id),
+      title: s.name, line: s.goal ?? '', more: s.brief, who: with_, place: s, cur: s === S.sc && (!ship || ship === SHIP.id),
       chips: [s.level && LEVEL[s.level], s.mins && `About ${s.mins} min`, s.lockDef && 'Lock', s.bridges?.length && 'Bridges', s.ice?.length && 'Ice', s.traffic?.some(t => !t.moored) && 'Traffic'].filter(Boolean) as string[],
       go: () => { openScenario(s, ship ? { ship } : { keep: 'place' }).then(done => {
         if (!done) return; closeSheet();
