@@ -58,8 +58,8 @@ import { pause, S, SPEEDS, ghostInterval } from './ui/state';
 import { sanitizeSettings, type Settings } from './ui/settings-schema';
 import * as D from './ui/draw';
 import { renderModel, renderNone, renderPoster, renderTrials, renderValidation, drawPosterPlots } from './ui/sheet';
-import PredictWorker from './predict.worker?worker&inline';
-import TrialsWorker from './trials.worker?worker&inline';
+import { predictWorker, trialsWorker } from './workers';
+import { Helper, neverCame } from './helper';
 
 setHull(buildHull(SHIP.L, SHIP.B, SHIP.xg, SHIP.LOA));
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -228,7 +228,7 @@ async function openScenario(sc: Scenario, { at, ship: shipId = S.shipId, keep = 
       try {
         const [data] = await Promise.all([ensureScenario(sc), sc.chart ? loadChart(sc.chart) : null]);
         // the worker installs the same pack with the berths the main thread settled on (no checking twice)
-        if (data && !postedData.has(data.area)) { pw.postMessage({ kind: 'area', id: data.area, pack: data.pack.slice(0), specs: sc.berthSpecs?.map(({ match: _m, ...b }: BerthSpec & { match?: unknown }) => b) }); postedData.add(data.area); }
+        if (data && !postedData.has(data.area)) { predictor.tell(`area ${data.area}`, { kind: 'area', id: data.area, pack: data.pack.slice(0), specs: sc.berthSpecs?.map(({ match: _m, ...b }: BerthSpec & { match?: unknown }) => b) }); postedData.add(data.area); }
       } catch (err) {
         if (seq !== openSeq) return false;
         console.error(err);
@@ -392,15 +392,14 @@ function set3d(mode: typeof S.disp.view) {
 }
 
 // ---------------------------------------------------------------- predictor worker
-const pw = new PredictWorker();
-pw.onmessage = (e: MessageEvent<{ id: number; tracks: Track[]; error?: string }>) => {
+const predictor = new Helper<object, { id: number; tracks: Track[]; error?: string }>(predictWorker, a => {
   S.pred.pending = false;
-  if (e.data.error) console.warn('prediction failed:', e.data.error);
-  if (e.data.id === S.pred.jobId) S.pred.tracks = e.data.tracks;
-};
-pw.onerror = e => { S.pred.pending = false; console.warn('prediction worker error', e.message); };
+  if (a.error) console.warn('prediction failed:', a.error);
+  if (a.id === S.pred.jobId) S.pred.tracks = a.tracks;
+}, why => { S.pred.pending = false; console.warn('prediction worker error', why); },
+n => { S.pred.pending = false; if (n === 1) toast('The predictor could not be loaded. Trying again.'); });
 /** Tell the worker the berth's fenders and bollards (after the berth editor, or a saved layout, changed them). */
-function postHarbour() { pw.postMessage({ kind: 'harbour', id: S.sc.id, fenders: S.sc.fenders, bollards: S.sc.bollards }); }
+function postHarbour() { predictor.tell(`harbour ${S.sc.id}`, { kind: 'harbour', id: S.sc.id, fenders: S.sc.fenders, bollards: S.sc.bollards }); }
 function requestPrediction(now: number) {
   // a reply that never came (worker busy for seconds, or lost): send again rather than wait forever
   if (S.pred.pending && now - S.pred.lastSend > 2000) S.pred.pending = false;
@@ -428,7 +427,7 @@ function requestPrediction(now: number) {
     ...(rt.harbour.lineZ ? (() => { const z = rt.harbour.lineZ!(rt.state); return { lineZ: { fair: z.fair, bol: rt.lines.map(l => (l.state === 'fast' ? z.bol(l.bollard) : z.fair)) } }; })() : {}),
   };
   S.pred.pending = true; S.pred.lastSend = now;
-  pw.postMessage(job);
+  predictor.ask(job);
 }
 
 // ---------------------------------------------------------------- HUD
@@ -1612,7 +1611,7 @@ function startSheetWork() {
   if (sheetStarted) return;
   sheetStarted = true;
   sheetWorker?.terminate();                               // still at the last ship's: not for this one
-  const SECTIONS = ['poster', 'trials', 'validation'] as const, left = new Set<string>(SECTIONS), w = sheetWorker = new TrialsWorker();
+  const SECTIONS = ['poster', 'trials', 'validation'] as const, left = new Set<string>(SECTIONS), w = sheetWorker = trialsWorker();
   for (const id of SECTIONS) $(id).innerHTML = id === 'trials' ? '<tbody><tr><td>Computing…</td></tr></tbody>' : '<p class="note">Computing…</p>';
   const end = () => { w.terminate(); if (sheetWorker === w) sheetWorker = null; };
   w.onmessage = (e: MessageEvent) => {
@@ -1626,7 +1625,10 @@ function startSheetWork() {
     left.delete(id);
     if (!left.size) end();
   };
-  w.onerror = () => { left.forEach(id => renderNone(id as (typeof SECTIONS)[number])); end(); };
+  w.onerror = e => {
+    const lost = neverCame(e); if (lost) sheetStarted = false;      // asked for again when the menu is next opened
+    left.forEach(id => renderNone(id as (typeof SECTIONS)[number], lost ? 'Could not be loaded. Close the menu and open it again to retry.' : undefined)); end();
+  };
   w.postMessage({ shipId: SHIP.id });
 }
 

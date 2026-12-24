@@ -100,8 +100,7 @@ export function renderValidation(v: { rows: ValRow[]; serviceKn: number; approac
 }
 
 /** A section that could not be worked out for this ship. */
-export function renderNone(id: 'poster' | 'validation' | 'trials') {
-  const text = 'Not available for this ship.';
+export function renderNone(id: 'poster' | 'validation' | 'trials', text = 'Not available for this ship.') {
   $(id).innerHTML = id === 'trials' ? `<tbody><tr><td>${text}</td></tr></tbody>` : `<p class="note">${text}</p>`;
 }
 export function renderTrials(deep: TrialResult[], shallow: TrialResult[], depth: number) {

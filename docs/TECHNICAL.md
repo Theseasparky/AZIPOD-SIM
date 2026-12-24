@@ -227,6 +227,10 @@ The consoles of the other ships (`src/ui/bench.ts`) are laid out by measuring: a
 
 Beside every power lever and thruster, + and − buttons step the order by 2 % (one order on a telegraph or a bridge programme); beside every wheel, nozzle helm, pod dial and tug drive, 5° buttons. A tap is one step and holding repeats. They write through the same setters as a drag, so linked units move together and the limits hold (`src/ui/nudge.ts`, `nudgeLinear`, `nudgeAngle` and `nudgeOrder` in `src/ui/controls.ts`).
 
+## Workers
+
+The predictor (`src/predict.worker.ts`) and the trials and validation in the menu (`src/trials.worker.ts`) run beside the app, each in a file of its own: the first is fetched when the app starts, the second when the menu opens, and both are in the offline cache. `src/helper.ts` asks for the predictor again when its file does not come, and tells the new one what the last had been told. The offline single file has both inside it (`src/workers.inline.ts`, chosen in `vite.config.ts`).
+
 ## Usage counts
 
 `src/stats.ts`. Off unless the build is given a GoatCounter site code (`STATS_SITE`, set as a repository variable for the Pages build). It counts one visit per app start, which ship and place are opened, and two coarse bands kept on the device (how many days it has been used, how long since the last), with no cookie and no identifier. Nothing is sent offline, in the single-file copy, under test or capture, under Do Not Track or Global Privacy Control, or when switched off in the menu.

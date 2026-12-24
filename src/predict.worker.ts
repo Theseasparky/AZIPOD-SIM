@@ -30,3 +30,4 @@ self.onmessage = (e: MessageEvent<Msg>) => {
     (self as unknown as Worker).postMessage({ id: job.id, tracks: [], error: String(err) });
   }
 };
+(self as unknown as Worker).postMessage('ready');

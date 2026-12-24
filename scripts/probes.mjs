@@ -23,8 +23,8 @@ const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=sw
 /** A page with the app running (`ready: false`: do not wait for it), the card with the goal put away unless `card`, the hints for
  *  somebody new switched off unless `hints`. `store`: what is saved on the device beforehand.
  *  It belongs to the probe that opened it, and closes with it. */
-async function open(mine, q = '', { store = {}, gate = false, ready = true, card = false, hints = false, vp = { width: 1280, height: 800 }, touch = false, ua, slow } = {}) {
-  const ctx = await browser.newContext({ viewport: vp, serviceWorkers: 'block', hasTouch: touch, isMobile: touch, userAgent: ua });
+async function open(mine, q = '', { store = {}, gate = false, ready = true, card = false, hints = false, vp = { width: 1280, height: 800 }, touch = false, ua, slow, sw = 'block', fetched } = {}) {
+  const ctx = await browser.newContext({ viewport: vp, serviceWorkers: sw, hasTouch: touch, isMobile: touch, userAgent: ua });
   mine.push(ctx);
   await ctx.addInitScript(([s, g, hints]) => {
     if (sessionStorage.getItem('probe')) return;             // once: a reload finds what the app itself left
@@ -35,6 +35,7 @@ async function open(mine, q = '', { store = {}, gate = false, ready = true, card
   }, [store, gate, hints]);
   const page = await ctx.newPage();
   page.errors = []; page.on('pageerror', e => page.errors.push(e.message));
+  if (fetched) page.on('request', r => fetched.push(r.url().split('/').pop()));
   if (slow) await page.route(slow.what ?? slow, async r => { await (slow.until ?? new Promise(f => setTimeout(f, 1500))); await r.continue().catch(() => {}); });   // 1.5 s, or until the check says so
   await page.goto(base + q);
   if (ready) { await page.waitForFunction(() => globalThis.__azb?.S.rt, null, { timeout: 30000 }); if (!card) await page.evaluate(() => document.getElementById('goal-x').click()); }
@@ -1510,6 +1511,21 @@ probe('P6-04', 'fenders and bollards: the ones leant on are drawn squeezed, and 
   const press = by => p.evaluate(([i, by]) => { const a = globalThis.__azb, c = a.S.rt.ci, was = c.fenders; a.S.paused = true; c.fenders = by ? [{ i, defl: by * a.S.sc.fenders[i].height }] : []; a.tick(100); c.fenders = was; }, [f.i, by]);
   await press(0.2); const leant = await px(f.n, f.e); await press(0); ok(leant !== idle && await px(f.n, f.e) === idle, `idle ${idle}, leant on ${leant}, after ${await px(f.n, f.e)}`);
 });
+
+const predicted = (p, ms = 15000) => p.waitForFunction(() => globalThis.__azb.S.pred.tracks?.length > 0, null, { timeout: ms }).then(() => true, () => false);
+const menuDone = (p, ms = 40000) => p.waitForFunction(() => ['poster', 'trials', 'validation'].every(id => { const t = document.getElementById(id).textContent; return t && !/Computing|could not|Could not/.test(t); }), null, { timeout: ms }).then(() => true, () => false);
+probe('P6-05', 'the workers are files of their own: the predictor\'s is fetched at once, the trials\' only when the menu opens', async open => {
+  const got = [], p = await open('?scenario=trials&ship=lady', { fetched: got }), of = re => got.filter(f => re.test(f)).length; ok(await predicted(p), 'no prediction'); ok(of(/^predict\.worker/) === 1 && !of(/^trials\.worker/), got.join()); await p.click('#b-menu'); await p.waitForTimeout(500); ok(of(/^trials\.worker/) === 1, `menu open: ${got.join()}`); ok(await menuDone(p), 'menu not filled in');
+  const main = got.find(f => /^index-.*\.js$/.test(f)), size = await p.evaluate(async m => (await (await fetch(`assets/${m}`)).arrayBuffer()).byteLength, main); ok(size < 1486824 - 500000, `${main}: ${size} bytes`);
+});
+probe('P6-05', 'offline after the first visit: the page, its prediction and the menu\'s trials', async open => {
+  const p = await open('?scenario=quai27&ship=lady', { sw: 'allow' }); await p.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated', null, { timeout: 30000 }); await p.context().setOffline(true); await p.reload(); await p.waitForFunction(() => globalThis.__azb?.S.rt, null, { timeout: 20000 });
+  ok(await predicted(p), 'no prediction offline'); await p.evaluate(() => document.getElementById('b-menu').click()); ok(await menuDone(p), await p.textContent('#trials'));
+}, true);
+probe('P6-05', 'a worker whose file does not come: said, and tried again; the menu tries again when it is next opened', async open => {
+  const p = await open('?scenario=canal&ship=lady', { ready: false }); let up = false; await p.route(/worker-.*\.js/, r => (up ? r.continue() : r.abort())); await p.reload(); await p.waitForFunction(() => globalThis.__azb?.S.rt); ok(await says(p, /^The predictor could not be loaded\. Trying again\.$/), await toastText(p));
+  await p.evaluate(() => document.getElementById('b-menu').click()); await p.waitForFunction(() => /Could not be loaded/.test(document.getElementById('trials').textContent), null, { timeout: 5000 }).catch(() => ok(false, 'menu says nothing')); up = true; await p.evaluate(() => { document.getElementById('b-close')?.click(); }); await p.keyboard.press('Escape'); await p.waitForTimeout(300); await p.evaluate(() => document.getElementById('b-menu').click()); ok(await menuDone(p), `again: ${(await p.textContent('#trials')).slice(0, 80)}`); await p.keyboard.press('Escape'); ok(await predicted(p, 35000), 'no prediction after all');
+}, true);
 
 // ---------------------------------------------------------------- run them, a few pages at a time
 const only = process.env.ONLY?.split(','), list = probes.filter(p => !only || only.some(o => p.id.startsWith(o)));

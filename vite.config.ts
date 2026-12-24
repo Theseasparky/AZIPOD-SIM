@@ -31,6 +31,8 @@ export default defineConfig(({ mode }) => {
         ...(single ? [
           { find: 'virtual:pwa-register', replacement: fileURLToPath(new URL('./src/pwa-stub.ts', import.meta.url)) },
           // the offline single file stays small: ships keep their procedural 3D look
+          // …and has its workers inside it: there is nothing beside it to fetch
+          { find: /^\.\/workers$/, replacement: fileURLToPath(new URL('./src/workers.inline.ts', import.meta.url)) },
           { find: /^\.\/models\/urls$/, replacement: fileURLToPath(new URL('./src/view3d/models/urls.stub.ts', import.meta.url)) },
         ] : []),
       ],
