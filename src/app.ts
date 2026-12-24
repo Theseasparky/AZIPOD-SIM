@@ -12,16 +12,17 @@ const store = {
 };
 
 let toastTimer = 0;
-export function toast(text: string, action?: { label: string; run: () => void }, ms = 6000) {
+/** `closed` runs when the user takes the message away with its × (not when it goes by itself). */
+export function toast(text: string, action?: { label: string; run: () => void }, ms = 6000, closed?: () => void) {
   $('toast-text').textContent = text;
   const act = $('toast-act') as HTMLButtonElement;
   act.hidden = !action;
   if (action) { act.textContent = action.label; act.onclick = () => { $('toast').hidden = true; action.run(); }; }
-  $('toast').hidden = false;
+  $('toast-x').onclick = () => { $('toast').hidden = true; closed?.(); };
+  $('toast').hidden = false; delete $('toast').dataset.on;
   clearTimeout(toastTimer);
   if (ms > 0) toastTimer = window.setTimeout(() => ($('toast').hidden = true), ms);
 }
-$('toast-x').onclick = () => ($('toast').hidden = true);
 
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
@@ -64,7 +65,14 @@ function afterGate() {
   countVisit(__APP_VERSION__, standalone);
   // iPhone / iPad have no install prompt: tell people how, once
   if (__PWA__ && isIOS && !standalone && store.get('azb-ios-hint') !== '1') {
-    setTimeout(() => toast('Install: tap Share, then “Add to Home Screen”.', { label: 'OK', run: () => store.set('azb-ios-hint', '1') }, 0), 1500);
+    const seen = () => store.set('azb-ios-hint', '1');
+    // it waits for the menu to close and for any other message to go
+    const hint = () => {
+      if (!$('sheet').hidden || !$('toast').hidden) { setTimeout(hint, 1000); return; }
+      toast('Install: tap Share, then “Add to Home Screen”.', { label: 'OK', run: seen }, 7000, seen);
+      $('toast').dataset.on = 'chart';                     // and it is not seen over the menu
+    };
+    setTimeout(hint, 1500);
   }
 }
 

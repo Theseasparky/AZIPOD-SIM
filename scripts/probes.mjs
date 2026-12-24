@@ -22,8 +22,8 @@ const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=sw
 
 /** A page with the app running (`ready: false`: do not wait for it). `store`: what is saved on the device beforehand.
  *  It belongs to the probe that opened it, and closes with it. */
-async function open(mine, q = '', { store = {}, gate = false, ready = true, vp = { width: 1280, height: 800 }, touch = false } = {}) {
-  const ctx = await browser.newContext({ viewport: vp, serviceWorkers: 'block', hasTouch: touch, isMobile: touch });
+async function open(mine, q = '', { store = {}, gate = false, ready = true, vp = { width: 1280, height: 800 }, touch = false, ua } = {}) {
+  const ctx = await browser.newContext({ viewport: vp, serviceWorkers: 'block', hasTouch: touch, isMobile: touch, userAgent: ua });
   mine.push(ctx);
   await ctx.addInitScript(([s, g]) => {
     if (sessionStorage.getItem('probe')) return;             // once: a reload finds what the app itself left

@@ -63,6 +63,7 @@ export function refreshLayout() {
   document.getElementById('app')!.style.setProperty('--hudH', `${LAY.hudBottom}px`);
   document.getElementById('app')!.style.setProperty('--trayH', `${Math.max(0, innerHeight - tray.getBoundingClientRect().top)}px`);
   LAY.chipsBottom = chips.getBoundingClientRect().bottom;
+  document.getElementById('app')!.style.setProperty('--chipsB', `${LAY.chipsBottom}px`);
   const tcs = getComputedStyle(tray);
   // the tray floats over the chart when it has no backdrop of its own (phone held sideways); a gradient
   // backdrop leaves background-color transparent, so look at the image too
