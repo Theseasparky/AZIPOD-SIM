@@ -14,7 +14,7 @@ import { keepOwn, linkTo, readLink, savedLast, saveLast, shipOf, type Weather } 
 import { askOpen, askPlace } from './ui/suit';
 import { consoleUp, helpOpen, initHelp, nameChip, nameChips, openHelp, tickHints } from './ui/help';
 import { cancelReplay, clearTape, initReplay, openReplay, record, rewind } from './ui/replay';
-import { contactText, landing, touchText, worst } from './outcome';
+import { contactText, landing, touchText, worst, wayTo } from './outcome';
 import { drawGoal, hideGoal, initGoal, showGoal } from './ui/goal';
 import { EASY, setWelcomeSkipped, showWelcome, welcomeOpen, welcomeSkipped } from './ui/welcome';
 import { drawDamagePlan, renderDamage } from './ui/dmgpanel';
@@ -457,9 +457,7 @@ function updateFlag() {
   }
   const tg = S.berth.target, est = rt.sensors.out.est;
   if (tg && $('goal').hidden) {                            // the card gives the range while it is open
-    const bp = tg.psi * DEG, dn = est.n - tg.n, de = est.e - tg.e;
-    const along = dn * Math.cos(bp) + de * Math.sin(bp), off = -dn * Math.sin(bp) + de * Math.cos(bp);
-    if (Math.hypot(dn, de) < 400) return show(`${tg.id ? tg.name : 'Berth'}: ${along >= 0 ? 'past' : 'short'} ${Math.abs(along).toFixed(0)} m, off ${Math.abs(off).toFixed(1)} m, hdg ${sgn(wrap(est.psi - bp) / DEG, 1)}°`, '');
+    if (Math.hypot(est.n - tg.n, est.e - tg.e) < 400) return show(`${tg.name}: ${wayTo(tg, est)}`, '');
   }
   // no berth to make for: name the one she is lying near, and the water there
   const nb = S.sc.berths?.length && r_sog(rt) < 4 * KN ? nearestBerth(S.sc.berths, est.n, est.e, 2 * SHIP.B) : null;

@@ -40,6 +40,15 @@ export function fromBerth(tg: Target, p: { n: number; e: number; psi: number }) 
   const c = Math.cos(tg.psi * DEG), s = Math.sin(tg.psi * DEG), dn = p.n - tg.n, de = p.e - tg.e;
   return { along: dn * c + de * s, off: -dn * s + de * c, turn: wrapAngle(p.psi - tg.psi * DEG) / DEG };
 }
+/** The way to the berth, in words. Forward of its mark she has to come back, whichever end goes in first. */
+export function wayTo(tg: Target, p: { n: number; e: number; psi: number }) {
+  const { along, off, turn } = fromBerth(tg, p), m = (x: number) => `${Math.abs(x) < 9.95 ? Math.abs(x).toFixed(1) : Math.abs(x).toFixed(0)} m`, t = Math.round(Math.abs(turn));
+  return [
+    Math.abs(along) < 0.5 ? 'at the mark' : along < 0 ? `${m(along)} to go` : `back ${m(along)}`,
+    Math.abs(off) < 0.25 ? 'on the line' : `${m(off)} ${off > 0 ? 'right' : 'left'} of the line`,
+    t < 1 ? 'lined up' : `turn ${t}° to ${turn < 0 ? 'starboard' : 'port'}`,
+  ].join(' · ');
+}
 /** The predicted contact is the landing: at the berth she makes for, on its own face, and no faster than she may land there
  *  (on fenders her approach speed limit, on bare timber or concrete TOUCH). */
 export function landing(t: Track, tg: Target | null, sp: ShipSpec) {

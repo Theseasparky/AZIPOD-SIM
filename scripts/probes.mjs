@@ -935,6 +935,11 @@ probe('P4-09a', 'a place under the mouse, or with the focus, is fetched ahead; p
   await row.click(); await p.waitForFunction(() => globalThis.__azb.S.sc.area === 'split'); ok(got.length === 2, `fetched twice: ${got}`);
 });
 
+probe('P4-09b', 'near the berth: its name, what is still to go, which side of the line, which way to turn', async open => {
+  const p = await open('?scenario=quai27'); await p.evaluate(() => { const { S } = globalThis.__azb, t = S.berth.target, q = t.psi * Math.PI / 180; S.pred.mode = 0; S.pred.tracks = []; Object.assign(S.rt.state, { n: t.n - 30 * Math.cos(q) - 25 * Math.sin(q), e: t.e - 30 * Math.sin(q) + 25 * Math.cos(q), psi: q + 0.2, u: 0, v: 0, r: 0 }); });
+  await p.waitForFunction(() => /^Quai 27 · main quay: \d+ m to go · \d+ m right of the line · turn \d+° to port$/.test(document.getElementById('r-flag').textContent), null, { timeout: 8000 });
+});
+
 // ---------------------------------------------------------------- run them, a few pages at a time
 const only = process.env.ONLY?.split(','), list = probes.filter(p => !only || only.some(o => p.id.startsWith(o)));
 let failed = 0, next = 0; const lines = [];

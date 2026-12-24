@@ -1,6 +1,6 @@
 // How a run is put into words, and when a place is done (src/outcome.ts).
 import assert from 'node:assert/strict';
-import { DONE, Watch, contactText, landing, thing, tolFor, touchText, worst, type Target } from '../src/outcome';
+import { DONE, Watch, contactText, landing, thing, tolFor, touchText, wayTo, worst, type Target } from '../src/outcome';
 import { SCENARIOS } from '../src/scenarios';
 import { SHIPS } from '../src/physics/ship';
 import type { Track } from '../src/physics/predict';
@@ -59,5 +59,12 @@ test('the debrief judges only what has a limit; overall is the worst of it', () 
   assert.equal(land(0.05).verdict, 'OK'); assert.equal(land(0.8).verdict, 'too fast'); assert.equal(METRICS.landing(c({})).row(c({})).verdict, undefined); assert.equal(METRICS.time(c({})).row(c({})).verdict, undefined);
   const row = (verdict?: 'OK' | 'borderline' | 'too fast') => ({ label: '', you: '', verdict });
   assert.equal(overall([row(), row('OK')]), 'OK'); assert.equal(overall([row('OK'), row('too fast'), row('borderline')]), 'too fast'); assert.equal(overall([row()]), null);
+});
+test('the way to the berth in plain words: how far, which side, which way to turn', () => {
+  const tg = { n: 100, e: 200, psi: 90, name: 'Berth 3' }, at = (along: number, off: number, turn: number) => wayTo(tg, { n: 100 - off, e: 200 + along, psi: (90 + turn) * Math.PI / 180 });
+  assert.equal(at(-30, 17, -68), '30 m to go · 17 m right of the line · turn 68° to starboard');
+  assert.equal(at(12, -3.24, 5), 'back 12 m · 3.2 m left of the line · turn 5° to port');
+  assert.equal(at(-0.2, 0.1, 0.3), 'at the mark · on the line · lined up');
+  assert.match(at(0, 0, 200), /turn 160° to starboard/); assert.match(at(-9.96, 0, 0), /^10 m to go/);
 });
 console.log(`${pass} passed`);
