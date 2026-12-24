@@ -93,10 +93,10 @@ export class AisMap {
     for (const f of [0.5, 1]) { g.beginPath(); g.arc(cx, cy, Rp * f - 0.5, 0, Math.PI * 2); g.stroke(); }
     g.restore();
     g.strokeStyle = K.ink; g.globalAlpha = 0.25; g.lineWidth = 1.5; g.beginPath(); g.arc(cx, cy, Rp, 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1;
-    g.font = `500 9px ${K.fontNum}`; g.fillStyle = K.muted; g.textAlign = 'left'; g.textBaseline = 'middle';
+    g.font = `500 ${D.smallText()}px ${K.fontNum}`; g.fillStyle = K.muted; g.textAlign = 'left'; g.textBaseline = 'middle';
     g.fillText(`${this.shown / 2}`, cx + Rp * 0.5 * Math.SQRT1_2 + 2, cy + Rp * 0.5 * Math.SQRT1_2 + 2);
     const nx = cx + Math.sin(-rot) * (Rp - 8), ny = cy - Math.cos(-rot) * (Rp - 8);
-    g.font = `700 10px ${K.fontLabel}`; g.fillStyle = K.own; g.textAlign = 'center'; g.fillText('N', nx, ny);
+    g.font = `600 ${D.smallText()}px ${K.fontLabel}`; g.fillStyle = K.own; g.textAlign = 'center'; g.fillText('N', nx, ny);
     // own ship: heading line to the rim and her outline at this scale (a mark if smaller)
     const hd = est.psi - rot;
     g.setLineDash([3, 3]); g.strokeStyle = K.ink; g.globalAlpha = 0.4; g.lineWidth = 1;
@@ -118,7 +118,7 @@ export class AisMap {
       if (anch) { g.strokeStyle = col; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, 4.5, 0, Math.PI * 2); g.stroke(); g.fillStyle = col; g.beginPath(); g.arc(x, y, 1.5, 0, Math.PI * 2); g.fill(); }
       else this.hull(g, x, y, t.st.psi - rot, Math.max(11, t.spec.L * k), Math.max(7, t.spec.B * k * 1.6), col, null);
       if (sel) { g.strokeStyle = K.own; g.lineWidth = 1.8; g.strokeRect(x - 9, y - 9, 18, 18); }
-      if (sel || a.danger) { g.font = `600 9.5px ${K.fontLabel}`; g.fillStyle = sel ? K.own : col; g.textAlign = x > cx ? 'right' : 'left'; g.fillText(nameOf(t), x + (x > cx ? -12 : 12), y - 9); }
+      if (sel || a.danger) { g.font = `600 ${D.smallText()}px ${K.fontLabel}`; g.fillStyle = sel ? K.own : col; g.textAlign = x > cx ? 'right' : 'left'; g.fillText(nameOf(t), x + (x > cx ? -12 : 12), y - 9); }
     }
     this.text();
   }

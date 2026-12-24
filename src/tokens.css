@@ -4,7 +4,7 @@
    stops the build when text falls below its target. */
 :root {
   --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px;
-  --text-2xs: 0.6875rem; --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.2rem; --text-xl: 1.44rem; --text-2xl: 1.728rem; --text-3xl: 2.074rem;
+  --text-2xs: 0.75rem; --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.2rem; --text-xl: 1.44rem; --text-2xl: 1.728rem; --text-3xl: 2.074rem;
   --text-figure: 1.75rem; --text-figure-s: 1.25rem;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
@@ -30,6 +30,9 @@
   --radius-card: 4px; --radius-ctl: 4px; --rule-hair: 1px; --tick: 10px;
   --tracking-display: -0.035em; --display-weight: 300;
 }
+
+/* nothing is written smaller than 12 px, and under a finger, at arm's length, than 12.5 */
+@media (pointer: coarse) { :root { --text-2xs: 0.78125rem; --text-xs: 0.78125rem; } }
 
 /* ================= the chart: day / dusk / night palettes after IEC 62288 and IHO S-52 =================
    Ochre land, pale water, magenta predictor. These tokens colour the chart canvas and its labels only. */

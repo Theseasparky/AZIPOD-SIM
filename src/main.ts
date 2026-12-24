@@ -593,7 +593,7 @@ class Dial {
     g.fillStyle = D.K.own; g.beginPath(); g.arc(Math.cos(ae) * (R + 12), Math.sin(ae) * (R + 12), 3, 0, Math.PI * 2); g.fill();
     const w = st.revBlocked[i] ? 'REV BLOCKED' : st.revTaking[i] ? 'TAKING RPM OFF' : st.azLimited[i] ? `LIMIT ${Math.round(AZ_LIMIT.angle / DEG)}°` : st.split[i] ? 'SPLIT 70%' : st.rpmLimit[i] < 0.999 ? 'PWR LIMIT' : '';
     if (w) {
-      g.font = `600 ${Math.max(9, R * 0.17).toFixed(0)}px ${D.K.fontLabel}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = `600 ${Math.max(D.smallText(), R * 0.17).toFixed(1)}px ${D.K.fontLabel}`; g.textAlign = 'center'; g.textBaseline = 'middle';
       // on a phone's small dial the longer ones take two lines, to stay clear of the scale
       const wide = (t: string) => g.measureText(t).width + 8, cut = wide(w) > 1.7 * R ? w.indexOf(' ') : -1;
       const rows = cut > 0 ? [w.slice(0, cut), w.slice(cut + 1)] : [w], tw = Math.max(...rows.map(wide)), y0 = R * 0.55 - (rows.length - 1) * 5;
@@ -625,7 +625,7 @@ class Dial {
     g.strokeStyle = D.K.rule; g.lineWidth = 1;
     g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.stroke();
     g.beginPath(); g.moveTo(-R, 0); g.lineTo(R, 0); g.moveTo(0, -R); g.lineTo(0, R); g.stroke();
-    g.fillStyle = D.K.muted; g.font = `600 10px ${D.K.fontLabel}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = D.K.muted; g.font = `600 ${D.smallText()}px ${D.K.fontLabel}`; g.textAlign = 'center'; g.textBaseline = 'middle';
     if (R > 24) { g.fillText('AHEAD', 0, -R + 10); g.fillText('ASTERN', 0, R - 10); } g.fillText('P', -R + 8, 0); g.fillText('S', R - 8, 0);
     const x = j.x * R, y = -j.y * R;
     g.fillStyle = D.K['panel-solid']; g.strokeStyle = D.K.own; g.lineWidth = 2;
@@ -694,7 +694,7 @@ class RpmLever {
       g.strokeStyle = big ? D.K.ink : D.K.muted; g.lineWidth = big ? 1.5 : 1;
       g.beginPath(); g.moveTo(2, yy); g.lineTo(big ? 9 : 6, yy); g.moveTo(w - 2, yy); g.lineTo(w - (big ? 9 : 6), yy); g.stroke();
     }
-    g.fillStyle = D.K.muted; g.font = `600 9px ${D.K.fontLabel}`; g.textAlign = 'center';
+    g.fillStyle = D.K.muted; g.font = `600 ${D.smallText()}px ${D.K.fontLabel}`; g.textAlign = 'center';
     g.textBaseline = 'top'; g.fillText('AH', x0, 0);
     g.textBaseline = 'bottom'; g.fillText('AS', x0, this.h);
     // control-system ceiling (power / berthing split / astern limit)

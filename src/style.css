@@ -584,7 +584,8 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
 .st-gen .unit-tag { font-size: var(--text-2xs); line-height: 1; font-weight: 400; writing-mode: vertical-rl; transform: rotate(180deg); }
 .st-gen canvas { display: block; touch-action: none; }
 .st-gen .tel { width: 128px; height: var(--stH); cursor: ns-resize; }
-.st-gen .lev { width: 64px; height: var(--stH); cursor: ns-resize; }
+.st-gen .lev { width: 76px; height: var(--stH); cursor: ns-resize; }
+.st-gen .jets .lev { width: 90px; }
 .st-gen .gauge { width: 132px; height: calc(var(--stH) * 0.62); }
 .st-gen .gauges .row { flex-direction: column; gap: var(--space-3xs); }
 .st-gen .helm { width: 220px; height: calc(var(--stH) * 0.72); cursor: ew-resize; }
@@ -623,6 +624,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
 .weak::before { content: " · "; }
 .compact .weak { display: block; font-size: var(--text-2xs); }
 .compact .weak::before { content: none; }
+.compact .helm .wide, .stack .wide { display: none; }
 /* narrower than the row needs: the buttons beside a slider or helm go round it */
 .compact .cell { padding: 6px; }
 .compact .thr { width: 148px; }
@@ -631,8 +633,8 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
 .compact .btwrap > .nudge { display: contents; }
 .compact .btwrap > .tag { grid-area: 1 / 2; flex-wrap: wrap; column-gap: 4px; white-space: normal; text-align: center; line-height: 1.15; }
 .compact .btwrap > .tag .mono { order: 1; flex-basis: 100%; }
-.compact .btwrap .nb:first-child { grid-area: 1 / 1; }
-.compact .btwrap .nb:last-child { grid-area: 1 / 3; }
+.compact .btwrap .nb:first-child { grid-area: 1 / 1; align-self: start; }
+.compact .btwrap .nb:last-child { grid-area: 1 / 3; align-self: start; }
 .compact .btwrap input { grid-area: 2 / 1 / 3 / 4; height: 36px; }
 .compact .cell.helm { width: 172px; }
 .compact .cell.helm .nudge { flex-wrap: wrap; justify-content: space-between; align-content: flex-start; width: 100%; }
@@ -643,13 +645,15 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
 .compact.pair .btns:not(:has(> .cb:nth-of-type(5))) { display: flex; }
 .st-gen .compact:not(.stack) .dpjoy .jjoy { width: calc(var(--stH) * 0.85); height: calc(var(--stH) * 0.85 + 26px); }
 .st-gen .compact.mini .two .tel { width: 66px; }
+.st-gen .compact.mini .lev { width: 64px; }
 .st-gen .compact.mini .n3 .lev { width: 56px; }
 .compact.mini:has(.eng.n3) .cell.helm, .compact.mini:has(.eng.n3) .thr { width: 98px; }
 .compact.mini .nudge-col, .compact.mini .turn { display: none; }
 .compact.mini { gap: 4px; }
 .compact.mini .cell { padding: 6px 4px; }
 .compact.mini .cell.helm, .compact.mini .thr { width: 118px; }
-.compact.mini .weak { font-size: 0.5625rem; }
+.compact.mini .weak, .compact.mini .thr small { letter-spacing: -0.035em; }
+.compact.mini > .cell > .tag { gap: 4px; letter-spacing: -0.02em; }
 .compact.mini .dpmode .row.wrap { max-width: 170px; }
 .st-gen .compact.mini .btns .cb { width: 78px; font-size: var(--text-2xs); }
 /* a phone held upright: two across */
@@ -658,6 +662,9 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
 .compact > .cell > .tag > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .compact > .cell > .tag > :is(b, .head) { flex: 0 1 auto; }
 .compact > .cell > .tag > span { flex: 1 0 auto; }
+.compact > .cell > .tag > .head { overflow: visible; flex: none; }
+.compact > .cell > .tag > .head::after { inset-inline: -8px -4px; }
+.compact > .cell > .tag:has(> .head) > span { flex: 0 1 auto; }
 .stack > .cell > .row { justify-content: center; }
 .stack > .cell > canvas { align-self: center; }
 .stack > .units, .stack > .thr.two, .stack > .alone { grid-column: 1 / -1; }
@@ -667,7 +674,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
 .stack .eng .nudge { flex: 1 1 0; min-width: 0; justify-content: center; }
 .stack .eng .nudge > canvas { flex: 1 1 0; min-width: 0; }
 .st-gen .stack .tel { width: 100%; max-width: 128px; height: calc(var(--stH) * 1.12); }
-.st-gen .stack .lev { max-width: 60px; }
+.st-gen .stack .lev { max-width: 84px; }
 /* two levers: their names above them, their buttons below */
 .stack .eng.two .row { display: grid; grid-template: auto auto / minmax(0, 1fr) minmax(0, 1fr); grid-auto-flow: column; gap: 2px 4px; justify-items: center; }
 .stack .eng.n3 .row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -686,10 +693,10 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
 .stack .btns.alone { display: flex; flex-flow: row wrap; }
 .st-gen .stack .btns .cb { width: 100%; min-width: 0; padding: 0 4px; font-size: var(--text-xs); line-height: 1.1; white-space: normal; }
 .st-gen .stack .btns.alone .cb { flex: 1 1 auto; width: auto; min-width: min-content; }
-.st-gen .stack .dpmode .row.wrap { display: grid; grid-template-columns: 1.8fr 1fr 1fr; max-width: none; }
+.st-gen .stack .dpmode .row.wrap { display: grid; grid-template-columns: 1.5fr 1fr 1fr; max-width: none; }
 .st-gen .stack .dpmode .row.sp { grid-template-columns: 1fr 1fr 1fr; }
 .st-gen .stack .dpmode .row.sp .cb { white-space: nowrap; }
-.stack .dpmode .cb { width: 100%; min-width: 0; padding: 0 2px; line-height: 1.05; white-space: normal; }
+.st-gen .stack .dpmode .cb { width: 100%; min-width: 0; padding: 0 2px; line-height: 1.05; white-space: normal; }
 .st-gen .stack .thrp { width: 100%; }
 
 /* ---------- AIS mini map: a card under the chart buttons, right-hand side ---------- */
@@ -838,7 +845,6 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
   .hud-row.secondary { justify-content: space-between; gap: var(--space-3xs) 10px; }
   .panel { left: var(--gutL); right: var(--gutR); max-width: none; }
   .ais { width: clamp(150px, 42vw, 190px); }
-  .ais-info { font-size: 0.625rem; }
   .ais-info .xt { display: none; }
   .tray { --stH: clamp(140px, 22vh, 180px); }
 }
@@ -880,7 +886,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
   .tray[data-lever="joy"] .podnudge { display: none; }
 }
 /* the narrowest: the levers themselves are fine enough */
-@media (max-width: 359px) { .st-az .podnudge, .stack .eng .nudge-col, .stack .units .nudge-col, .stack .units .turn { display: none; } .st-gen .stack .btns .cb { font-size: 0.625rem; padding: 0 2px; } .st-gen .stack .dpmode .cb { font-size: 0.625rem; } .stack .weak { font-size: 0.5625rem; } }
+@media (max-width: 359px) { .st-az .podnudge, .stack .eng .nudge-col, .stack .units .nudge-col, .stack .units .turn { display: none; } .st-gen .stack .btns .cb { letter-spacing: -0.03em; padding: 0 2px; } .st-gen .stack .dpmode .row.wrap:not(.sp) { grid-template-columns: 1fr 1fr; } .stack .dpmode .row.wrap:not(.sp) .cb:first-child { grid-column: 1 / -1; } .st-gen .stack .dpmode .cb { padding: 0; } .stack .weak { letter-spacing: -0.035em; } }
 /* a phone held sideways: the chart runs full height, the levers float over it */
 @media (orientation: landscape) and (max-height: 520px) {
   .hud { flex-direction: row; flex-wrap: wrap; align-items: end; gap: var(--space-3xs) 20px; padding: 6px var(--space-sm); }

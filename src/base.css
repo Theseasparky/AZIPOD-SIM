@@ -19,6 +19,8 @@ h2 { font-size: var(--text-lg); font-weight: 400; letter-spacing: -0.01em; }
 h3, h4 { font-size: var(--text-md); font-weight: 400; letter-spacing: 0; line-height: 1.3; }
 p { margin: 0; text-wrap: pretty; }
 b, strong { font-weight: 500; }
+sub, sup { font-size: max(0.8em, var(--text-2xs)); }
+small { font-size: max(0.85em, var(--text-2xs)); }
 a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.16em; }
 button, input, select, textarea { font: inherit; font-weight: 400; color: inherit; }
 button { cursor: pointer; }

@@ -44,6 +44,9 @@ function readConsole() {
   K.fontNum = C.fontNum; K.fontLabel = C.fontLabel;
   kPod = [K.port, K.stbd];
 }
+const touch = matchMedia('(pointer: coarse)');
+/** The smallest text on an instrument, in px; tokens.css has the same for the page. */
+export const smallText = () => (touch.matches ? 12.5 : 12);
 export const altColor = (a: Alt) => ({ current: C.predict, port: C.port, stbd: C.stbd, crash: C['alt-crash'], coast: C['alt-coast'] })[a];
 
 export const cv = document.getElementById('map') as HTMLCanvasElement;
@@ -436,7 +439,7 @@ export function drawEnvGauge() {
   g.strokeStyle = K.muted; g.lineWidth = 1;
   for (let d = 0; d < 360; d += 30) { const [x0, y0] = at(d * DEG, Rg - 1), [x1, y1] = at(d * DEG, Rg - (d % 90 ? 4 : 7)); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); }
   const [nx, ny] = at(0, Rg + 7);
-  g.font = `700 9px ${K.fontLabel}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = K.own; g.fillText('N', nx, ny);
+  g.font = `600 ${smallText()}px ${K.fontLabel}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = K.own; g.fillText('N', nx, ny);
   // own ship, by heading
   g.save(); g.translate(cx, cy); g.rotate(r.hdg - rot); g.fillStyle = K.muted; g.globalAlpha = 0.8;
   g.beginPath(); g.moveTo(0, -10); g.lineTo(4, -4); g.lineTo(4, 9); g.lineTo(-4, 9); g.lineTo(-4, -4); g.closePath(); g.fill(); g.restore();
@@ -451,7 +454,7 @@ export function drawEnvGauge() {
   // wind: in from the rim on the side it blows from
   if (ENV.wV > 0.5) { const [x0, y0] = at(ENV.from, Rg + 2), [x1, y1] = at(ENV.from, Rg * 0.3); head(x0, y0, x1, y1, K.ink, 3); }
   // figures
-  g.font = `500 11px ${K.fontNum}`; g.textAlign = 'left'; g.textBaseline = 'middle';
+  g.font = `500 ${smallText()}px ${K.fontNum}`; g.textAlign = 'left'; g.textBaseline = 'middle';
   const p3 = (b: number) => pad3(b / DEG);
   const ty = cy + Rg + 14, tx = cx0 + 10;
   g.fillStyle = K.muted; g.fillText('W', tx, ty); g.fillText('C', tx, ty + 15);

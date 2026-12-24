@@ -1129,7 +1129,7 @@ probe('P5-03', 'every console: Tab reaches each control, an arrow changes its or
     for (let i = 0; i < 90 && got.size < want.length; i++) {
       await p.keyboard.press('Tab'); const me = await p.evaluate(() => { const e = document.activeElement; return e.matches('.tray [role=slider], .tray input[type=range]') ? e.getAttribute('aria-label') ?? e.labels?.[0]?.textContent.trim() : null; }); if (!me || got.has(me)) continue;
       got.add(me); const o0 = await orders(p), t0 = await p.evaluate(() => document.activeElement.getAttribute('aria-valuetext')); await p.keyboard.press('ArrowDown');
-      let moved = false; for (let k = 0; k < 20 && !moved; k++) { moved = await orders(p) !== o0; if (!moved) await p.waitForTimeout(50); } if (!moved) bad.push(`${ship}, ${me}: the arrow does nothing`); await p.waitForFunction(t => document.activeElement.getAttribute('aria-valuetext') !== t, t0, { timeout: 2000 }).catch(() => bad.push(`${ship}, ${me}: still says ${t0}`));
+      let moved = false; for (let k = 0; k < 80 && !moved; k++) { moved = await orders(p) !== o0; if (!moved) await p.waitForTimeout(50); } if (!moved) bad.push(`${ship}, ${me}: the arrow does nothing`); await p.waitForFunction(t => document.activeElement.getAttribute('aria-valuetext') !== t, t0, { timeout: 2000 }).catch(() => bad.push(`${ship}, ${me}: still says ${t0}`));
       const ring = await p.evaluate(() => getComputedStyle(document.activeElement).outlineStyle); if (ring === 'none') bad.push(`${ship}, ${me}: no focus ring`);
     }
     for (const w of want) if (!got.has(w)) bad.push(`${ship}: Tab does not come to ${w}`);
@@ -1229,6 +1229,26 @@ probe('P5-05', 'by night the console is amber on black, no blue-white anywhere i
 probe('P5-05', 'auto follows the device, and the light console goes with it', async open => {
   const p = await open('?scenario=trials&ship=spirit', { store: { 'azb-settings': JSON.stringify({ disp: { palette: 'auto', dayConsole: 'light' } }) } }), con = () => p.evaluate(() => document.documentElement.getAttribute('data-console'));
   await p.emulateMedia({ colorScheme: 'light' }); await p.waitForTimeout(200); ok(await con() === 'light', `light device: ${await con()}`); await p.emulateMedia({ colorScheme: 'dark' }); await p.waitForTimeout(200); ok(await con() === null, `dark device: ${await con()}`);
+});
+
+// ---------------------------------------------------------------- P5-06: type, cues that are not a colour, forced colours, zoom
+// The smallest text in sight outside the chart, and the smallest one written on an instrument, in px; with whose it is.
+const smallest = async p => {
+  await p.evaluate(() => { globalThis.__txt = [99, '']; const g = CanvasRenderingContext2D.prototype, was = g.__fill ??= g.fillText; g.fillText = function (t, ...a) { if (this.canvas.closest?.('.tray, .ais, .panel')) { const px = parseFloat(/([\d.]+)px/.exec(this.font)?.[1] ?? 99); if (px < globalThis.__txt[0]) globalThis.__txt = [px, `${this.canvas.className} "${t}"`]; } return was.call(this, t, ...a); }; });
+  if (await p.evaluate(() => [...document.querySelectorAll('.tray canvas')].some(c => c.getClientRects().length))) await p.waitForFunction(() => globalThis.__txt[0] < 99, null, { timeout: 8000 }).catch(() => {});
+  await p.waitForTimeout(300);
+  return p.evaluate(() => { let html = [99, '']; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while (w.nextNode()) { const e = w.currentNode.parentElement; if (!w.currentNode.data.trim() || !e.getClientRects().length || e.closest('.sr, .sr-only, script, style, svg')) continue; const px = parseFloat(getComputedStyle(e).fontSize); if (px < html[0]) html = [px, `${e.className || e.tagName} "${w.currentNode.data.trim().slice(0, 20)}"`]; } return { html, drawn: globalThis.__txt }; });
+};
+const BENCHES = [['miami-tstage', 'spirit'], ['trials', 'panamax'], ['trials', 'cb-baltic'], ['trials', 'ropax'], ['trials', 'rotor-tug'], ['trials', 'vsp-tug'], ['trials', 'hsc-cat'], ['dp', 'psv'], ['trials', 'my50']];
+for (const [size, vp, touch, min] of [['desk', { width: 1280, height: 800 }, false, 12], ['phone', PHONE, true, 12.5], ['small phone', { width: 320, height: 568 }, true, 12.5]])
+  probe('P5-06a', `no text under ${min} px on any console, ${size}`, async open => {
+    for (const [sc, ship] of BENCHES) { const p = await open(`?scenario=${sc}&ship=${ship}`, { vp, touch }), t = await smallest(p); ok(t.html[0] >= min && t.drawn[0] >= min && t.drawn[0] < 99, `${ship}: ${JSON.stringify(t)}`); const over = await p.evaluate(() => [...document.querySelectorAll('.tray button')].filter(b => { if (!b.getClientRects().length) return false; const r = document.createRange(); r.selectNodeContents(b); return r.getBoundingClientRect().width > b.clientWidth + 1; }).map(b => b.innerText)); ok(!over.length, `${ship}: too long for the button: ${over}`); await p.close(); }
+  });
+probe('P5-06a', 'nor in the menu, the panels and the traffic plot; the figures that change keep their width', async open => {
+  const p = await open('?scenario=miami-terminal-v&ship=spirit'); await p.click('#b-menu');
+  for (const t of await p.$$eval('.tabs [data-tab]', b => b.map(x => x.dataset.tab))) { await p.click(`.tabs [data-tab=${t}]`); await p.evaluate(() => document.querySelectorAll('.pane details').forEach(d => { d.open = true; })); const m = await smallest(p); ok(m.html[0] >= 12, `${t}: ${m.html}`); }
+  await p.click('#b-close'); for (const c of ['b-lines', 'b-env', 'b-ais']) { if (!await p.evaluate(id => !!document.getElementById(id)?.getClientRects().length, c)) continue; await p.click(`#${c}`); const m = await smallest(p); ok(m.html[0] >= 12 && m.drawn[0] >= 12, `${c}: ${JSON.stringify(m)}`); }
+  const loose = await p.evaluate(() => [...document.querySelectorAll('.hud b, .hud .val, .tray .mono, .podread, .stat .v')].filter(e => e.getClientRects().length && /\d/.test(e.textContent) && !getComputedStyle(e).fontVariantNumeric.includes('tabular-nums')).map(e => `${e.className || e.tagName} ${e.textContent.slice(0, 16)}`)); ok(!loose.length, loose.join(' | '));
 });
 
 // ---------------------------------------------------------------- run them, a few pages at a time

@@ -37,7 +37,7 @@ export function drawDamagePlan(c: HTMLCanvasElement) {
       if (z.side === 0) g.setLineDash([5, 4]);
       g.beginPath(); g.moveTo(X(x0 + 2), Y(yy)); g.lineTo(X(x1 - 2), Y(yy)); g.stroke(); g.setLineDash([]);
     }
-    g.font = `600 9px ${K.fontLabel}`; g.fillStyle = K.muted; g.textAlign = 'center'; g.textBaseline = 'top';
+    g.font = `600 ${D.smallText()}px ${K.fontLabel}`; g.fillStyle = K.muted; g.textAlign = 'center'; g.textBaseline = 'top';
     g.fillText(SECTIONS[s].slice(0, 3), X(cmp.x), h - 11);
   }
   hull(); g.strokeStyle = K.ink; g.lineWidth = 1.4; g.stroke();

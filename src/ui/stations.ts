@@ -51,6 +51,15 @@ const linked = (units: number[]) => (units.length > 1 ? ', linked' : '');
 const unitName = (i: number, one: string) => { const t = sideTag(SHIP.pods[i]); return t === 'PORT' ? 'Port' : t === 'STBD' ? 'Starboard' : shafts().length > 1 ? 'Centre' : one; };
 const sideCol = (p: PodSpec) => (p.y < -0.5 ? D.K.port : p.y > 0.5 ? D.K.stbd : D.K.ink);
 
+/** Lines of text on a scale closer than this, in px, run into each other. */
+const ROW = 11.5;
+/** Which of a scale's labels to write, given as [index, height] with the ones that matter most first: each that is clear of those before it. */
+function clearOf(rows: [number, number][]): Set<number> {
+  const ys = new Map<number, number>();
+  for (const [k, y] of rows) if (!ys.has(k) && [...ys.values()].every(q => Math.abs(q - y) >= ROW)) ys.set(k, y);
+  return new Set(ys.keys());
+}
+
 abstract class Canvas {
   c: HTMLCanvasElement; g: CanvasRenderingContext2D; w = 0; h = 0;
   /** `label`: a picture with something of its own to say. A gauge whose figures are given elsewhere in words has none; a
@@ -62,8 +71,8 @@ abstract class Canvas {
   }
   resize() { this.w = this.c.clientWidth; this.h = this.c.clientHeight; this.c.width = Math.round(this.w * D.DPR); this.c.height = Math.round(this.h * D.DPR); }
   begin() { const g = this.g; g.setTransform(D.DPR, 0, 0, D.DPR, 0, 0); g.clearRect(0, 0, this.w, this.h); return g; }
-  font(px: number, w = 600) { this.g.font = `${w} ${px}px ${D.K.fontLabel}`; }
-  num(px: number) { this.g.font = `500 ${px}px ${D.K.fontNum}`; }
+  font(px: number, w = 600) { this.g.font = `${w} ${Math.max(px, D.smallText())}px ${D.K.fontLabel}`; }
+  num(px: number) { this.g.font = `500 ${Math.max(px, D.smallText())}px ${D.K.fontNum}`; }
   abstract draw(): void;
 }
 
@@ -116,13 +125,15 @@ class Telegraph extends Canvas {
     g.beginPath(); g.roundRect(x - 6, this.top - 8, 12, this.bot - this.top + 16, 6); g.fill(); g.stroke();
     g.fillStyle = D.K.rule; g.fillRect(x - 2, this.y(stop), 4, this.bot - this.y(stop));          // astern half of the slot
     const fs = Math.max(9, Math.min(12, (this.bot - this.top) / this.steps.length * 0.8));
+    // too close to write them all: the order in force, STOP and the two ends first
+    const last = this.steps.length - 1, written = clearOf([order, stop, 0, last, ...this.steps.keys()].map(k => [k, this.y(k)]));
     this.steps.forEach((s, k) => {
       const yy = Math.round(this.y(k)) + 0.5, on = k === order, isStop = k === stop;
       g.strokeStyle = isStop ? D.K.ink : D.K.muted; g.lineWidth = isStop ? 1.6 : 1;
       g.beginPath(); g.moveTo(x + 9, yy); g.lineTo(x + (isStop ? 19 : 14), yy); g.stroke();
       this.font(on ? fs + 1 : fs, on ? 700 : 600); g.textBaseline = 'middle'; g.textAlign = 'left';
       g.fillStyle = on ? D.K.ink : s.v < 0 ? D.K.muted : D.K.muted;
-      g.fillText(short ? SHORT[s.name] ?? s.name : s.name, x + 23, yy);
+      if (written.has(k)) g.fillText(short ? SHORT[s.name] ?? s.name : s.name, x + 23, yy);
     });
     this.font(9); g.fillStyle = D.K.muted; g.textAlign = 'center'; g.textBaseline = 'top'; g.fillText('AH', x, 0);
     g.textBaseline = 'bottom'; g.fillText('AS', x, this.h);
@@ -191,9 +202,9 @@ class PitchLever extends Canvas {
     this.font(9); g.fillStyle = D.K.muted; g.textAlign = 'left'; g.textBaseline = 'middle';
     const marks: [number, string][] = this.mode === 'shift' ? [[1, 'FULL'], [SHIFT_IN, 'FWD'], [0, 'N'], [-SHIFT_IN, 'REV'], [-1, 'FULL']] : this.program ? [[1, 'NAV'], [0.8, 'FULL'], [0.6, 'HALF'], [0.4, 'SLOW'], [0.2, 'D.SL'], [-0.2, 'D.SL'], [-0.4, 'SLOW'], [-0.6, 'HALF'], [-0.8, 'FULL'], [-1, 'EMCY']]
       : [[1, '100'], [0.5, '50'], [-0.5, '50'], [-1, '100']];
-    if (this.program) this.font(8);
-    for (const [v, t] of marks) g.fillText(t, x + 19, this.y(v), this.w - x - 19);
-    if (this.program) this.font(9);
+    // too close to write them all: the outermost first
+    const far = marks.map(([v], k) => [k, this.y(v)] as [number, number]).sort((a, b) => Math.abs(marks[b[0]][0]) - Math.abs(marks[a[0]][0]));
+    for (const k of clearOf(far)) g.fillText(marks[k][1], x + 19, this.y(marks[k][0]), this.w - x - 19);
     g.textAlign = 'center'; g.textBaseline = 'top'; g.fillText('AH', x, 0); g.textBaseline = 'bottom'; g.fillText('AS', x, this.h);
     // astern pitch limit and power-management cap
     g.strokeStyle = D.K.warn; g.setLineDash([3, 2]); g.lineWidth = 1.5;
@@ -234,7 +245,7 @@ class ShaftGauge extends Canvas {
     g.lineTo(cx + Math.cos(ao - 0.07) * (R + 13), cy + Math.sin(ao - 0.07) * (R + 13)); g.lineTo(cx + Math.cos(ao + 0.07) * (R + 13), cy + Math.sin(ao + 0.07) * (R + 13)); g.closePath(); g.fill();
     this.num(Math.max(11, R * 0.3)); g.fillStyle = D.K.ink; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
     g.fillText(`${v < -0.005 ? '−' : ''}${Math.abs(v * nmax).toFixed(0)}`, cx, cy + R * 0.42);
-    this.font(9); g.fillStyle = D.K.muted; g.fillText(`${sideTag(p) ? sideTag(p) + ' · ' : ''}RPM`, cx, cy + R * 0.42 + 12);
+    this.font(9); g.fillStyle = D.K.muted; g.fillText(`${sideTag(p) ? sideTag(p) + ' · ' : ''}RPM`, cx, Math.min(this.h - 2, cy + R * 0.42 + 14));
   }
 }
 
@@ -267,7 +278,7 @@ class Helm extends Canvas {
     });
   }
   write(v: number) { for (const i of this.units) S.cmd.pods[i].alpha = v; }
-  geom(w: number, h: number) { const R = Math.min(w / 2 - 22, h - 34); return { cx: w / 2, cy: R + 14, R }; }
+  geom(w: number, h: number) { const R = Math.min(w / 2 - 22, h - 37); return { cx: w / 2, cy: R + 17, R }; }
   set(v: number) {
     const old = S.cmd.pods[this.units[0]].alpha;
     if (Math.round(old / DEG / 5) !== Math.round(v / DEG / 5)) uiTick(v === 0 ? 'detent' : 'step');
@@ -281,12 +292,13 @@ class Helm extends Canvas {
     g.lineWidth = 6; g.globalAlpha = 0.35;
     g.strokeStyle = D.K.port; g.beginPath(); g.arc(cx, cy, R, A(-mx), A(0)); g.stroke();
     g.strokeStyle = D.K.stbd; g.beginPath(); g.arc(cx, cy, R, A(0), A(mx)); g.stroke(); g.globalAlpha = 1;
-    const stepDeg = mx > 50 * DEG ? 10 : 5;
+    const stepDeg = mx > 50 * DEG ? 10 : 5, per = sw / mx * (R + 12);       // px along the figures for a radian of rudder
     for (let d = -Math.round(mx / DEG); d <= Math.round(mx / DEG); d += stepDeg) {
       const a = A(d * DEG), major = d % (stepDeg * 2) === 0 || Math.abs(d) === Math.round(mx / DEG);
       g.strokeStyle = D.K.muted; g.lineWidth = major ? 1.5 : 1;
       g.beginPath(); g.moveTo(cx + Math.cos(a) * (R - 5), cy + Math.sin(a) * (R - 5)); g.lineTo(cx + Math.cos(a) * (R - (major ? 14 : 9)), cy + Math.sin(a) * (R - (major ? 14 : 9))); g.stroke();
-      if (major && d) { this.num(9); g.fillStyle = d < 0 ? D.K.port : D.K.stbd; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(Math.abs(d)), cx + Math.cos(a) * (R + 12), cy + Math.sin(a) * (R + 12)); }
+      // a figure close to the last one gives way to it
+      if (major && d && (Math.abs(d) === Math.round(mx / DEG) || (mx - Math.abs(d) * DEG) * per > 15 && (stepDeg * 2 * DEG * per > 19 || d % (stepDeg * 4) !== 0))) { this.num(9); g.fillStyle = d < 0 ? D.K.port : D.K.stbd; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(Math.abs(d)), cx + Math.cos(a) * (R + 12), cy + Math.sin(a) * (R + 12)); }
     }
     // actual rudder angle(s)
     this.units.forEach((i, k) => {
@@ -327,7 +339,7 @@ export function buildStation(host: HTMLElement): Station {
   let linked = true;
   const levers: (Telegraph | PitchLever)[] = [];
   // engines: telegraph (direct) or pitch lever (CPP) per shaft, linked by default
-  const engCell = cell(cpp ? (units.some(([p]) => p.shaft!.prop.cpp?.program) ? 'Bridge control' : 'Pitch') : telegraph ? 'Telegraph' : shift ? 'Shift · throttle' : 'Propulsion', units.length > 1 ? 'LINKED' : telegraph ? 'BRIDGE CONTROL' : '', units.length > 1 ? `eng two n${units.length}` : 'eng');
+  const engCell = cell(cpp ? (units.some(([p]) => p.shaft!.prop.cpp?.program) ? 'Bridge control' : 'Pitch') : telegraph ? 'Telegraph' : shift ? 'Shift · throttle' : 'Propulsion', units.length > 1 ? 'LINKED' : telegraph ? 'BRIDGE<span class="wide"> CONTROL</span>' : '', units.length > 1 ? `eng two n${units.length}` : 'eng');
   const engRow = document.createElement('div'); engRow.className = 'row'; engCell.appendChild(engRow);
   const linkB = units.length > 1 ? headButton(engCell, 'the levers move together, or each on its own', () => { linked = !linked; relink(); }) : null;
   for (const [p, i] of units) {
@@ -350,7 +362,7 @@ export function buildStation(host: HTMLElement): Station {
   // helm
   let helm: Helm | null = null;
   if (ruddered.length) {
-    const hc = cell('Helm', ruddered.length > 1 ? `${ruddered.length} RUDDERS · LINKED` : 'FOLLOW-UP', 'helm');
+    const hc = cell('Helm', ruddered.length > 1 ? `${ruddered.length} RUDDERS<span class="wide"> · LINKED</span>` : 'FOLLOW-UP', 'helm');
     helm = new Helm(ruddered); const hm = helm; hc.appendChild(nudged(hm.c, 'ends', 'Rudder 5°', () => hm.nudge(-5 * DEG), () => hm.nudge(5 * DEG), ['◀', '▶'], ['to port', 'to starboard'])); canvases.push(helm);
   }
   // engine room / status
@@ -781,8 +793,9 @@ class JetLever extends Canvas {
       g.beginPath(); g.moveTo(x + 7, yy); g.lineTo(x + (big ? 16 : 12), yy); g.stroke();
     }
     this.font(8.5); g.fillStyle = D.K.muted; g.textAlign = 'left'; g.textBaseline = 'middle';
-    g.fillText('BUCKET', x + 18, this.y(0) - 9, this.w - x - 19); g.fillText('ZERO', x + 18, this.y(0) + 2);
-    g.fillText('RPM', x + 18, this.y(0.75)); g.fillText('RPM', x + 18, this.y(-0.75));
+    const two = this.w - x > 66;                             // room for both words
+    if (two) g.fillText('BUCKET', x + 19, this.y(0) - 10); g.fillText('ZERO', x + 19, this.y(0) + (two ? 3 : 0), this.w - x - 19);
+    const rm = this.w - x - 19; g.fillText('RPM', x + 19, this.y(0.75), rm); g.fillText('RPM', x + 19, this.y(-0.75), rm);
     g.textAlign = 'center'; g.textBaseline = 'top'; g.fillText('AH', x, 0); g.textBaseline = 'bottom'; g.fillText('AS', x, this.h);
     // cavitation ceiling
     const lim = S.rt.status.rpmLimit[i];
@@ -801,7 +814,7 @@ class JetGauge extends Canvas {
   draw() {
     if (this.w < 40) return;
     const g = this.begin(), p = SHIP.pods[this.i], ps = S.rt.state.pods[this.i], c = S.cmd.pods[this.i];
-    const cx = this.w / 2, top = 10, L = Math.min(this.h - 40, this.w * 1.4), col = sideCol(p);
+    const cx = this.w / 2, top = 10, L = Math.min(this.h - 54, this.w * 1.4), col = sideCol(p);
     // duct
     g.fillStyle = D.K['panel-solid']; g.strokeStyle = D.K.rule; g.lineWidth = 1.5;
     g.beginPath(); g.roundRect(cx - 9, top, 18, L * 0.55, 4); g.fill(); g.stroke();
@@ -819,8 +832,8 @@ class JetGauge extends Canvas {
     g.beginPath(); g.moveTo(cx, py); g.lineTo(cx + Math.sin(-c.alpha) * L * 0.4, py + Math.cos(c.alpha) * L * 0.4); g.stroke(); g.setLineDash([]);
     this.num(10); g.fillStyle = D.K.ink; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
     const deg = d / DEG;
-    g.fillText(`${Math.abs(deg) < 0.5 ? 'MID' : (deg < 0 ? 'P' : 'S') + Math.abs(deg).toFixed(0) + '°'}`, cx, this.h - 15);
-    g.fillText(`${Math.round(ps.rpm * 100)}% ${b > 0.95 ? 'AH' : b < -0.95 ? 'AS' : 'B' + Math.round(b * 100)}`, cx, this.h - 2);
+    g.fillText(`${Math.abs(deg) < 0.5 ? 'MID' : (deg < 0 ? 'P' : 'S') + Math.abs(deg).toFixed(0) + '°'}`, cx, this.h - 30);
+    g.fillText(`${Math.round(ps.rpm * 100)}%`, cx, this.h - 16); g.fillText(b > 0.95 ? 'AH' : b < -0.95 ? 'AS' : `B${Math.round(b * 100)}`, cx, this.h - 2);
   }
 }
 
@@ -875,7 +888,7 @@ class JetJoy extends Canvas {
     g.fillStyle = D.K.own; g.beginPath(); g.roundRect(cx + this.nz * R - 6, by - 7, 12, 14, 3); g.fill();
     const rot = st.r / DEG * 60; g.fillStyle = D.K.ink; g.fillRect(cx, by + 5, Math.max(-R, Math.min(R, rot / 60 * R)), 3);
     this.font(8.5); g.fillStyle = D.K.muted; g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText('AH', cx + 3, cy - R + 2);
-    g.textAlign = 'center'; g.textBaseline = 'bottom'; g.fillText('TWIST', cx, by - 4);
+    g.textAlign = 'center'; g.fillText('TWIST', cx, by + 10);
   }
 }
 
@@ -887,7 +900,7 @@ export function buildJetStation(host: HTMLElement): Station {
   const port = units.filter(([p]) => p.y < 0).map(([, i]) => i), stbd = units.filter(([p]) => p.y >= 0).map(([, i]) => i);
   let mode: 'transit' | 'joy' = 'transit', linked = true;
   // levers
-  const lc = cell('Jets', 'LINKED', 'eng two');
+  const lc = cell('Jets', 'LINKED', 'eng two jets');
   const lrow = document.createElement('div'); lrow.className = 'row'; lc.appendChild(lrow);
   const levers = [new JetLever(port, 'Port'), new JetLever(stbd, 'Starboard')];
   levers.forEach((l, k) => { const t = document.createElement('span'); t.className = 'unit-tag'; t.textContent = k ? 'STBD' : 'PORT'; t.style.color = k ? D.K.stbd : D.K.port; lrow.appendChild(t); lrow.appendChild(nudged(l.c, 'side', `${k ? 'Starboard' : 'Port'} jet`, () => l.nudge(-1), () => l.nudge(1))); canvases.push(l); });
@@ -1033,7 +1046,7 @@ class ThrusterPanel extends Canvas {
       const cx = cw * (k + 0.5), cy = this.h / 2 - 6, R = Math.min(cw / 2 - 4, this.h / 2 - 16);
       const util = d.last?.util[k] ?? 0, out = !av[k];
       this.font(8.5, 700); g.fillStyle = out ? D.K.warn : D.K.muted; g.textAlign = 'center'; g.textBaseline = 'top';
-      g.fillText(out ? (d.faults.blackout > 0 ? 'NO POWER' : (d.faults.restart[k] ?? 0) > 0 ? 'STARTING' : 'TRIPPED') : a.label, cx, 0, cw - 3);
+      g.fillText(out ? (d.faults.blackout > 0 ? 'NO POWER' : (d.faults.restart[k] ?? 0) > 0 ? 'STARTING' : 'TRIPPED') : g.measureText(a.label).width > cw - 3 ? a.label.replace(/ AZ$|ACT$/, '') : a.label, cx, 0, cw - 3);
       if (a.kind === 'azi') {
         g.fillStyle = D.K['panel-solid']; g.strokeStyle = D.K.rule; g.lineWidth = 1;
         g.beginPath(); g.arc(cx, cy + 4, R, 0, Math.PI * 2); g.fill(); g.stroke();
