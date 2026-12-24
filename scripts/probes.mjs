@@ -535,6 +535,40 @@ probe('P3-03', 'a swipe over the wind slider scrolls the menu and leaves the win
   const q = await box(p, '#s-ws'); await f.drag(q.l + 10, q.y, q.l + 120, q.y); ok(+(await st())[0] > 5, `along it: ${await st()}`);
 });
 
+// ---------------------------------------------------------------- P3-04: small phones, and phones held sideways
+probe('P3-04a', 'the pods: the thruster has a row of its own and no control lies on another, whatever the lever mode', async open => {
+  const p = await open('?scenario=trials&ship=spirit'), bad = [];
+  for (const mode of ['LINKED', 'INDEP', 'JOY']) {
+    ok(await p.textContent('#b-mode') === mode, `not in ${mode}`);
+    for (const [width, height] of [...SIZES, [360, 640], [412, 915], [600, 960]]) {
+      await p.setViewportSize({ width, height }); await p.waitForTimeout(200); const m = await misfits(p), bt = await box(p, '#bt'), z = `${mode} ${width}×${height}`;
+      if (m) bad.push(`${z}: ${m}`); if (bt.w < (width < height ? 120 : 84)) bad.push(`${z}: thruster ${bt.w} px`);
+      const cut = await p.evaluate(() => [...document.querySelectorAll('.podread, .ctl .cb')].filter(e => e.getClientRects().length && [e, ...e.children].some(c => c.scrollWidth > c.clientWidth + 1 && c.clientWidth)).map(e => e.textContent).join()); if (cut) bad.push(`${z}: cut off: ${cut}`);
+    }
+    await p.click('#b-mode');
+  }
+  ok(!bad.length, bad.join(' | '));
+});
+probe('P3-04b', 'a phone held sideways: every box of the pods stands on a backing, with the chart between them', async open => {
+  const p = await open('?scenario=trials&ship=spirit', { vp: { width: 852, height: 393 } });
+  const r = await p.evaluate(() => [...document.querySelectorAll('.st-az > *')].map(e => { const c = getComputedStyle(e); return [c.backgroundColor, parseFloat(c.paddingTop), getComputedStyle(document.querySelector('.tray')).backgroundColor]; }));
+  ok(r.length === 3 && r.every(q => !/, 0\)|\/ 0\)|transparent/.test(q[0]) && q[1] >= 6 && q[2] === 'rgba(0, 0, 0, 0)'), JSON.stringify(r));
+});
+
+probe('P3-04c', 'a phone held sideways: the panels stand at the right, and MENU and PAUSE can be pressed', async open => {
+  const p = await open(), bad = [];
+  for (const [width, height] of [[734, 343], [568, 320], [852, 393]]) {
+    await p.setViewportSize({ width, height }); await p.waitForTimeout(250);
+    for (const b of ['b-anchor', 'b-tugs', 'b-lines']) {
+      await p.evaluate(b => document.getElementById(b).click(), b); await p.waitForTimeout(100);
+      const r = await p.evaluate(() => { const at = id => { const r = document.getElementById(id).getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.id === id; }, e = [...document.querySelectorAll('.panel')].find(e => e.getClientRects().length), q = e.getBoundingClientRect(), hud = document.getElementById('hud').getBoundingClientRect(), L = globalThis.__azb.D.LAY; return { menu: at('b-menu'), pause: at('b-pause'), hud: q.top >= hud.bottom, tray: q.bottom <= L.trayTop, left: q.left / innerWidth, h: q.height }; });
+      if (!r.menu || !r.pause || !r.hud || !r.tray || r.left < 0.45 || r.h < 120) bad.push(`${width}×${height} ${b}: ${JSON.stringify(r)}`);
+      await p.evaluate(b => document.getElementById(b).click(), b);
+    }
+  }
+  ok(!bad.length, bad.join(' | '));
+});
+
 // ---------------------------------------------------------------- run them, a few pages at a time
 const only = process.env.ONLY?.split(','), list = probes.filter(p => !only || only.includes(p.id));
 let failed = 0, next = 0; const lines = [];
