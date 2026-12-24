@@ -12,7 +12,7 @@ const PHASE: Record<Phase, string> = {
   mooring: 'Make fast', closing: 'Closing the gate', levelling: 'Levelling', releasing: 'Opening the far gate', leaving: 'Proceed', done: 'Lockage done',
 };
 const LIGHT: Record<Signal, string> = { red: 'RED', redgreen: 'RED + GREEN', green: 'GREEN' };
-const lamp = (s: Signal) => `<span class="lamps" aria-label="${LIGHT[s]}"><i class="lamp r${s !== 'green' ? ' on' : ''}"></i><i class="lamp g${s !== 'red' ? ' on' : ''}"></i></span>`;
+const lamp = (s: Signal) => `<span class="lamps" role="img" aria-label="${LIGHT[s]}"><i class="lamp r${s !== 'green' ? ' on' : ''}"></i><i class="lamp g${s !== 'red' ? ' on' : ''}"></i></span>`;
 
 /** Show the LOCK button where the scenario has a lock. */
 export function initLockPanel() {

@@ -1402,13 +1402,14 @@ $('menu-q').onkeydown = e => { if (e.key === 'Escape' && menu.q) { e.preventDefa
 /** The places to begin with, and the ship each opens with; they stand in their own groups too. */
 const START = 'place:start', START_HERE: [string, string][] = [[EASY.scenario, EASY.ship], ['mbm-practice', 'my50'], ['swing', 'spirit']];
 let rowId = 0;
-/** One ship or place: a button named by its title alone, described by its line and chips; `more` goes behind More, beside it. */
+/** One ship or place: its title is a button that takes in the whole row (see .row in the styles), described by the line and chips
+    under it; `more` goes behind More, beside it. */
 function menuRow(o: { title: string; line: string; chips: string[]; who?: string; more?: string; cur: boolean; place?: Scenario; go(): void }) {
   const row = document.createElement('div'), b = document.createElement('button'), id = `row${++rowId}`;
-  row.className = 'row'; b.className = o.cur ? 'cur' : ''; if (o.cur) b.setAttribute('aria-current', 'true');
-  b.setAttribute('aria-labelledby', id); b.setAttribute('aria-describedby', `${id}l ${id}c${o.who ? ` ${id}w` : ''}`);
-  b.innerHTML = `<b id="${id}">${o.title}</b><span id="${id}l">${o.line}</span><span class="tags" id="${id}c">${o.chips.map(c => `<i>${c}</i>`).join(' ')}</span>${o.who ? `<span class="who" id="${id}w">${o.who}</span>` : ''}`;
-  b.onclick = o.go; row.append(b);
+  row.className = 'row'; b.textContent = o.title; b.className = o.cur ? 'cur' : ''; if (o.cur) b.setAttribute('aria-current', 'true');
+  b.setAttribute('aria-describedby', `${id}l ${id}c${o.who ? ` ${id}w` : ''}`);
+  row.innerHTML = `<span id="${id}l">${o.line}</span><span class="tags" id="${id}c">${o.chips.map(c => `<i>${c}</i>`).join(' ')}</span>${o.who ? `<span class="who" id="${id}w">${o.who}</span>` : ''}`;
+  b.onclick = o.go; row.prepend(b);
   const at = o.place;
   if (at) {
     row.dataset.place = at.id;

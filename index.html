@@ -134,14 +134,14 @@
   </div>
   <div class="edit-bar" id="start-bar" hidden role="toolbar" aria-label="Place her on the chart">
     <span class="tag">Place her</span>
-    <button class="cb" data-turn="-10" aria-label="Turn 10 degrees to port"><svg class="i" aria-hidden="true"><use href="#i-ccw"/></svg> 10°</button><button class="cb" data-turn="-1" aria-label="Turn 1 degree to port"><svg class="i" aria-hidden="true"><use href="#i-ccw"/></svg> 1°</button><button class="cb" data-turn="1" aria-label="Turn 1 degree to starboard">1° <svg class="i" aria-hidden="true"><use href="#i-cw"/></svg></button><button class="cb" data-turn="10" aria-label="Turn 10 degrees to starboard">10° <svg class="i" aria-hidden="true"><use href="#i-cw"/></svg></button>
+    <button class="cb" data-turn="-10" aria-label="10° to port"><svg class="i" aria-hidden="true"><use href="#i-ccw"/></svg> 10°</button><button class="cb" data-turn="-1" aria-label="1° to port"><svg class="i" aria-hidden="true"><use href="#i-ccw"/></svg> 1°</button><button class="cb" data-turn="1" aria-label="1° to starboard">1° <svg class="i" aria-hidden="true"><use href="#i-cw"/></svg></button><button class="cb" data-turn="10" aria-label="10° to starboard">10° <svg class="i" aria-hidden="true"><use href="#i-cw"/></svg></button>
     <button class="cb" id="st-speed">0 kn</button>
     <button class="cb" id="st-now">Move her now</button><button class="cb" id="st-go">Always start here</button><button class="cb" id="st-clear">Back to normal start</button><button class="cb" id="st-cancel">Cancel</button>
     <span class="hint" id="st-hint">Tap the chart where she should be.</span>
   </div>
 
   <aside class="ais" id="ais" hidden aria-label="AIS targets">
-    <div class="ais-head"><span class="tag">AIS</span><button class="ais-rng" id="ais-rng" aria-label="Mini map range">AUTO</button><button class="ais-fold" id="ais-head" aria-expanded="false" aria-label="Show or hide the mini map"><svg class="i tri" aria-hidden="true"><use href="#i-down"/></svg></button></div>
+    <div class="ais-head"><span class="tag">AIS</span><button class="ais-rng" id="ais-rng" aria-label="AUTO: range of the mini map">AUTO</button><button class="ais-fold" id="ais-head" aria-expanded="false" aria-label="Show or hide the mini map"><svg class="i tri" aria-hidden="true"><use href="#i-down"/></svg></button></div>
     <div class="ais-body"><canvas class="ais-map" id="ais-map" role="img" aria-label="AIS mini map: own ship in the middle, tap a ship for its details"></canvas><div class="ais-info" id="ais-info"></div></div>
   </aside>
 
@@ -159,7 +159,7 @@
     <div class="panel-head"><span class="tag">Damage control</span><button class="x" data-close="p-dmg" aria-label="Close">×</button></div>
     <canvas class="dmg-plan" id="dmg-plan" role="img" aria-label="Hull plan: damage by section, flooding, propulsion"></canvas>
     <div class="stat dmg-stat" id="dmg-stat"></div>
-    <div class="dmg-log" id="dmg-log"></div>
+    <div class="dmg-log" id="dmg-log" tabindex="0" role="group" aria-label="What has happened to her"></div>
   </section>
   <section class="panel" id="p-bridge" hidden aria-label="Bridges">
     <div class="panel-head"><span class="tag" id="br-head">Bridges</span><button class="x" data-close="p-bridge" aria-label="Close">×</button></div>

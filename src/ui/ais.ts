@@ -70,7 +70,7 @@ export class AisMap {
     // range: fit every target (up to 6 nm), or the one chosen
     const far = Math.max(0.2, ...list.map(t => Math.min(6, t.ais.range / NM * 1.15)));
     this.shown = this.range || (RANGES.find(r => r >= far) ?? 6);
-    this.rangeBtn.textContent = `${this.shown} NM`; this.rangeBtn.classList.toggle('auto', !this.range); this.rangeBtn.title = this.range ? 'Fixed range: tap for the next' : 'Range fits the targets: tap to fix it';
+    this.rangeBtn.textContent = `${this.shown} NM`; this.rangeBtn.setAttribute('aria-label', `${this.shown} NM: range of the mini map`); this.rangeBtn.classList.toggle('auto', !this.range); this.rangeBtn.title = this.range ? 'Fixed range: tap for the next' : 'Range fits the targets: tap to fix it';
     const cx = w / 2, cy = w / 2, Rp = w / 2 - 6, k = Rp / (this.shown * NM);
     const toMap = (n: number, e: number): [number, number] => {
       const dx = (e - est.e) * k, dy = -(n - est.n) * k, a = -rot;

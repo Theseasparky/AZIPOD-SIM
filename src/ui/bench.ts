@@ -1,5 +1,6 @@
 // The console of a ship without twin Azipods: a row of cells. What the ship is steered and stopped with is always
 // there; the gauges and the rest give way when the screen is too narrow for them, and wait behind a button.
+import { refreshSliders } from './slider';
 import { icon } from './icons';
 
 /** Cells that can give way, the most dispensable first. */
@@ -28,13 +29,19 @@ export class Bench {
     host.innerHTML = ''; host.dataset.fit = 'row';
     this.main.className = 'st-main'; this.more.className = 'st-more'; this.more.id = 'st-more'; this.more.hidden = true;
     this.button.type = 'button'; this.button.className = 'cb more'; this.button.hidden = true; this.button.setAttribute('aria-controls', 'st-more');
-    this.button.onclick = () => { this.open(this.more.hidden); this.onOpen(); };
+    this.button.onclick = () => { this.open(this.more.hidden); this.onOpen(); refreshSliders(); };   // named the moment they are in sight
     this.open(false);
     host.append(this.more, this.main);
   }
   private open(on: boolean) {
     this.more.hidden = !on; this.button.setAttribute('aria-expanded', String(on));
-    this.button.innerHTML = `${this.name} ${icon(on ? 'up' : 'down')}`;
+    this.button.innerHTML = `${this.name} ${icon(on ? 'up' : 'down')}`; this.reach();
+  }
+  /** Where there is more behind the button than fits, the arrows scroll it: Tab has to come to it. */
+  private reach() {
+    const m = this.more;
+    if (m.scrollHeight > m.clientHeight + 1) { m.tabIndex = 0; m.setAttribute('role', 'group'); m.setAttribute('aria-label', this.name.charAt(0) + this.name.slice(1).toLowerCase()); }
+    else for (const a of ['tabindex', 'role', 'aria-label']) m.removeAttribute(a);
   }
   cell(title: string, right = '', cls = '') {
     const d = document.createElement('section'); d.className = 'cell ' + cls;
@@ -65,5 +72,5 @@ export class Bench {
     this.settle();
   }
   /** Nothing behind the button: nothing to keep open. */
-  private settle() { if (this.button.hidden) this.open(false); }
+  private settle() { if (this.button.hidden) this.open(false); this.reach(); }
 }

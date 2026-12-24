@@ -926,10 +926,10 @@ probe('P4-08', 'a link brings its weather, through a restart too, and leaves wha
 // ---------------------------------------------------------------- P4-09: loading, the berth line, lines, PLACE, paused
 const kbps = async (p, k) => { const c = await p.context().newCDPSession(p); await c.send('Network.enable'); await c.send('Network.emulateNetworkConditions', { offline: false, latency: 20, downloadThroughput: k * 1024, uploadThroughput: 1e6 }); };
 probe('P4-09a', 'a chart on a slow line: its row says how far it is; opened without the menu, a message does', async open => {
-  const p = await open('?scenario=trials'); await kbps(p, 400); await p.click('#b-menu'); await p.click('.tabs [data-tab=places]'); await p.fill('#menu-q', 'Los Angeles'); const row = p.locator('#scenarios .row:not([hidden]) > button').last(), was = await row.locator('.who').textContent(); await row.click();
-  const far = async () => { const m = /^Loading chart… (\d\.\d) \/ (\d\.\d) MB$/.exec(await p.evaluate(() => document.querySelector('#scenarios button[aria-busy] .who')?.textContent ?? '')); return m && [+m[1], +m[2]]; };
+  const p = await open('?scenario=trials'); await kbps(p, 400); await p.click('#b-menu'); await p.click('.tabs [data-tab=places]'); await p.fill('#menu-q', 'Los Angeles'); const row = p.locator('#scenarios .row:not([hidden]) > button').last(), who = row.locator('xpath=..').locator('.who'), was = await who.textContent(); await row.click();
+  const far = async () => { const m = /^Loading chart… (\d\.\d) \/ (\d\.\d) MB$/.exec(await p.evaluate(() => document.querySelector('#scenarios .row:has(button[aria-busy]) .who')?.textContent ?? '')); return m && [+m[1], +m[2]]; };
   let a, b; for (let k = 0; k < 60 && !(a = await far()); k++) await p.waitForTimeout(80); await p.waitForTimeout(700); b = await far(); ok(a && b && b[0] > a[0] && a[1] === 1.6 && b[1] === 1.6, `${a} then ${b}`); ok(!await p.isVisible('#loading'), 'said twice');
-  await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.querySelector('#scenarios button[aria-busy]')); ok(await row.locator('.who').textContent() === was && /^trials/.test(await where(p)), 'given up, and the row still says so');
+  await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.querySelector('#scenarios button[aria-busy]')); ok(await who.textContent() === was && /^trials/.test(await where(p)), 'given up, and the row still says so');
   const q = await open('?scenario=la-cruise', { ready: false, slow: /\.az[cp]/ }); await q.waitForFunction(() => /^Loading the chart: Los Angeles/.test(document.getElementById('loading').textContent) && !document.getElementById('loading').hidden); await q.waitForFunction(() => globalThis.__azb.S.rt && document.getElementById('loading').hidden, null, { timeout: 20000 });
 });
 probe('P4-09a', 'a place under the mouse, or with the focus, is fetched ahead; passing over a row is not enough', async open => {
@@ -1018,6 +1018,7 @@ probe('P4-10', 'COACH with the 50 ft yacht: first drills, her own turn on the en
 probe('P4-10', 'DRAFT stands by every drill, tip and result at the brief level too, with a line that says what it means', async open => {
   const p = await open('?scenario=quai27&ship=spirit&guide=on'); await p.click('#b-coach'); let c = await coach(p), [rows, chips] = await p.evaluate(() => [document.querySelectorAll('#coach-body .coach-list').length, document.querySelectorAll('#coach-body .coach-list .gc.draft').length]);
   ok(await p.evaluate(() => globalThis.__azb.S.guide.level) === 'brief' && rows > 6 && chips === rows && c.draft === 'These training notes are drafts, not yet reviewed.', `${chips} of ${rows}, ${c.draft}`);
+  await p.evaluate(() => document.getElementById('b-pause').click());        // or the last step ticks itself off: she is steady already
   await p.click('[data-a="p:start-turn"]'); c = await coach(p); ok(/DRAFT/.test(c.body) && /Step 1 of 3/.test(c.body), c.body);
   for (let i = 0; i < 3; i++) await p.click('#coach-btns [data-a=next]'); c = await coach(p); ok(c.tab === 'ct-debrief' && /0 of 3 steps done ?DRAFT/.test(c.body), JSON.stringify(c));
 });
@@ -1410,6 +1411,20 @@ for (const [width, height, touch] of [[1440, 900, false], [1024, 768, false], [3
   const q = await open('?scenario=canal', { vp: { width, height }, touch }); await q.evaluate(() => Object.assign(globalThis.__azb.S.rt.state, { n: 600, e: 112, u: 2 })); await q.waitForFunction(() => globalThis.__azb.S.rt.aground && !document.getElementById('end').hidden, null, { timeout: 15000 });
   await q.evaluate(() => { const { S } = globalThis.__azb; Object.assign(S.rt.state, { u: 0, v: 0, r: 0 }); S.cmd.pods.forEach(x => { x.rpm = 0; }); }); await say(q); const d = await look(q); ok(d.t && d.end && !d.pills.some(f => hits(d.t, f)) && (width <= 600 || !hits(d.t, d.end)), `aground: ${JSON.stringify(d)}`);
   await q.evaluate(() => { document.getElementById('end-x').click(); globalThis.__azb.S.rt.state.u = 0.5; }); await q.waitForFunction(() => /AGROUND/.test(document.getElementById('r-flag')?.textContent) && !document.getElementById('r-flag').hidden, null, { timeout: 8000 }); await say(q); const g = await look(q); ok(g.t && (g.pills.length || g.end) && !g.pills.some(f => hits(g.t, f)), `the alert: ${JSON.stringify(g)}`);
+});
+
+// ---------------------------------------------------------------- P5-09 (the rest of it is npm run a11y)
+probe('P5-09', 'a row of the menu: its button is its title alone and takes in the whole row; More lies over it', async open => {
+  const p = await open('?scenario=quai27&ship=spirit'); await p.click('#b-menu'); await p.click('#mt-places'); const row = p.locator('[data-key="place:start"] .row').first();
+  ok(await row.locator('> button').textContent() === 'Open water · trials', await row.locator('> button').textContent()); ok(!await row.locator('> button').getAttribute('aria-label') && /Nothing to hit here/.test(await row.evaluate(r => r.querySelector('button').getAttribute('aria-describedby').split(' ').map(i => document.getElementById(i).textContent).join(' '))), 'described by its line');
+  const hit = (x, y) => row.evaluate((r, [x, y]) => { const b = r.getBoundingClientRect(), t = document.elementFromPoint(b.x + b.width * x, b.y + b.height * y); return t?.closest('summary') ? 'more' : t?.closest('p') ? 'text' : t?.closest('button') ? 'row' : 'nothing'; }, [x, y]);
+  for (const [x, y] of [[0.02, 0.5], [0.5, 0.95], [0.9, 0.9], [0.5, 0.1]]) ok(await hit(x, y) === 'row', `${x},${y}: ${await hit(x, y)}`); ok(await hit(0.98, 0.15) === 'more', 'More');
+  await row.locator('summary').click(); ok(await p.isVisible('#sheet') && await row.locator('p').evaluate(e => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + 20, r.y + r.height / 2)); }), 'what More says can be read and marked'); await row.click({ position: { x: 6, y: 60 } }); await p.waitForFunction(() => globalThis.__azb.S.sc.id === 'trials' && document.getElementById('sheet').hidden);
+});
+probe('P5-09', 'a console\'s levers have their names the moment MORE shows them; what scrolls behind it can be scrolled from the keyboard', async open => {
+  const p = await open('?scenario=trials&ship=kcs', { vp: PHONE }), more = p.locator('.st-gen .cb.more'); ok(await more.isVisible(), 'no button');
+  const bare = await more.evaluate(b => { b.click(); return [...document.querySelectorAll('#st-more [role=slider]')].filter(e => e.getClientRects().length && !e.getAttribute('aria-valuetext')).length; }); ok(!bare, `${bare} without`);
+  const r = await p.evaluate(() => { const m = document.getElementById('st-more'); return [m.scrollHeight > m.clientHeight + 1, m.tabIndex, m.getAttribute('aria-label')]; }); ok(!r[0] || (r[1] === 0 && r[2]), JSON.stringify(r));
 });
 
 // ---------------------------------------------------------------- run them, a few pages at a time
