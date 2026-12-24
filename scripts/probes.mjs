@@ -494,6 +494,13 @@ probe('P3-01', 'the DP joystick keeps what it is held at, and springs back when 
   await p.mouse.up(); await p.waitForFunction(() => globalThis.__azb.S.rt.dps.joy.x < 0.02, null, { timeout: 15000 });
 });
 
+// ---------------------------------------------------------------- P3-02: the first-run card
+for (const [width, height] of [[375, 667], [320, 568], [852, 393]]) probe('P3-02', `the heading, the notice and the button can be seen at once (${width}×${height})`, async open => {
+  const p = await open('', { vp: { width, height }, gate: true }), r = await p.evaluate(() => { const q = e => { const b = e.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; }, g = document.querySelector('.gate-card'), n = [...g.querySelectorAll('p')].find(e => /not for navigation/.test(e.textContent)).querySelector('b').getBoundingClientRect(), b = document.getElementById('gate-ok').getBoundingClientRect(); return [q(document.getElementById('gate-h')), q(document.getElementById('gate-ok')), n.top > 0 && n.bottom < b.top]; });
+  ok(r.every(Boolean), `heading ${r[0]}, button ${r[1]}, notice ${r[2]}`);
+  await p.evaluate(() => { const g = document.getElementById('gate'); g.scrollTop = 1e4; }); ok(await p.evaluate(() => { const c = document.querySelector('.gate-card .credit').getBoundingClientRect(), b = document.getElementById('gate-ok').getBoundingClientRect(); return c.bottom <= b.top; }), 'the last lines stay under the button');
+});
+
 // ---------------------------------------------------------------- run them, a few pages at a time
 const only = process.env.ONLY?.split(','), list = probes.filter(p => !only || only.includes(p.id));
 let failed = 0, next = 0; const lines = [];
