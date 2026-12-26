@@ -40,3 +40,29 @@ jobs:
       - run: npm run build:all
       - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
       - run: npm run a11y
+
+  # temporary: the same probes on the live version and on this one
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [live, head]
+        only: ['P3-04h,P4-09f,P5-02,P5-08', 'P4-04,P7-01,P8-2', 'P3-01,P0-01']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - if: matrix.ref != 'head'
+        run: git checkout -q $(git rev-parse 50290ff)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:all
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
+      - run: lscpu | grep -E "Model name|^CPU\(s\)"; npm run -s probes
+        env:
+          ONLY: ${{ matrix.only }}
