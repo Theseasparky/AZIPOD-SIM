@@ -1819,7 +1819,7 @@ probe('P7-02', 'a place’s own berth is not called too short for its own ship',
   }
 });
 
-// ---------------------------------------------------------------- P8-7: what the lock and the bridge runs found (docs/persona-notes.md)
+// ---------------------------------------------------------------- P8-7: what the lock and the bridge runs found
 /** The alerts and the end card that are on the screen, and what lies over them. */
 const covered = p => p.evaluate(() => [...document.querySelectorAll('#alerts-shown .flag, #end, #end .x, #end .goal-go .cb')].filter(e => e.getClientRects().length).flatMap(e => {
   const r = e.getBoundingClientRect(); return [[r.left + 4, r.top + 4], [(r.left + r.right) / 2, (r.top + r.bottom) / 2], [r.right - 4, r.bottom - 4]].map(([x, y]) => document.elementFromPoint(x, y)).filter(t => !e.contains(t) && !t?.closest('#alerts-shown, #end')).map(t => `${e.id || e.className} under ${t?.closest('[id]')?.id}`);
