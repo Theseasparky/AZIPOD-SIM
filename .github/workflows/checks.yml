@@ -10,8 +10,6 @@ concurrency:
   group: checks-${{ github.ref }}
   cancel-in-progress: true
 
-# The browser probes (npm run probes) are not here: they hold the app to times that a hosted machine, which draws in
-# software, does not keep. Run them before a release.
 jobs:
   tests:
     runs-on: ubuntu-latest
@@ -27,35 +25,16 @@ jobs:
       - name: Golden physics records (bit for bit)
         run: npm run golden
 
-  accessibility:
+  # the built app in a browser: the probes in parts, and the accessibility checks
+  browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run build:all
-      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
-      - run: npm run a11y
-
-  # temporary: the same probes on the live version and on this one
-  compare:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        ref: [live, head]
-        only: ['P3-04h,P4-09f,P5-02,P5-08', 'P4-04,P7-01,P8-2', 'P3-01,P0-01']
+        part: [1/8, 2/8, 3/8, 4/8, 5/8, 6/8, 7/8, 8/8, a11y]
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - if: matrix.ref != 'head'
-        run: git checkout -q $(git rev-parse 50290ff)
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -63,6 +42,7 @@ jobs:
       - run: npm ci
       - run: npm run build:all
       - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
-      - run: lscpu | grep -E "Model name|^CPU\(s\)"; npm run -s probes
+      - run: npm run ${{ matrix.part == 'a11y' && 'a11y' || 'probes' }}
         env:
-          ONLY: ${{ matrix.only }}
+          PART: ${{ matrix.part }}
+          JOBS: 1

@@ -280,4 +280,4 @@ npm run probes       # the built app in a browser: saved settings, keys, pausing
 npm run guide:dossier  # rewrite docs/TRAINING-CLAIMS.md after changing a training-guide card
 ```
 
-Every push to `main` runs the tests, builds, and publishes to GitHub Pages (`.github/workflows/pages.yml`). A pull request runs the tests, the golden records and the accessibility check (`.github/workflows/checks.yml`); run the probes yourself before a release.
+Every push to `main` runs the tests, builds, and publishes to GitHub Pages (`.github/workflows/pages.yml`). A pull request runs the tests, the golden records, the probes and the accessibility check (`.github/workflows/checks.yml`).
