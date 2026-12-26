@@ -20,6 +20,7 @@ export const VAL277: ShipSpec = {
   asternMax: 1,             // model tests: astern rpm equal to ahead
   revInterlock: 1,          // test programme reversed directly
   powerAvail: 1e9,
+  rpmKept: true,            // the published reaches are at set rpm: no power limit
 };
 
 export const PUBLISHED = [

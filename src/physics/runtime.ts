@@ -6,20 +6,21 @@ import { ContactInfo, Fender, Obstacle, Pt } from './contact';
 import { DepthField, bankEffect, groundingForces, squat, washReflection } from './harbour';
 import { Damage, Hit } from './damage';
 import type { WinchMode } from './mooring';
-import { MooringLine, Tug, LINE, lineSide, makeLines, makeTugs, passLine, tugEngaged, tugForces, updateTugs, updateWinches } from './mooring';
+import { MooringLine, Tug, LINE, byHand, lineMBL, linePull, lineSide, makeLines, makeTugs, offBollards, passLine, tugEngaged, tugForces, updateTugs, updateWinches } from './mooring';
 import { type Anchor, type Seabed, type WindlassMode, anchorGear, orderAnchor, stepAnchor } from './anchor';
-import { DPState, JoyInput, allocate, dpForces, joyLimits } from './allocation';
+import { DPState, Est, JOY_RATE_DEAD, JoyInput, allocate, calmEst, deadzone, dpForces, joyFilterT, joyLimits, steadyOrders } from './allocation';
 import { Sensors } from './sensors';
 import { isPod } from './units/kinds';
 import { Escort, EscortSetup } from './escort';
 import { RollState, deckEdge, rollInit, stepRoll } from './roll';
 import { makeTowline, pointWorld, towForce, updateTowWinch } from './towline';
 import { DpSystem } from './dp';
-import { Traffic, hullsTouch, interaction } from './traffic';
+import { Traffic, hullObstacle, hullsTouch, interaction } from './traffic';
 import { IceState } from './ice';
+import { FNH_ADVISE, depthFroude } from './shallow';
 import { HULL, hullWorld } from './contact';
 import { HarbourIndex, harbourIndex } from './spatial';
-import type { LockSim } from './lock';
+import { vhfAlert, type LockSim } from './lock';
 import { BridgeSim, airDraftOf, type BridgeDef } from './bridges';
 
 export const DT = 0.05;
@@ -35,7 +36,10 @@ export interface ContactEvent {
   energy: number;         // energy put into fenders/structure during loading [J]
   maxDefl: number;        // peak fender deflection, fraction of rated
   fenders: number;        // number of fender units loaded
+  hits: Touch[];          // what she touched while this contact lasted, each at its hardest
 }
+/** One thing she touched ('fender': a fender doing its job): when it was hardest, and the closing speed then [m/s]. */
+export interface Touch { with: string; t: number; vn: number }
 export interface Alert { t: number; text: string; cls: '' | 'good' | 'heavy' }
 export type LeverMode = 'twin' | 'indep' | 'joy';
 
@@ -48,6 +52,14 @@ export interface HarbourSetup {
   lineZ?: (st: ShipState) => { fair: number; bol: (i: number) => number };
   /** Bridges over the water (fixed and movable), and the level of the water under them now [m above datum]. */
   bridges?: BridgeDef[]; bridgeLevel?: () => number;
+}
+
+const copyState = (s: ShipState): ShipState => ({ ...s, pods: s.pods.map(p => ({ ...p, ...(p.eng ? { eng: { ...p.eng } } : {}) })) });
+/** Every figure of the ship's state is a number (a sum of them is finite only when each of them is). */
+function finiteState(s: ShipState) {
+  let sum = s.t + s.n + s.e + s.psi + s.u + s.v + s.r + s.bt + (s.sbt ?? 0);
+  for (const p of s.pods) sum += p.alpha + p.rpm + (p.pitch ?? 0) + (p.bucket ?? 0);
+  return Number.isFinite(sum);
 }
 
 export class Runtime {
@@ -65,10 +77,17 @@ export class Runtime {
   lever: LeverMode = 'twin';
   joy: JoyInput = { x: 0, y: 0, r: 0 };
   private hdgLatched = false;                     // auto heading: the heading to keep has been taken
+  private joyEst: Est | null = null;              // the state estimate the joystick's loops work on, filtered
   dp: DPState = { hdgHold: false, posHold: false, psiRef: 0, nRef: 0, eRef: 0 };
   bank = { X: 0, Y: 0, N: 0, side: 0, clear: Infinity };
   wash: ReturnType<typeof washReflection> = { X: 0, Y: 0, N: 0, hits: [] };
   sq = 0; depthHere = Infinity; ukc = Infinity;
+  /** 1: near enough to a bank for her squat to be a canal's. */
+  confined = 0;
+  fnh = 0;                                 // depth Froude number: speed through the water over the critical speed here
+  private critSaid = false;
+  /** Near enough the critical speed for the depth that resistance and squat climb steeply (a fast craft past it is clear). */
+  get nearCritical() { return this.fnh > FNH_ADVISE && this.fnh < 1; }
   wasInContact = false; wasAground = false;
   contactLog: ContactEvent[] = [];
   /** Hull and propulsion damage, flooding and its consequences (off in the test harness and the regression runs). */
@@ -91,10 +110,12 @@ export class Runtime {
   /** The bridges, their tenders, and her height above the water (air draft). */
   bridges: BridgeSim[] = [];
   air: number;
+  private home: ShipState;                 // where and how she started, for a reset when the numbers go bad
   private bridgeWarned = new Set<BridgeSim>(); private bridgeNear = new Map<BridgeSim, number>(); private bridgeHit = new Set<BridgeSim>();
 
   constructor(public spec: ShipSpec, public state: ShipState, public cmd: Command,
               public env: Env, public harbour: HarbourSetup) {
+    this.home = copyState(state);
     this.model = new Model(spec, env.depth);
     this.bd = emptyBreakdown(spec.pods.length);
     this.status = emptyStatus(spec.pods.length);
@@ -113,11 +134,15 @@ export class Runtime {
     this.reindex();
     this.sensors.step(state, 0, env.current(state.n, state.e), this.wind());
     if (spec.roll) this.roll = rollInit();
-    if (spec.station === 'dp') {
-      const M = this.model.h.M;
-      this.dps = new DpSystem(spec, [M[0], M[4], M[8]]);
-      this.dps.hold(this.sensors.out.est);
-    }
+    this.fitDp();
+  }
+  /** Her heel as the inclinometer shows it: from the forces on her, and the list of any water in her [rad, + to starboard]. */
+  get heel() { return (this.roll?.phi ?? 0) + (this.damageOn ? this.damage.list : 0); }
+  private fitDp() {
+    if (this.spec.station !== 'dp') return;
+    const M = this.model.h.M;
+    this.dps = new DpSystem(this.spec, [M[0], M[4], M[8]]);
+    this.dps.hold(this.sensors.out.est);
   }
 
   wind() {
@@ -146,6 +171,9 @@ export class Runtime {
     if (m !== 'joy') { this.dp.hdgHold = this.dp.posHold = false; this.joy = { x: 0, y: 0, r: 0 }; }
     else if (!this.dp.hdgHold) this.setHdgHold(true);   // joystick starts in auto heading; HDG HOLD off is the plain joystick
   }
+  /** The bridge instruments read again with no time passing, after the wind or the current was set. At the start the
+   *  filters begin from there. */
+  look() { const st = this.state; if (!st.t) this.sensors.reset(); this.sensors.step(st, 0, this.env.current(st.n, st.e), this.wind()); }
   /** Auto heading: stops any swing, then keeps the heading she settles on (the twist still turns her). */
   setHdgHold(on: boolean) { this.dp.hdgHold = on; this.dp.psiRef = this.sensors.out.est.psi; this.hdgLatched = false; }
   setPosHold(on: boolean) { const e = this.sensors.out.est; this.dp.posHold = on; this.dp.nRef = e.n; this.dp.eRef = e.e; }
@@ -159,6 +187,13 @@ export class Runtime {
     this.alert(ok ? `${this.lines[i].name} ashore` : `${this.lines[i].name}: no bollard within ${Math.round(this.lines[i].reach ?? LINE.reach)} m`, ok ? 'good' : '');
     return ok;
   }
+  /** Send one line ashore; it lies slack until its winch is given an order. A boat hands hers over: she must be near a cleat. */
+  sendLine(i: number) {
+    if (this.tooFar()) { this.alert(this.far(), ''); return false; }
+    return this.passLine(i);
+  }
+  private tooFar() { return byHand(this.spec.L) && offBollards(this.state, this.lines, this.harbour.bollards) > LINE.toss; }
+  private far() { return `Too far from the dock: ${byHand(this.spec.L) ? `come within ${LINE.toss} m of a cleat` : `her lines reach ${Math.round(this.lines[0]?.reach ?? LINE.reach)} m`}`; }
   letGo(i: number) { const l = this.lines[i]; l.state = 'stowed'; l.T = 0; }
   /** An order to an anchor's windlass: let go, walk out, hold on the brake or heave in. */
   anchor(i: number, mode: WindlassMode) {
@@ -188,22 +223,25 @@ export class Runtime {
     this.world.lineT = this.lines.map(l => l.T);
     return true;
   }
+  /** She lies moored where she is: every line that reaches something is fast to it, with no slack, on the brake. */
+  moor() { for (const l of this.lines) if (l.state === 'stowed' && passLine(this.state, l, this.harbour.bollards, this.index, this.harbour.lineZ?.(this.state), 0)) l.mode = 'brake'; }
   /** Which sides are rigged: −1, +1, or 0 for both. */
   get linesRigged(): -1 | 0 | 1 { const s = new Set(this.lines.map(lineSide)); return s.size === 2 ? 0 : (s.has(-1) ? -1 : 1); }
   /** One order to every line on a side (or on both, side 0): send them all ashore, set every winch, or let them all go.
-   *  Returns how many lines it was carried out for. */
+   *  Lines sent ashore together are taken up gently (automatic tension). Returns how many lines it was carried out for. */
   allLines(side: -1 | 0 | 1, order: 'pass' | 'go' | WinchMode) {
+    if (order === 'pass' && this.tooFar()) { this.alert(this.far(), ''); return 0; }
     let n = 0, missed = 0;
     this.lines.forEach((l, i) => {
       if (side !== 0 && lineSide(l) !== side) return;
       if (order === 'pass') {
         if (l.state === 'fast') return;
-        if (passLine(this.state, l, this.harbour.bollards, this.index, this.harbour.lineZ?.(this.state))) n++; else missed++;
+        if (passLine(this.state, l, this.harbour.bollards, this.index, this.harbour.lineZ?.(this.state))) { l.mode = 'auto'; n++; } else missed++;
       } else if (order === 'go') { if (l.state === 'fast') { this.letGo(i); n++; } }
       else if (l.state === 'fast') { l.mode = order; n++; }
     });
     const where = side === 0 ? 'both sides' : side < 0 ? 'port side' : 'starboard side';
-    if (order === 'pass') this.alert(n ? `${n} line${n > 1 ? 's' : ''} ashore, ${where}${missed ? `; ${missed} with no bollard within ${Math.round(this.lines[0]?.reach ?? LINE.reach)} m` : ''}` : `No bollard within ${Math.round(this.lines[0]?.reach ?? LINE.reach)} m, ${where}`, n ? 'good' : '');
+    if (order === 'pass') this.alert(n ? `${n} line${n > 1 ? 's' : ''} ashore, ${where}${missed ? `; ${missed} with no bollard within ${Math.round(this.lines[0]?.reach ?? LINE.reach)} m` : ''}` : this.far(), n ? 'good' : '');
     else if (order === 'go' && n) this.alert(`All lines let go, ${where}`, '');
     return n;
   }
@@ -277,8 +315,39 @@ export class Runtime {
     return true;
   }
 
+  /** The state holds a number that is not one (a bad order, a bad saved value, a runaway force): back to the start. */
+  private restore() {
+    const st = this.state, h = this.home, t = Number.isFinite(st.t) ? st.t : 0;
+    Object.assign(st, copyState(h), { t });
+    this.cmd.pods.forEach((c, i) => {
+      if (!Number.isFinite(c.alpha)) c.alpha = 0;
+      if (!Number.isFinite(c.rpm)) c.rpm = h.pods[i].rpm;
+      if (c.pitch !== undefined && !Number.isFinite(c.pitch)) c.pitch = h.pods[i].pitch ?? 0;
+      if (c.bucket !== undefined && !Number.isFinite(c.bucket)) c.bucket = h.pods[i].bucket ?? 0;
+    });
+    if (!Number.isFinite(this.cmd.bt)) this.cmd.bt = 0;
+    if (this.cmd.sbt !== undefined && !Number.isFinite(this.cmd.sbt)) this.cmd.sbt = 0;
+    this.joy = { x: 0, y: 0, r: 0 };
+    this.damage = new Damage(this.spec);
+    this.bd = emptyBreakdown(this.spec.pods.length);
+    this.gust = new Gust();
+    this.world.dmgDraught = undefined; this.world.squat = this.sq = 0; this.world.ext = { X: 0, Y: 0, N: 0 };
+    const tow = this.escort;
+    this.escort = null; this.world.tow = undefined;
+    this.placeAt(h.n, h.e, h.psi, h.u);
+    st.v = h.v; st.r = h.r;
+    this.fitDp();
+    if (tow) this.attachEscort(tow.setup, tow.spec);
+    this.alert('Simulation reset: invalid state', 'heavy');
+  }
+
+  /** Bow and stern thruster have their power (a boat's switch): without it their orders go nowhere. */
+  thrusters = true;
+
   step(dt = DT) {
     const st = this.state, spec = this.spec;
+    if (!finiteState(st)) this.restore();
+    if (!this.thrusters) { this.cmd.bt = 0; if (this.cmd.sbt) this.cmd.sbt = 0; }
     const cur = this.env.current(st.n, st.e);
     const wind = this.wind();
     this.sensors.step(st, dt, cur, wind);
@@ -286,9 +355,13 @@ export class Runtime {
     // joystick / DP → lever orders (on sensor estimates, like the real system)
     if (this.lever === 'joy' && this.canJoy) {
       const uc = Math.cos(st.psi) * cur[0] + Math.sin(st.psi) * cur[1];
-      const btEff = thrusterEff(st.u - uc);
+      const btEff = thrusterEff(st.u - uc, spec);
       const lim = joyLimits(spec, btEff);
-      const d = dpForces(spec, this.model.h.M[0], this.model.h.M[8], this.sensors.out.est, { ...this.dp, hdgHold: false }, lim);   // position; heading below
+      // sensor noise is filtered out of the loops and out of the orders; ideal sensors have none
+      const noisy = this.sensors.mode !== 'ideal';
+      const est = this.joyEst = noisy ? calmEst(this.joyEst, this.sensors.out.est, dt, joyFilterT(spec.L)) : this.sensors.out.est;
+      const was: Command | null = noisy ? { pods: this.cmd.pods.map(p => ({ alpha: p.alpha, rpm: p.rpm })), bt: this.cmd.bt } : null;
+      const d = dpForces(spec, this.model.h.M[0], this.model.h.M[8], est, { ...this.dp, hdgHold: false }, lim);   // position; heading below
       const j = this.joy;
       // touching the stick moves the DP reference: the operator is in charge
       if (this.dp.posHold && (Math.abs(j.x) > 0.05 || Math.abs(j.y) > 0.05)) this.setPosHold(true);
@@ -298,21 +371,21 @@ export class Runtime {
       // Off, the stick is a plain force order and she swings as the hull and thrusters dictate.
       let yaw = j.r;
       if (this.dp.hdgHold) {
-        const est = this.sensors.out.est;
         if (Math.abs(j.r) > 0.05) this.hdgLatched = false;
         else {
           if (!this.hdgLatched && Math.abs(est.r) < 0.2 * DEG) { this.dp.psiRef = est.psi; this.hdgLatched = true; }
           const k = JOY_RATE_GAIN / spec.L, dPsi = this.hdgLatched ? wrapAngle(est.psi - this.dp.psiRef) : 0;
-          yaw = -this.model.h.M[8] * (k * est.r + JOY_HDG_W * JOY_HDG_W * dPsi) / lim.N;
+          yaw = -this.model.h.M[8] * (k * (noisy ? deadzone(est.r, JOY_RATE_DEAD) : est.r) + JOY_HDG_W * JOY_HDG_W * dPsi) / lim.N;
         }
       }
       // in auto heading, heading comes before sway: the sideways push gives way when the bow thruster cannot balance it
       allocate(spec, st, { x: c(j.x + d.Y), y: c(j.y + d.X), r: c(yaw) }, btEff, this.cmd, this.dp.hdgHold);
+      if (was) steadyOrders(was, this.cmd, dt);
       this.cmd.mode = 'twin';
-    } else this.cmd.mode = this.lever === 'joy' ? 'twin' : this.lever;
+    } else { this.joyEst = null; this.cmd.mode = this.lever === 'joy' ? 'twin' : this.lever; }
     if (this.dps) {
       const uc = Math.cos(st.psi) * cur[0] + Math.sin(st.psi) * cur[1];
-      const btEff = thrusterEff(st.u - uc);
+      const btEff = thrusterEff(st.u - uc, spec);
       const d = this.dps;
       for (const x of this.dpScript) if (!x.done && st.t >= x.t) {
         x.done = true;
@@ -334,7 +407,7 @@ export class Runtime {
     if (lock) {
       lock.step(dt, st.t, st, spec, this.lines.filter(l => l.state === 'fast').length);
       const nNew = lock.said - this.lockSaid;
-      for (const m of lock.log.slice(Math.max(0, lock.log.length - nNew))) this.alert(`VHF · ${m.from}: ${m.text}`, m.from === spec.name ? '' : 'good');
+      for (const m of lock.log.slice(Math.max(0, lock.log.length - nNew))) this.alert(vhfAlert(m, spec.name, lock.def.name), m.from === spec.name ? '' : 'good');
       this.lockSaid = lock.said;
     }
     if (this.harbour.lineZ) this.world.lineZ = this.harbour.lineZ(st);
@@ -347,10 +420,17 @@ export class Runtime {
     this.depthHere = this.harbour.depthAt(st.n, st.e);
     const stw = Math.hypot(st.u - (Math.cos(st.psi) * cur[0] + Math.sin(st.psi) * cur[1]), st.v);
     this.bank = bankEffect(spec, st, this.harbour.obstacles, this.depthHere, this.index);
-    const confined = this.bank.clear < 2 * spec.B ? 1 : 0;
-    this.sq = squat(spec, stw, this.depthHere, confined);
+    this.confined = this.bank.clear < 2 * spec.B ? 1 : 0;
+    this.sq = squat(spec, stw, this.depthHere, this.confined);
+    this.fnh = depthFroude(stw, this.depthHere);
+    if (this.nearCritical !== this.critSaid && (this.nearCritical || this.fnh < FNH_ADVISE - 0.05 || this.fnh >= 1)) {
+      this.critSaid = this.nearCritical;
+      if (this.critSaid) this.alert('Approaching critical speed for this depth', 'heavy');
+    }
+    // flooding takes what is left under her and no more: then she rests on the bottom
     const dmgT = this.damageOn ? Math.max(this.damage.draughtAt(spec.L / 2), this.damage.draughtAt(-spec.L / 2)) : 0;
-    this.ukc = this.depthHere - spec.T - this.sq - dmgT;
+    const afloat = this.depthHere - spec.T - this.sq;
+    this.ukc = afloat - Math.min(dmgT, Math.max(0, afloat));
     this.wash = washReflection(spec, st, this.bd.pods.map(p => p.T), this.harbour.obstacles, this.index);
     const ext = this.world.ext!;
     // passing ships
@@ -368,14 +448,10 @@ export class Runtime {
     const near = this.traffic.filter(t => Math.hypot(t.st.n - st.n, t.st.e - st.e) < (spec.LOA + t.spec.LOA) / 2 + 30);
     const base0 = lock ? this.harbour.obstacles.concat(lock.obstacles()) : this.harbour.obstacles;
     const base = bridgeObs.length ? base0.concat(bridgeObs) : base0;
-    this.world.obstacles = near.length ? base.concat(near.map(t => {
-      const c = Math.cos(t.st.psi), sn = Math.sin(t.st.psi);
-      return { poly: t.hull.map(([x, y]) => [t.st.n + x * c - y * sn, t.st.e + x * sn + y * c] as Pt), k: 4e6, c: 1.2e6, mu: 0.3, unload: 0.05, kind: 'ship' as const,
-        vel: [t.st.u * c, t.st.u * sn] as Pt, name: `collision with ${t.setup.label}` };
-    })) : base;
+    this.world.obstacles = near.length ? base.concat(near.map(hullObstacle)) : base;
     // damage: thrust lost on hit units, flooding sinks and trims her (grounding sees it), and drags
     const dmg = this.damage, dmgX = this.damageOn ? dmg.resistance(st.u) : 0;
-    if (this.damageOn) { this.model.health = dmg.health; this.model.btHealth = dmg.btHealth; this.world.dmgDraught = dmg.water > 0 ? (x: number) => dmg.draughtAt(x) : undefined; }
+    if (this.damageOn) { this.model.health = dmg.health; this.model.btHealth = dmg.btHealth; this.world.dmgDraught = dmg.water > 0 ? (x: number) => dmg.draughtAt(x) : undefined; dmg.room = dmg.water > 0 ? this.roomAt : () => Infinity; }
     ext.X = tug.X + this.bank.X + this.wash.X + it.X + ice.X + dmgX;
     ext.Y = tug.Y + this.bank.Y + this.wash.Y + it.Y + ice.Y;
     ext.N = tug.N + this.bank.N + this.wash.N + it.N + ice.N;
@@ -421,12 +497,12 @@ export class Runtime {
     }
     for (const a of this.anchors) for (const m of stepAnchor(a, st, this.harbour.depthAt, dt, this.seabed)) this.alert(m, /DRAGGING|PARTED/.test(m) ? 'heavy' : '');
     this.lines.forEach((l, i) => (l.T = this.world.lineT![i]));
-    for (const name of updateWinches(this.lines, dt)) this.alert(`${name} PARTED`, 'heavy');
-    for (const l of this.lines) if (l.state === 'fast' && l.T > 0.8 * LINE.MBL && st.t % 2 < dt) this.alert(`${l.name} ${(l.T / 9.81e3).toFixed(0)} t — near breaking`, 'heavy');
+    for (const name of updateWinches(this.lines, dt, this.state, this.harbour.bollards)) this.alert(`${name} PARTED`, 'heavy');
+    for (const l of this.lines) if (l.state === 'fast' && l.T > 0.8 * lineMBL(l) && st.t % 2 < dt) this.alert(`${l.name} ${linePull(l, l.T)} — near breaking`, 'heavy');
 
     this.logContact(dt);
     if (this.damageOn) this.stepDamage(dt);
-    const ag = (this.world.aground ?? 0) > 0.02;
+    const ag = this.aground;
     if (ag && !this.wasAground) this.alert(`AGROUND · ${(st.u / KN).toFixed(1)} kn`, 'heavy');
     this.wasAground = ag;
 
@@ -437,6 +513,11 @@ export class Runtime {
       if (this.trail.length > 900) this.trail.shift();
     }
   }
+
+  /** Water under her keel at a body-x, at her own draught [m]. */
+  private roomAt = (x: number) => Math.max(0, this.harbour.depthAt(this.state.n + x * Math.cos(this.state.psi), this.state.e + x * Math.sin(this.state.psi)) - this.spec.T);
+  /** Has she taken the ground? */
+  get aground() { return (this.world.aground ?? 0) > 0.02; }
 
   /** Hard contact and grounding this step → hull and unit damage, then flooding and its settling. */
   private stepDamage(dt: number) {
@@ -478,13 +559,17 @@ export class Runtime {
       }
       const dE = ci.points.reduce((a, p) => a + p.F * Math.max(0, -p.vn), 0) * dt;
       if (!this.wasInContact) {
-        this.contactLog.unshift({ t: this.state.t, vn: vin, F, hard, energy: 0, maxDefl, fenders: 0 });
+        this.contactLog.unshift({ t: this.state.t, vn: vin, F, hard, energy: 0, maxDefl, fenders: 0, hits: [] });
         this.contactLog.length = Math.min(this.contactLog.length, 8);
       }
       const ev = this.contactLog[0];
       ev.vn = Math.max(ev.vn, vin); ev.F = Math.max(ev.F, F); ev.hard ||= hard;
       ev.energy += dE; ev.maxDefl = Math.max(ev.maxDefl, maxDefl);
       ev.fenders = Math.max(ev.fenders, ci.fenders.length + nShip);
+      for (const p of ci.points) {
+        const what = !p.with || p.with === 'fender bottomed out' ? 'fender' : p.with, vn = Math.max(0, -p.vn), h = ev.hits.find(x => x.with === what);
+        if (!h) ev.hits.push({ with: what, t: this.state.t, vn }); else if (vn > h.vn) { h.vn = vn; h.t = this.state.t; }
+      }
     }
     this.wasInContact = ci.active;
   }

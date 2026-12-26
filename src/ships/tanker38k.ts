@@ -1,5 +1,5 @@
-// M/T CB Baltic (IMO 9851701), a 38 000 dwt oil / chemical tanker built by New Hantong (2020),
-// from her own papers: pilot card and wheelhouse poster, vessel particulars, the loading computer's
+// A 38 000 dwt oil / chemical tanker, set up from the papers of one real ship, which is not named here:
+// her pilot card and wheelhouse poster, vessel particulars, the loading computer's
 // laden and normal-ballast conditions, mooring arrangement. Where the papers and the ship disagree,
 // her officers' figures win: astern thrust about 30 % of ahead (the poster says "astern power 75 %"),
 // full speed about 14 kn rather than the poster's 15.2 kn, ballast draughts 7.5 m aft and 5.5 m forward.
@@ -32,17 +32,17 @@ const look = (xg: number, fb: number, T: number): ShipLook => {
     decks: [{ x0: -0.5 * L - xg, x1: stemX - 146.7 - xg - 3, h: 3 + up, inset: 0.5 }, { x0: stemX - 166 - xg, x1: stemX - 146.7 - xg, h: 15 + up, inset: 2 }, { x0: stemX - 163 - xg, x1: stemX - 146.7 - xg, h: 24.6 + up, inset: 4 }],
     funnel: { x: stemX - 165 - xg, h: 30.5 + up, w: 7, l: 6.5 },   // the casing aft of the wheelhouse
     hull: '#2f3336', topsides: '#2f3336', super: '#efefea', glass: '#20282f', accent: '#6b2422',
-    // the class livery (sister Baltic Sun II): red bottom up to the summer mark, charcoal topsides, maroon decks,
+    // the paint: red bottom up to the summer mark, charcoal topsides, maroon decks,
     // piping and crane, white house with maroon decks, yellow funnel with a black top, orange free-fall lifeboat
     paint: { boot: '#a81f1a', bootH: 10.5 - T + 0.2, hull: '#1f2224', deck: '#4e1716', fcle: '#4e1716', house: '#efefea', houseDeck: '#4e1716', funnel: '#f2a516', funnelTop: '#1b1b1b', lifeboat: '#f0821e' },
   };
 };
 
 const LA_XG = 2.6;
-export const CB_BALTIC: ShipSpec = {
+export const TANKER_38K: ShipSpec = {
   ...POD_DEFAULTS,
-  id: 'cb-baltic', name: 'CB Baltic · 38 000 dwt tanker', type: 'tanker', station: 'cpp', load: 'laden, 10.5 m even keel (48 900 t)',
-  note: 'M/T CB Baltic (IMO 9851701), oil / chemical tanker, New Hantong 2020: 182.8 m, 32 m, summer draught 10.5 m. MAN 6S50ME-C9.6 derated to 6 502 kW at 89.3 rpm on a controllable-pitch propeller; the lever runs the ship\'s bridge programme from her pilot card (rpm and pitch per order, astern to −100 % pitch). Astern thrust about 30 % of ahead and full speed about 14 kn, as her officers find (her poster says 75 % and 15.2 kn). Rudder to ±45°, 1 200 kW bow thruster, no stern thruster. Loading computer: laden 48 903 t, KG 10.69 m, GM 3.53 m, windage 1 595 m². Hull forces from Clarke\'s regression; propeller diameter and curves, rudder area and the rudder type are assumed.',
+  id: 'tanker-38k', name: 'Tanker 38 000 dwt · CPP', type: 'tanker', station: 'cpp', load: 'laden, 10.5 m even keel (48 900 t)',
+  note: 'Oil / chemical tanker, set up from the papers of one real ship: 182.8 m, 32 m, summer draught 10.5 m. MAN 6S50ME-C9.6 derated to 6 502 kW at 89.3 rpm on a controllable-pitch propeller; the lever runs the ship\'s bridge programme from her pilot card (rpm and pitch per order, astern to −100 % pitch). Astern thrust about 30 % of ahead and full speed about 14 kn, as her officers find (her poster says 75 % and 15.2 kn). Rudder to ±45°, 1 200 kW bow thruster, no stern thruster. Loading computer: laden 48 903 t, KG 10.69 m, GM 3.53 m, windage 1 595 m². Hull forces from Clarke\'s regression; propeller diameter and curves, rudder area and the rudder type are assumed.',
   LOA, vmaxKn: 13.5,
   L, B, T: 10.5, Cb: 0.80, xg: LA_XG,
   pods: [shaftUnit('MAIN', 0, prop(LA_XG, 0.36), ENGINE, rud(LA_XG, 8.6), { ahead: [0.2, 0.4, 0.6, 0.8, 1], astern: [0.2, 0.4, 0.6, 0.8, 1] })],
@@ -57,10 +57,10 @@ export const CB_BALTIC: ShipSpec = {
 
 /** Normal ballast: 7.53 m aft, 5.57 m forward (28 400 t). Mean draught for the hull; the rudder works with about three quarters of its area. */
 const BA_XG = -1.5;
-export const CB_BALTIC_BALLAST: ShipSpec = {
-  ...CB_BALTIC,
-  id: 'cb-baltic-ballast', name: 'CB Baltic · ballast', load: 'normal ballast, 7.5 m aft / 5.5 m fwd (28 400 t)',
-  note: CB_BALTIC.note!.replace(/Loading computer: laden[^.]*\./, 'Loading computer, normal ballast: 28 396 t, 7.53 m aft, 5.57 m forward, KG 7.85 m, GM 9.23 m, windage 2 286 m². The hull uses the mean draught 6.55 m with the CG moved aft for the trim by the stern; the top of the 8.6 m rudder is close to the surface and about three quarters of its area works.'),
+export const TANKER_38K_BALLAST: ShipSpec = {
+  ...TANKER_38K,
+  id: 'tanker-38k-ballast', name: 'Tanker 38 000 dwt · CPP, ballast', load: 'normal ballast, 7.5 m aft / 5.5 m fwd (28 400 t)',
+  note: TANKER_38K.note!.replace(/Loading computer: laden[^.]*\./, 'Loading computer, normal ballast: 28 396 t, 7.53 m aft, 5.57 m forward, KG 7.85 m, GM 9.23 m, windage 2 286 m². The hull uses the mean draught 6.55 m with the CG moved aft for the trim by the stern; the top of the 8.6 m rudder is close to the surface and about three quarters of its area works.'),
   vmaxKn: 13.9, formFactor: 1.45,
   T: 6.55, Cb: 0.745, xg: BA_XG,
   pods: [shaftUnit('MAIN', 0, prop(BA_XG, 0.3), ENGINE, rud(BA_XG, 6.4), { ahead: [0.2, 0.4, 0.6, 0.8, 1], astern: [0.2, 0.4, 0.6, 0.8, 1] })],

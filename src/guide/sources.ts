@@ -112,6 +112,13 @@ export const SOURCES: Source[] = [
     url: 'https://en.wikipedia.org/wiki/Dynamic_positioning',
   },
 
+  // ---- Small craft
+  {
+    id: 'uscg-boat-crew', short: 'USCG Boat Crew Handbook', kind: 'manual',
+    cite: 'U.S. Coast Guard (2017), Boat Crew Handbook: Seamanship Fundamentals, BCH 16114.4, chapter 6, Boat handling',
+    url: 'https://www.uscga-district-7.org/pdf/operations/seamanship_fundamentals_dec_2017.pdf',
+  },
+
   // ---- Standards
   {
     id: 'imo-a601', short: 'IMO A.601(15)', kind: 'standard',

@@ -17,13 +17,13 @@ const CARDS: Card[] = [
   {
     id: 'thruster-speed', track: 'special', fam: fams(BOW), ships: BOW.map(s => s.id), review: 'draft',
     title: 'Thrusters fade as she moves',
-    brief: 'A bow thruster is for low speed: under way it loses about half its push.',
+    brief: 'A bow thruster is for low speed: by {thrKn} kn it has lost more than half its push.',
     why: 'The oncoming flow bends the thruster\'s jet, which changes the side force and the yawing moment on the hull.',
     real: [
       { text: 'Model tests: the effectiveness of a side thruster diminishes with forward speed. Side force fell to about 50 % as speed rose from zero to about 3 or 4 kn, and above that stayed almost constant or improved a little.', src: ['kijima-1975'], conf: 'measured' },
       { text: 'The authors name the bending and diffusion of the jet by the oncoming flow as the most important factor, and suggest that a reduced-pressure region between the hull and the jet ceases to exist at about 3 or 4 kn.', src: ['kijima-1975'], conf: 'measured' },
     ],
-    sim: 'At {thrKn} kn the model leaves a tunnel thruster {thrLeft} % of its push, and about half at any higher speed. The joystick and DP allocators plan with the same fall-off.',
+    sim: 'At {thrKn} kn the model leaves a tunnel thruster {thrLeft} % of its push, falling to {thrFloor} % at sea speed. That is less than these tests found: it is a choice, so that she cannot be steered on the thruster at speed. The joystick and DP allocators plan with the same fall-off.',
   },
   {
     id: 'thruster-stern', track: 'special', fam: fams(STERN), ships: STERN.map(s => s.id), review: 'draft',

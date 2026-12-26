@@ -18,25 +18,52 @@ export interface MooringLine {
   peakT: number;
   /** Farthest a line from this fairlead reaches [m] (a small craft's dock lines; default LINE.reach). */
   reach?: number;
+  /** A small craft's gear against LINE's: strength of the line, pull and speed of whoever or whatever heaves it (default 1). */
+  k?: number; pull?: number; speed?: number;
 }
 export const LINE = {
   EA: 1.1e7,         // axial stiffness [N], HMPE with nylon tail
   MBL: 1.0e6,        // minimum breaking load [N] (≈ 100 t)
   stall: 1.6e5,      // winch heaving stall pull [N]
   brake: 6.0e5,      // winch brake holding load [N] — renders above this
+  damp: 2.0e5,       // damping along the line [N per m/s of stretch]
   auto: 1.0e5,       // auto-tension target [N]
   heave: 0.3,        // heave / pay-out speed [m/s]
   reach: 60,         // max fairlead–bollard distance to get a line ashore [m]
+  ease: 0.1,         // automatic tension stops heaving while she closes the bollard faster than this [m/s], so she lands softly
+  toss: 8,           // a boat's line goes ashore by hand: she must be this near a cleat [m]
 };
+
+/** A small craft's lines (Lpp under 80 m) against a ship's: with a ship's 16 t winches heaving at 0.3 m/s, a 25 t
+ *  yacht was thrown about at 10° a second. The line's strength goes with length to the power 1.5, the pull on it with
+ *  the cube, as her weight does, and the heaving speed with the square root: a 50 ft yacht has 7 t lines, hauled
+ *  by hand: 70 kg at 0.12 m/s.
+ *  No reference found for these rules; the ships' own figures are untouched. */
+export const smallGear = (L: number) => { const f = Math.min(1, L / 80); return { k: f ** 1.5, pull: f ** 3, speed: Math.sqrt(f) }; };
+
+/** A boat: no line-throwing gear or shore gang, somebody aboard hands the lines over (Lpp in m). */
+export const byHand = (L: number) => L < 28;
+
+/** Breaking load of this line [N]. */
+export const lineMBL = (l: MooringLine) => LINE.MBL * (l.k ?? 1);
+/** A pull on this line as the panel shows it: tonnes, or kilos on a boat's line of under 20 t. */
+export const linePull = (l: MooringLine, T: number, dec = 0) => lineMBL(l) < 2e5 ? `${Math.round(T / 98.1) * 10} kg` : `${(T / 9.81e3).toFixed(dec)} t`;
+
+/** Tension from strain and rate of stretch. A small craft's line takes up gently: its damping never exceeds the
+ *  stretch it goes with, or the line coming taut would jerk her round. */
+function tension(l: MooringLine, strain: number, ddot: number) {
+  const el = LINE.EA * strain, da = LINE.damp * ddot;
+  return l.k === undefined ? Math.max(0, el + da) : l.k * (el + Math.max(-el, Math.min(el, da)));
+}
 
 /** The six lines on one side. With `named`, each name carries its side (both sides rigged at once). */
 export function makeLines(L: number, B: number, xg: number, side: -1 | 1, named = false): MooringLine[] {
   const y = side * (B / 2 - Math.min(0.5, 0.06 * B)), pre = named ? (side < 0 ? 'PORT ' : 'STBD ') : '';
   // a small craft (under 80 m) has her cleats close to the ends, leads in proportion and lines that reach a dock,
   // not a quay 60 m off; a ship's are as they always were
-  const k = Math.min(1, L / 80), reach = k < 1 ? Math.max(12, 1.6 * L) : undefined;
+  const k = Math.min(1, L / 80), reach = k < 1 ? Math.max(12, 1.6 * L) : undefined, gear = smallGear(L);
   const mk = (kind: LineKind, name: string, x: number, lead: number): MooringLine =>
-    ({ kind, name: pre + name, fair: [x - xg, y], lead: lead * k, state: 'stowed', bollard: -1, L0: 0, mode: 'brake', T: 0, peakT: 0, ...(reach ? { reach } : {}) });
+    ({ kind, name: pre + name, fair: [x - xg, y], lead: lead * k, state: 'stowed', bollard: -1, L0: 0, mode: 'brake', T: 0, peakT: 0, ...(reach ? { reach, ...gear } : {}) });
   return [
     mk('head', 'HEAD', L / 2 - 4 * k, 35), mk('fwdBreast', 'FWD BREAST', L * 0.4, 0), mk('fwdSpring', 'FWD SPRING', L * 0.33, -40),
     mk('aftSpring', 'AFT SPRING', -L * 0.33, 40), mk('aftBreast', 'AFT BREAST', -L * 0.4, 0), mk('stern', 'STERN', -L / 2 + 2 * k, -35),
@@ -70,12 +97,12 @@ export function pickBollard(st: ShipState, line: MooringLine, bollards: Pt[], id
   return best;
 }
 
-export function passLine(st: ShipState, line: MooringLine, bollards: Pt[], idx?: HarbourIndex, z?: { fair: number; bol: (i: number) => number }): boolean {
+export function passLine(st: ShipState, line: MooringLine, bollards: Pt[], idx?: HarbourIndex, z?: { fair: number; bol: (i: number) => number }, slack = 3): boolean {
   const b = pickBollard(st, line, bollards, idx);
   if (b < 0) return false;
   const [fn, fe] = fairWorld(st, line.fair);
   line.bollard = b; line.state = 'fast'; line.mode = 'slack';
-  line.L0 = (z ? Math.hypot(bollards[b][0] - fn, bollards[b][1] - fe, z.bol(b) - z.fair) : Math.hypot(bollards[b][0] - fn, bollards[b][1] - fe)) + 3;
+  line.L0 = (z ? Math.hypot(bollards[b][0] - fn, bollards[b][1] - fe, z.bol(b) - z.fair) : Math.hypot(bollards[b][0] - fn, bollards[b][1] - fe)) + slack;
   line.T = 0; line.peakT = 0;
   return true;
 }
@@ -93,7 +120,7 @@ function lineForces3(st: ShipState, lines: MooringLine[], bollards: Pt[], out: n
     if (strain <= 0) { if (out) out[i] = 0; return; }
     const vN = c * st.u - s * st.v - st.r * (fe - st.e), vE = s * st.u + c * st.v + st.r * (fn - st.n);
     const ddot = -(vN * dn + vE * de) / d;
-    const T = Math.max(0, LINE.EA * strain + 2e5 * ddot);
+    const T = tension(l, strain, ddot);
     const FN = T * dn / d, FE = T * de / d;
     const fx = c * FN + s * FE, fy = -s * FN + c * FE;
     X += fx; Y += fy; N += l.fair[0] * fy - l.fair[1] * fx;
@@ -115,7 +142,7 @@ export function lineForces(st: ShipState, lines: MooringLine[], bollards: Pt[], 
     // stretch rate for line damping
     const vN = c * st.u - s * st.v - st.r * (fe - st.e), vE = s * st.u + c * st.v + st.r * (fn - st.n);
     const ddot = -(vN * dn + vE * de) / d;
-    const T = Math.max(0, LINE.EA * strain + 2e5 * ddot);
+    const T = tension(l, strain, ddot);
     const FN = T * dn / d, FE = T * de / d;
     const fx = c * FN + s * FE, fy = -s * FN + c * FE;
     X += fx; Y += fy; N += l.fair[0] * fy - l.fair[1] * fx;
@@ -124,21 +151,31 @@ export function lineForces(st: ShipState, lines: MooringLine[], bollards: Pt[], 
   return { X, Y, N };
 }
 
+/** How fast a fast line's fairlead closes its bollard [m/s]. */
+function closing(st: ShipState, l: MooringLine, bollards: Pt[]) {
+  const c = Math.cos(st.psi), s = Math.sin(st.psi), [fn, fe] = fairWorld(st, l.fair), [bn, be] = bollards[l.bollard], dn = bn - fn, de = be - fe;
+  return ((c * st.u - s * st.v - st.r * (fe - st.e)) * dn + (s * st.u + c * st.v + st.r * (fn - st.n)) * de) / (Math.hypot(dn, de) || 1e-6);
+}
+/** From her nearest fairlead to a bollard [m]. */
+export const offBollards = (st: ShipState, lines: MooringLine[], bollards: Pt[]) =>
+  Math.min(...lines.map(l => { const [n, e] = fairWorld(st, l.fair); return bollards.reduce((a, b) => Math.min(a, Math.hypot(b[0] - n, b[1] - e)), Infinity); }));
+
 /** Winch behaviour per step. Returns names of lines that parted. */
-export function updateWinches(lines: MooringLine[], dt: number): string[] {
+export function updateWinches(lines: MooringLine[], dt: number, st?: ShipState, bollards?: Pt[]): string[] {
   const parted: string[] = [];
   for (const l of lines) {
     if (l.state !== 'fast') continue;
     l.peakT = Math.max(l.peakT, l.T);
-    if (l.T > LINE.MBL) { l.state = 'parted'; l.T = 0; parted.push(l.name); continue; }
-    if (l.mode === 'heave' && l.T < LINE.stall) l.L0 = Math.max(4, l.L0 - LINE.heave * dt);
-    else if (l.mode === 'slack') l.L0 += LINE.heave * 1.5 * dt;
+    const T = l.T / (l.k ?? 1), H = l.T / (l.pull ?? 1);   // against a ship's line and a ship's winch
+    if (T > LINE.MBL) { l.state = 'parted'; l.T = 0; parted.push(l.name); continue; }
+    if (l.mode === 'heave' && H < LINE.stall) l.L0 = Math.max(4, l.L0 - LINE.heave * (l.speed ?? 1) * dt);
+    else if (l.mode === 'slack') l.L0 += LINE.heave * 1.5 * (l.T > 0 ? 1 : l.speed ?? 1) * dt;   // it runs free if it bears
     else if (l.mode === 'auto') {
-      if (l.T < LINE.auto * 0.8) l.L0 = Math.max(4, l.L0 - LINE.heave * dt);
-      else if (l.T > LINE.auto * 1.4) l.L0 += LINE.heave * dt;
+      if (H < LINE.auto * 0.8 && !(st && bollards && closing(st, l, bollards) > LINE.ease)) l.L0 = Math.max(4, l.L0 - LINE.heave * (l.speed ?? 1) * dt);
+      else if (H > LINE.auto * 1.4) l.L0 += LINE.heave * dt;
     }
     // brake renders (slips) above holding load in every mode
-    if (l.T > LINE.brake) l.L0 += 0.4 * dt * (l.T / LINE.brake - 1) * 10;
+    if (T > LINE.brake) l.L0 += 0.4 * dt * (T / LINE.brake - 1) * 10;
   }
   return parted;
 }

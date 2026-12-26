@@ -29,7 +29,7 @@ export const LB_VLCC = {
 export const LA_CRUISE = {
   ...area,
   id: 'la-cruise', name: 'Los Angeles · World Cruise Center, port side to',
-  brief: 'Real chart: NOAA ENC. Bring the 293 m Spirit in through Angels Gate and up the Los Angeles Main Channel past the Vincent Thomas Bridge approaches to the World Cruise Center at San Pedro, and lie port side to along Berths 89–92. The channel is busy and narrow above the outer harbour: keep to the middle and watch the wind set you onto the wharves. 14 kn westerly sea breeze, weak ebb, mid tide. Two 80 t tugs on the starboard side.',
+  brief: 'Real chart: NOAA ENC. Bring the 293 m cruise ship in through Angels Gate and up the Los Angeles Main Channel past the Vincent Thomas Bridge approaches to the World Cruise Center at San Pedro, and lie port side to along Berths 89–92. The channel is busy and narrow above the outer harbour: keep to the middle and watch the wind set you onto the wharves. 14 kn westerly sea breeze, weak ebb, mid tide. Two 80 t tugs on the starboard side.',
   ship: 'spirit',
   start: { n: -2500, e: -2600, psi: 345, kn: 6 },
   windKn: 14, windFrom: 265, gusts: true, currentKn: 0.3, currentSet: 190,

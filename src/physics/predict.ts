@@ -6,7 +6,7 @@ import { DEG, ShipSpec } from './ship';
 import { Command, Env, Model, ShipState, World, cloneState, mismatched, rk4, updateActuators, Wrench } from './sim';
 import { ContactInfo, contactForces, Fender, Obstacle, Pt, type ShipFender } from './contact';
 import type { MooringLine } from './mooring';
-import type { DepthField } from './harbour';
+import { squat, type DepthField } from './harbour';
 import type { HarbourIndex } from './spatial';
 import { engines, fullAstern, helm, isHelmShip } from './pilot';
 
@@ -34,11 +34,18 @@ export interface PredictJob {
   water?: { outer: number; inner: number; chamber: number; gates: Obstacle[] };
   /** Fairlead height and each line's bollard height (parallel to lines), for three-dimensional lines. */
   lineZ?: { fair: number; bol: number[] };
+  /** Given: her squat and the water under her are reckoned all along the track, as the simulation does (1: she is
+   *  near a bank). Not given: one depth, `depth`, and no squat. */
+  confined?: number;
+  /** Boats lying in their berths near her. */
+  boats?: Obstacle[];
   /** Fenders she carries over her side: the first touch is on them, not her plating. */
   shipFenders?: ShipFender[];
 }
 export interface Pose { t: number; n: number; e: number; psi: number; u: number; v: number; r: number }
-export interface Track { alt: Alt; poses: Pose[]; stopT: number | null; stopDist: number; dist: number; contactT: number | null; groundT: number | null }
+export interface Track { alt: Alt; poses: Pose[]; stopT: number | null; stopDist: number; dist: number; contactT: number | null; groundT: number | null;
+  /** What she touches first there (none: a fender), and how fast she closes it [m/s]. */
+  hit?: { with?: string; vn: number } }
 
 export interface ScenarioWorld { obstacles: Obstacle[]; fenders: Fender[]; bollards: Pt[]; depthAt: DepthField; current: (kn: number, set: number) => (n: number, e: number) => [number, number]; index?: HarbourIndex }
 
@@ -54,13 +61,24 @@ export function runPrediction(spec: ShipSpec, job: PredictJob, sw: ScenarioWorld
     kind: 'head', name: '', lead: 0, mode: 'brake', T: 0, peakT: 0 })) as MooringLine[];
   const world: World = { obstacles: [], fenders: [], contact: false, lines, bollards, ext: job.ext, depthAt: sw.depthAt, squat: 0, anchors: job.anchors,
     ...(job.lineZ && ownPts ? { lineZ: { fair: job.lineZ.fair, bol: (i: number) => job.lineZ!.bol[i] ?? job.lineZ!.fair } } : {}) };
-  const probe: ContactInfo = { active: false, points: [], fenders: [] };
-  const startsInContact = (() => { contactForces(job.state, sw.obstacles, sw.fenders, probe, sw.index, job.shipFenders); return probe.active; })();
+  const probe: ContactInfo = { active: false, points: [], fenders: [] }, solid = job.boats?.length ? sw.obstacles.concat(job.boats) : sw.obstacles;
+  const startsInContact = (() => { contactForces(job.state, solid, sw.fenders, probe, sw.index, job.shipFenders); return probe.active; })();
   const dt = job.horizon > 240 ? 1 : 0.5;
+  // A small craft's shafts answer faster than half a second: stepped that coarsely their rpm swings to and fro, and a
+  // superyacht on a steady course came out 228 m wrong after a minute. So shafts are worked out at the simulation's step.
+  const fine = spec.pods.some(p => p.kind === 'shaft') ? Math.round(dt / 0.05) : 1;
+  // the hull forces follow the water under her keel, as Runtime.step has them (once a second, past 2 % of change)
+  let hydro = job.depth;
+  const water = (st: ShipState) => {
+    const h = sw.depthAt(st.n, st.e), cur = field(st.n, st.e), c = Math.cos(st.psi), s = Math.sin(st.psi);
+    world.squat = squat(spec, Math.hypot(st.u - (c * cur[0] + s * cur[1]), st.v), h, job.confined);
+    const to = isFinite(h) ? Math.max(spec.T * 1.05, h - world.squat) : Infinity;
+    if (to !== hydro && !(Math.abs(to - hydro) < 0.02 * to)) { model.setDepth(to); hydro = to; }
+  };
   return job.alts.map(alt => {
     const st = cloneState(job.state);
     world.aground = 0;
-    const cmd: Command = { pods: job.cmd.pods.map(p => ({ ...p })), bt: job.cmd.bt, sbt: job.cmd.sbt, mode: job.cmd.mode };
+    const cmd: Command = { pods: job.cmd.pods.map(p => ({ ...p })), bt: job.cmd.bt, sbt: job.cmd.sbt, mode: job.cmd.mode, azLimit: job.cmd.azLimit && alt !== 'crash' };
     const rpm0 = Math.max(0.5, ...job.cmd.pods.map(p => Math.abs(p.rpm)));
     const shafts = isHelmShip(spec);
     if (shafts) {
@@ -73,16 +91,17 @@ export function runPrediction(spec: ShipSpec, job: PredictJob, sw: ScenarioWorld
       if (alt === 'coast') cmd.pods.forEach(p => (p.rpm = 0));
     }
     const poses: Pose[] = [];
-    let stopT: number | null = null, contactT: number | null = null, groundT: number | null = null, dist = 0, stopDist = 0;
+    let stopT: number | null = null, contactT: number | null = null, groundT: number | null = null, dist = 0, stopDist = 0, hit: Track['hit'];
     let lastN = st.n, lastE = st.e, nextRec = 0;
     const t0 = st.t;
     for (let t = 0; t <= job.horizon + 1e-9; t += dt) {
       if (t >= nextRec - 1e-9) {
         poses.push({ t, n: st.n, e: st.e, psi: st.psi, u: st.u, v: st.v, r: st.r });
         nextRec += 1;
+        if (job.confined !== undefined) water(st);
         if (!startsInContact && Math.round(t) % 2 === 0) {
-          contactForces(st, sw.obstacles, sw.fenders, probe, sw.index, job.shipFenders);
-          if (probe.active) { contactT = t; break; }
+          contactForces(st, solid, sw.fenders, probe, sw.index, job.shipFenders);
+          if (probe.active) { contactT = t; const q = probe.points.reduce((a, b) => (b.vn < a.vn ? b : a)); hit = { with: q.with, vn: Math.max(0, -q.vn) }; break; }
         }
         if ((world.aground ?? 0) > 0.05) { groundT = t; break; }
       }
@@ -93,7 +112,7 @@ export function runPrediction(spec: ShipSpec, job: PredictJob, sw: ScenarioWorld
           cmd.pods[i].rpm = Math.abs(p.alpha) > 150 * DEG ? 1 : 0.3;
         });
       }
-      updateActuators(sp, st, cmd, dt);
+      for (let k = 0; k < fine; k++) updateActuators(sp, st, cmd, dt / fine);
       rk4(model, st, env, job.wind, world, dt);
       dist += Math.hypot(st.n - lastN, st.e - lastE); lastN = st.n; lastE = st.e;
       if (stopT === null && (alt === 'crash' || alt === 'coast') && st.u <= 0.05) {
@@ -103,6 +122,6 @@ export function runPrediction(spec: ShipSpec, job: PredictJob, sw: ScenarioWorld
       }
     }
     void t0;
-    return { alt, poses, stopT, stopDist, dist, contactT, groundT };
+    return { alt, poses, stopT, stopDist, dist, contactT, groundT, ...(hit ? { hit } : {}) };
   });
 }

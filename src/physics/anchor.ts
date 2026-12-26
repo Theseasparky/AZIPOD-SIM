@@ -46,7 +46,7 @@ export interface Anchor {
 }
 
 /** Ships that carry a stern anchor as well: ferries, yachts and the river convoy. */
-const STERN = new Set(['ropax', 'hsc-cat', 'paspaley-pearl', 'superyacht', 'push-convoy']);
+const STERN = new Set(['ropax', 'hsc-cat', 'expedition-yacht', 'superyacht', 'push-convoy']);
 
 /**
  * Anchor gear sized from the ship, after the equipment-number rule of the class societies:

@@ -30,6 +30,7 @@ export class Sensors {
   private hist: { t: number; n: number; e: number; vn: number; ve: number }[] = [];
   private hdg = 0; private rot = 0;
   private cur: [number, number] = [0, 0];
+  private logU = 0; private logV = 0; private sogN = 0; private sogE = 0;
   private init = false;
   out!: Reading;
 
@@ -48,6 +49,8 @@ export class Sensors {
     if (!this.init) {
       Object.assign(this, { fixN: aN, fixE: aE, fixVN: vN, fixVE: vE, smN: aN, smE: aE, smVN: vN, smVE: vE, hdg: st.psi, rot: st.r });
       this.cur = [...trueCur] as [number, number]; this.init = true;
+      this.logU = st.u - (c * trueCur[0] + s * trueCur[1]); this.logV = st.v - (-s * trueCur[0] + c * trueCur[1]);
+      this.sogN = vN; this.sogE = vE;
     }
     if (ideal) {
       this.fixN = aN; this.fixE = aE; this.fixVN = vN; this.fixVE = vE; this.hdg = st.psi; this.rot = st.r;
@@ -87,6 +90,11 @@ export class Sensors {
     // doppler log through the water (longitudinal + transverse)
     const tu = c * trueCur[0] + s * trueCur[1], tv = -s * trueCur[0] + c * trueCur[1];
     const lu = st.u - tu + (ideal ? 0 : 0.04 * this.rng.gauss()), lv = st.v - tv + (ideal ? 0 : 0.03 * this.rng.gauss());
+    // the log and the receiver both show a smoothed speed (τ 3 s, the same, so that in still water they agree while
+    // she gathers or loses way too): the length of a raw noisy vector reads high at rest
+    const kl = ideal ? 1 : Math.min(1, dt / 3), kg = this.mode === 'real' ? kl : 1;
+    this.sogN += (gVN - this.sogN) * kg; this.sogE += (gVE - this.sogE) * kg;
+    this.logU += (lu - this.logU) * kl; this.logV += (lv - this.logV) * kl;
     // current estimate: ground velocity minus water velocity, rotated to earth, filtered (τ 60 s)
     const wN = hc * lu - hs * lv, wE = hs * lu + hc * lv;
     const k = ideal ? 1 : Math.min(1, dt / 60);
@@ -102,7 +110,7 @@ export class Sensors {
     const tN = hc * airX - hs * airY, tE = hs * airX + hc * airY;
     this.out = {
       est: { n: gN, e: gE, psi: this.hdg, u, v, r: this.rot },
-      sog: Math.hypot(gVN, gVE), cog: Math.atan2(gVE, gVN), stw: Math.hypot(lu, lv),
+      sog: Math.hypot(this.sogN, this.sogE), cog: Math.atan2(this.sogE, this.sogN), stw: Math.hypot(this.logU, this.logV),
       hdg: this.hdg, rot: this.rot,
       windRelSpeed: rs, windRelAngle: wrapAngle(ra),
       windTrueSpeed: Math.hypot(tN, tE), windTrueFrom: Math.atan2(-tE, -tN),

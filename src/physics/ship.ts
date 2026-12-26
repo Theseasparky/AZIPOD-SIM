@@ -3,27 +3,29 @@
 // Hull derivatives from Clarke, Gedling & Hine (1983) regression, split into
 // ideal-fluid (added-mass, handled by C_A incl. Munk moment) and viscous remainder (D).
 
+import { depthFroude, depthFroudeRise } from './shallow';
 import { RHO, NU_W, G, DEG } from './consts';
 import { DEEP, crossFlowRegression, kijimaLinear, shallowFactors, type CrossFlow } from './hull/unified';
 import { KVLCC2 } from '../ships/kvlcc2';
 import { KCS, PANAMAX, KVLCC2_BALLAST } from '../ships/cargo';
-import { CB_BALTIC, CB_BALTIC_BALLAST } from '../ships/cbbaltic';
+import { TANKER_38K, TANKER_38K_BALLAST } from '../ships/tanker38k';
 import { ROPAX, CRUISE_CONV, LNG, ULCV } from '../ships/twin';
 import { ASD_TUG, VSP_TUG, ROTOR_TUG } from '../ships/tugs';
 import { HSC_CAT } from '../ships/fast';
 import { AHTS, PSV } from '../ships/offshore';
 import { MY40, MY50, MY90, GB42 } from '../ships/motoryacht';
-import { FRIGATE, ICEBREAKER, PANAMAX_ROTOR, PASPALEY_PEARL, PUSH_CONVOY, SUPERYACHT } from '../ships/special';
+import { FRIGATE, ICEBREAKER, PANAMAX_ROTOR, EXPEDITION_YACHT, PUSH_CONVOY, SUPERYACHT } from '../ships/special';
 export { RHO, RHO_AIR, NU_W, G, KN, DEG } from './consts';
 
 export interface PodSpec {
   label: string;
   x: number; y: number;       // position rel. CG [m]
-  Tb: number;                 // bollard thrust ahead [N]
+  Tb: number;                 // thrust ahead at 100 % rpm with no way on [N] (a pod's power may not allow it: podBollard)
   asternFrac: number;         // astern thrust at equal |rpm|, fraction of ahead
   strutArea: number;          // lateral area of strut + pod body [m^2]
   D: number;                  // propeller diameter [m]
   P: number;                  // rated shaft power [W]
+  ratedKn?: number;           // pods: the ship's speed at which 100 % rpm takes rated power [kn] (default: service speed; Z-drives 0)
   // build tolerances: real units are never identical
   slewMul: number; thrustMul: number; alphaOffset: number;
   /** What this unit is (default: a pulling Azipod). Meaning of the unit state by kind:
@@ -129,9 +131,14 @@ export interface ShipSpec {
   podSlew: number;            // azimuth slew rate [rad/s]
   podRpmTime: number;         // 0 → 100 % rpm [s]; full ahead → full astern takes 2×
   asternMax: number;          // astern rpm limit, fraction of ahead max
-  revInterlock: number;       // reverse order ignored above this |rpm| fraction
+  revInterlock: number;       // reverse order held off above this |rpm| fraction…
+  revDelay?: number;          // …for this long, and then the rpm is taken off [s] (default REV_DELAY)
   btRpmTime: number;          // bow thruster 0 → 100 % [s]
+  btFloor?: number;           // tunnel thrusters: share of the push left at speed (default BT_FLOOR)…
+  btU0?: number;              // …the speed scale it falls away with [m/s] (default BT_U0)…
+  btIneffKn?: number;         // …and the speed above which the readout says INEFFECTIVE [kn] (default BT_INEFF_KN)
   powerAvail: number;         // electrical power available for propulsion + thrusters [W]
+  rpmKept?: boolean;          // model tests: the motors keep the ordered rpm whatever the load
   bridgeX: number;            // GNSS antenna / conning position, x rel. CG [m]
   ramK: number;               // propeller cross-flow momentum recovery (calibrated on 277 m stopping tests)
   id: string;
@@ -153,7 +160,9 @@ export interface ShipSpec {
   /** Roll for heel and girting: metacentric height, CG height above keel, roll radius of gyration,
    *  height of the windage centroid above the waterline, angle of vanishing stability. */
   roll?: { GM: number; KG: number; kxx: number; zWind: number; vanish: number };
-  skeg?: { x: number; A: number };            // lifting skeg: x rel. origin, lateral area [m²]
+  /** Lifting skeg or fin: x rel. origin, lateral area [m²]. hullTurn: share of the hull's own lift damping in yaw
+   *  that is left when the fin is the trailing edge that lift needs (Voith tractor); 1 where it is left out. */
+  skeg?: { x: number; A: number; hullTurn?: number };
   towPoints?: { name: string; x: number; h: number }[];   // tug towing points: x on the centreline, height above WL
   load?: string;              // load case shown with the particulars
   cwMul?: number;             // residuary resistance factor for hulls fuller and shorter than the simple wave term assumes (default 1)
@@ -225,6 +234,18 @@ export interface ShipLook {
 // Fictional 130 m twin-Azipod expedition/ro-pax vessel.
 // Azipod figures follow published practice: 7.5°/s azimuth, 60 s full reversal,
 // astern rpm ≈ 150/180 of ahead, reversal blocked above ≈ 50/180 rpm (IMPA/TransNav).
+/**
+ * Roll data for ships whose stability is not published (no reference found for these three; estimates throughout).
+ * GM: in proportion to beam from the one cruise-ship figure found, 1.45 m on Pacific Sun (MAIB report 14/2009), whose
+ * 17.3 s roll period puts her beam at about 28 m by the IMO formula. Roll radius: the same formula, T = 2 C B / √GM with
+ * C = 0.373 + 0.023 B/T − 0.043 L/100 (2008 IS Code, 2.3). KG: the hull form's estimated KM less GM. Wind: half the mean
+ * height of the side area. Vanishing angle: set for a greatest righting arm near 32°, as the US Coast Guard found for
+ * Crown Princess (NTSB/MAR-08/01).
+ */
+const passengerRoll = (L: number, B: number, T: number, KM: number, zWind: number) => {
+  const GM = 1.45 / 28 * B;
+  return { GM, KG: KM - GM, kxx: (0.373 + 0.023 * B / T - 0.043 * L / 100) * B / Math.sqrt(1.2), zWind, vanish: 53 * DEG };
+};
 export const BECANCOUR: ShipSpec = {
   id: 'becancour', LOA: 135, vmaxKn: 16.6,
   name: 'MV Bécancour',
@@ -244,6 +265,7 @@ export const BECANCOUR: ShipSpec = {
   btRpmTime: 8,
   powerAvail: 7.6e6,
   bridgeX: 30,
+  roll: passengerRoll(130, 21, 5.5, 9.7, 8),
   ramK: 0.85,
   look: {
     freeboard: 6.5, bridgeH: 18, bridgeLen: 8, wingOut: 1.2,
@@ -258,7 +280,7 @@ export const BECANCOUR: ShipSpec = {
  *  The paper non-dimensionalises with ½ρL²U² (and ½ρL³U²), the table values times L/T (4.673/0.160 = 29.2) give the MMG
  *  form used here. Its hull model has |v|v and |r|r damping instead of cubics. The cross-flow coefficients
  *  (C_D0 0.695, C_rY 1.134, C_rN 1.316) are the paper's own, from crabbing and still-turn tests. Applied to the
- *  Lady-class hull (L/B 6.6 and B/T 4.7 against 6.75 and 4.3) as a scaled model, not as measured on this ship.
+ *  278 m cruise ship's hull (L/B 6.6 and B/T 4.7 against 6.75 and 4.3) as a scaled model, not as measured on this ship.
  *  No resistance is tabulated: the simulator's stays. Added mass: Y′v̇ and N′ṙ; mass and X added mass stay Clarke's. */
 const LADY_MMG: MmgHull = {
   xG: -4, my: 0.14428, Jz: 0.00371, kzz: 0.25,
@@ -271,15 +293,15 @@ const LADY_MMG: MmgHull = {
 };
 
 /**
- * Lady-class 278 m cruise ship, modelled on the published particulars of Valiant Lady
- * (Fincantieri 2021): 278 m LOA, 38 m beam, 8.05 m draught, 110,000 GT, 2 × 16 MW ABB Azipod XO,
+ * Cruise ship of 278 m, modelled on the published particulars of a real one
+ * (which: docs/PHYSICS_AUDIT.md, "Where the figures come from"): 278 m LOA, 38 m beam, 8.05 m draught, 110,000 GT, 2 × 16 MW ABB Azipod XO,
  * 4 Wärtsilä 46F gensets totalling 48 MW, 20 kn service / 22 kn max.
  * Not published, so assumed: Lpp, Cb, bow thrusters (3 × 3 MW), windage, slew rate, pod geometry.
  */
 export const LADY: ShipSpec = {
   id: 'lady', LOA: 278, vmaxKn: 22.4,
-  name: 'Lady-class 278 m',
-  note: 'Modelled on Valiant Lady\'s published particulars (278 m, 38 m beam, 8.05 m draught, 2 × 16 MW Azipods). Bow thrusters, hull form and windage are estimates; this is not the real ship\'s manoeuvring data.',
+  name: 'Cruise ship 278 m · twin Azipod',
+  note: 'Modelled on the published particulars of a 278 m Azipod cruise ship (278 m, 38 m beam, 8.05 m draught, 2 × 16 MW Azipods). Bow thrusters, hull form and windage are estimates; this is not the real ship\'s manoeuvring data.',
   L: 250, B: 38, T: 8.05, Cb: 0.68, xg: 0,       // body origin at midship, the CG 4 m aft of it
   mmg: LADY_MMG,
   hull: { model: 'unified', class: 'scaled', cross: { CD: 0.69537, CrY: 1.13405, CrN: 1.3155, source: 'Kim et al. (2013) crabbing and still-turn tests' }, source: 'Kim et al. (2013) twin-pod cruise ship captive tests, scaled to this hull' },
@@ -297,6 +319,7 @@ export const LADY: ShipSpec = {
   btRpmTime: 10,
   powerAvail: 38e6,
   bridgeX: 94,
+  roll: passengerRoll(250, 38, 8.05, 19.2, 18.3),
   ramK: 0.85,
   look: {
     freeboard: 11, bridgeH: 36, bridgeLen: 10, wingOut: 1.5,
@@ -311,15 +334,16 @@ export const LADY: ShipSpec = {
 };
 
 /**
- * Spirit-class (Carnival Spirit, Kvaerner Masa 2001), published particulars: 292.5 m LOA, 260.6 m Lpp,
+ * Cruise ship of 293 m, modelled on the published particulars of a real one
+ * (which: docs/PHYSICS_AUDIT.md, "Where the figures come from"): 292.5 m LOA, 260.6 m Lpp,
  * 32.2 m beam (38.8 m over the bridge wings), 7.8 m draught, 85,700 GT, 2 × 17.6 MW ABB Azipods,
  * 3 × 1.91 MW Brunvoll bow thrusters, 6 × Wärtsilä 9L46 (62.4 MW), 22 kn service.
  * Assumed: Cb, windage, slew rate; pod positions taken from the 3D model. 3D model: 1:300 hobby model (3D Warehouse, via iconic3dmodels).
  */
 export const SPIRIT: ShipSpec = {
   id: 'spirit', LOA: 292.5, vmaxKn: 23.6,
-  name: 'Spirit-class 293 m',
-  note: 'Modelled on Carnival Spirit\'s published particulars (292.5 m, 32.2 m beam, 7.8 m draught, 2 × 17.6 MW Azipods, 3 × 1.91 MW bow thrusters). Hull form, windage and pod geometry are estimates; this is not the real ship\'s manoeuvring data.',
+  name: 'Cruise ship 293 m · twin Azipod',
+  note: 'Modelled on the published particulars of a 293 m Azipod cruise ship (292.5 m, 32.2 m beam, 7.8 m draught, 2 × 17.6 MW Azipods, 3 × 1.91 MW bow thrusters). Hull form, windage and pod geometry are estimates; this is not the real ship\'s manoeuvring data.',
   L: 260.6, B: 32.2, T: 7.8, Cb: 0.66, xg: -4,
   pods: [
     { label: 'PORT', x: -125, y: -7.6, Tb: 2.03e6, asternFrac: 0.75, strutArea: 58, D: 6.2, P: 17.6e6, slewMul: 1, thrustMul: 1, alphaOffset: 0 },
@@ -335,6 +359,7 @@ export const SPIRIT: ShipSpec = {
   btRpmTime: 10,
   powerAvail: 49e6,
   bridgeX: 118.7,
+  roll: passengerRoll(260.6, 32.2, 7.8, 15.3, 17.9),
   ramK: 0.85,
   look: {
     freeboard: 7, bridgeH: 29, bridgeLen: 16.8, wingOut: 3.3,
@@ -345,14 +370,20 @@ export const SPIRIT: ShipSpec = {
   },
 };
 
-export const SHIPS: Record<string, ShipSpec> = { becancour: BECANCOUR, lady: LADY, spirit: SPIRIT, kvlcc2: KVLCC2, 'kvlcc2-ballast': KVLCC2_BALLAST, kcs: KCS, panamax: PANAMAX, ulcv: ULCV, lng: LNG, ropax: ROPAX, 'cruise-shaft': CRUISE_CONV, 'asd-tug': ASD_TUG, 'vsp-tug': VSP_TUG, 'rotor-tug': ROTOR_TUG, 'hsc-cat': HSC_CAT, psv: PSV, ahts: AHTS, icebreaker: ICEBREAKER, 'push-convoy': PUSH_CONVOY, frigate: FRIGATE, superyacht: SUPERYACHT, 'panamax-rotor': PANAMAX_ROTOR, 'paspaley-pearl': PASPALEY_PEARL, 'cb-baltic': CB_BALTIC, 'cb-baltic-ballast': CB_BALTIC_BALLAST, my40: MY40, my50: MY50, my90: MY90, gb42: GB42 };
+export const SHIPS: Record<string, ShipSpec> = { becancour: BECANCOUR, lady: LADY, spirit: SPIRIT, kvlcc2: KVLCC2, 'kvlcc2-ballast': KVLCC2_BALLAST, kcs: KCS, panamax: PANAMAX, ulcv: ULCV, lng: LNG, ropax: ROPAX, 'cruise-shaft': CRUISE_CONV, 'asd-tug': ASD_TUG, 'vsp-tug': VSP_TUG, 'rotor-tug': ROTOR_TUG, 'hsc-cat': HSC_CAT, psv: PSV, ahts: AHTS, icebreaker: ICEBREAKER, 'push-convoy': PUSH_CONVOY, frigate: FRIGATE, superyacht: SUPERYACHT, 'panamax-rotor': PANAMAX_ROTOR, 'expedition-yacht': EXPEDITION_YACHT, 'tanker-38k': TANKER_38K, 'tanker-38k-ballast': TANKER_38K_BALLAST, my40: MY40, my50: MY50, my90: MY90, gb42: GB42 };
+/** Is this one of the fleet? For ids that come from outside: the page's address, saved settings (SHIPS['__proto__'] is not a ship). */
+export const hasShip = (id: unknown): id is string => typeof id === 'string' && Object.hasOwn(SHIPS, id);
+/** What three of them were called before; links already given out and choices already saved still say so. */
+export const FORMER_IDS: Record<string, string> = { 'paspaley-pearl': 'expedition-yacht', 'cb-baltic': 'tanker-38k', 'cb-baltic-ballast': 'tanker-38k-ballast' };
+/** The fleet's id for one that comes from outside, an old one included; undefined where there is no such ship. */
+export const shipIdOf = (id: unknown): string | undefined => hasShip(id) ? id : typeof id === 'string' && Object.hasOwn(FORMER_IDS, id) ? FORMER_IDS[id] : undefined;
 /** Small craft (the motor yachts under 40 m) lie in marinas: they are no design ship for a quay, a pier or a jetty. */
 export const isSmallCraft = (s: ShipSpec) => s.type === 'yacht' && s.LOA < 40;
 /** The fleet that commercial berths are fitted out for. */
 export const berthFleet = () => Object.values(SHIPS).filter(s => !isSmallCraft(s));
 /** The ship in use. A live binding: importers see the new ship after setShip(). */
 export let SHIP: ShipSpec = BECANCOUR;
-export function setShip(id: string) { SHIP = SHIPS[id] ?? BECANCOUR; return SHIP; }
+export function setShip(id: string) { SHIP = hasShip(id) ? SHIPS[id] : BECANCOUR; return SHIP; }
 
 export interface Hydro {
   m: number; Iz: number; xg: number;
@@ -492,7 +523,7 @@ export function deriveHydro(s: ShipSpec, depth: number): Hydro {
   return {
     m, Iz, xg: xgDyn, Xud, Yvd, Yrd: Ycross, Nvd: Ycross, Nrd,
     M, Minv: inv3(M),
-    kYv: q2 * YvD * (uni ? 1 : fsh), kYr: q3 * YrD, kNv: q3 * NvD, kNr: q4 * NrD * (uni ? 1 : fsh),
+    kYv: q2 * YvD * (uni ? 1 : fsh), kYr: q3 * YrD, kNv: q3 * NvD, kNr: q4 * NrD * (uni ? 1 : fsh) * (s.skeg?.hullTurn ?? 1),
     // Tiny residual linear damping (wave radiation / laminar creep). Kept an order of
     // magnitude below the quadratic terms at berthing speeds; surge term fades out above 1 m/s.
     Xlin: m / 4000, Ylin: (m - Yvd) / 3000, Nlin: (Iz - Nrd) / 3000,
@@ -515,7 +546,7 @@ export function resistanceCt(s: ShipSpec, u: number, hT: number): number {
     ? 0.0046 * Math.exp(-(((Fn - 0.48) / 0.19) ** 2)) + 0.0026 * smooth(0.28, 0.62, Fn)
     : 0.0007 * Math.min((Fn / 0.25) ** 4, 6) * (s.cwMul ?? 1);
   const shallow = isFinite(hT) ? 1 + 0.6 / (hT * hT) : 1;
-  return (Cf * s.formFactor + Cw) * shallow;
+  return (Cf * s.formFactor + Cw) * shallow * depthFroudeRise(depthFroude(u, hT * (s.hullT ?? s.T)));
 }
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -523,10 +554,15 @@ const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math
 export const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** One-line propulsion summary for lists and the pilot card. */
+/** What drives her, in a word or two. */
+export function propulsionKind(s: ShipSpec) {
+  const n = s.pods.length, k = s.pods[0].kind ?? 'azipod', many = n > 1 ? 's' : '';
+  return k === 'azipod' ? `Azipod${many}` : k === 'azimuth' ? `Azimuth thruster${many}` : k === 'vsp' ? 'Voith Schneider' : k === 'waterjet' ? `Waterjet${many}` : n > 2 ? `${n} screws` : n > 1 ? 'Twin screw' : 'Single screw';
+}
 export function propulsionSummary(s: ShipSpec) {
   const parts: string[] = [];
   const by = (k: string) => s.pods.filter(p => (p.kind ?? 'azipod') === k);
-  const mw = (w: number) => `${(w / 1e6).toFixed(w < 10e6 ? 1 : 0)} MW`;
+  const mw = (w: number) => (w < 1e6 ? `${Math.round(w / 1e3)} kW` : `${(w / 1e6).toFixed(w < 10e6 ? 1 : 0)} MW`);
   const pods = by('azipod'), az = by('azimuth'), sh = by('shaft'), vsp = by('vsp'), jet = by('waterjet');
   if (pods.length) parts.push(`${pods.length} × Azipod ${mw(pods[0].P)}`);
   if (az.length) parts.push(`${az.length} × azimuth ${mw(az[0].P)}`);

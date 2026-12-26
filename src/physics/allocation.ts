@@ -2,7 +2,7 @@
 // Weighted minimum-norm allocation with an inward pod bias (pods pull toward the centreline,
 // wash goes outboard and clear of the other pod), so small orders change thrust, not azimuth.
 import { ShipSpec, wrapAngle } from './ship';
-import type { Command, ShipState } from './sim';
+import { type Command, type ShipState, podBollard } from './sim';
 
 export interface JoyInput { x: number; y: number; r: number } // sway (+stbd), surge (+ahead), yaw (+bow to stbd), each −1..1
 export interface DPState {
@@ -12,7 +12,7 @@ export interface DPState {
 export interface Est { n: number; e: number; psi: number; u: number; v: number; r: number }
 
 export function joyLimits(spec: ShipSpec, btEff: number) {
-  const podT = spec.pods.reduce((a, p) => a + p.Tb * (1 - spec.tded), 0);
+  const podT = spec.pods.reduce((a, p) => a + podBollard(spec, p) * (1 - spec.tded), 0);
   const bt = spec.bowThruster.Tmax * btEff;
   const xp = Math.abs(spec.pods[0].x), xb = spec.bowThruster.x;
   return {
@@ -41,7 +41,7 @@ export function dpForces(spec: ShipSpec, m: number, Iz: number, est: Est, dp: DP
 const clamp = (x: number) => Math.max(-1, Math.min(1, x));
 
 /** Allocate normalised stick (−1..1 per axis) to a lever command. With `yawFirst`, sway is cut back until the
- *  bow thruster can still balance the turning moment: under way the thruster loses half its push, and a
+ *  bow thruster can still balance the turning moment: under way the thruster loses most of its push, and a
  *  sideways order it cannot balance swings the bow the wrong way. */
 export function allocate(spec: ShipSpec, st: ShipState, joy: JoyInput, btEff: number, cmd: Command, yawFirst = false) {
   if (yawFirst && Math.abs(joy.x) > 0.01 && btDemand(spec, joy, btEff) > 1) {
@@ -63,6 +63,32 @@ export function allocate(spec: ShipSpec, st: ShipState, joy: JoyInput, btEff: nu
   const b = Math.max(-1, Math.min(1, f[4] / btMax));
   cmd.bt = Math.sign(b) * Math.sqrt(Math.abs(b));
   void st;
+}
+
+/** What the joystick's control loops see of a noisy state estimate: speed, heading and rate of turn through a low-pass
+ *  filter of T seconds, and no rate of turn at all below what the rate gyro's noise makes of a ship lying still. */
+export function calmEst(prev: Est | null, est: Est, dt: number, T: number): Est {
+  if (!prev) return { ...est };
+  const k = Math.min(1, dt / T), f = (a: number, b: number) => a + (b - a) * k;
+  return { ...est, u: f(prev.u, est.u), v: f(prev.v, est.v), r: f(prev.r, est.r), psi: wrapAngle(prev.psi + wrapAngle(est.psi - prev.psi) * k) };
+}
+/** Filter time [s]: 2 s, less on a short ship, whose heading loop is quick and would start to swing her. */
+export const joyFilterT = (L: number) => Math.min(2, L / 130);
+/** Rate of turn the filtered rate gyro cannot tell from none [rad/s], about 1.4 °/min. */
+export const JOY_RATE_DEAD = 0.0004;
+export const deadzone = (x: number, w: number) => Math.sign(x) * Math.max(0, Math.abs(x) - w);
+
+const AZ_HOLD = 10 * Math.PI / 180, BT_DEAD = 0.03, BT_RATE = 0.5;
+/** Keep the joystick's orders from following noise: a pod keeps its azimuth until the wanted one is 10° away (or
+ *  while it has next to nothing to do, when the direction means nothing) and gives the part of the thrust that
+ *  lies along it; the bow thruster is left alone for less than 3 % of its thrust, and its order moves at 50 % a second. */
+export function steadyOrders(prev: Command, cmd: Command, dt: number) {
+  cmd.pods.forEach((c, i) => {
+    const d = wrapAngle(c.alpha - prev.pods[i].alpha), T = c.rpm * c.rpm;
+    if (Math.abs(d) < AZ_HOLD || T < 0.03) { c.alpha = prev.pods[i].alpha; c.rpm = Math.sqrt(Math.max(0, T * Math.cos(d))); }
+  });
+  const want = cmd.bt * cmd.bt < BT_DEAD ? 0 : cmd.bt, mx = BT_RATE * dt;
+  cmd.bt = prev.bt + Math.max(-mx, Math.min(mx, want - prev.bt));
 }
 
 /** Weighted minimum-norm forces for a stick order: [Fx1, Fy1, Fx2, Fy2, Fbow]. */

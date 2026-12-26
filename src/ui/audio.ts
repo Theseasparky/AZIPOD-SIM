@@ -5,7 +5,7 @@
 import type { PodSpec } from '../physics/ship';
 import type { PodState } from '../physics/sim';
 import { SHIP } from '../physics/ship';
-import { LINE } from '../physics/mooring';
+import { lineMBL } from '../physics/mooring';
 import { S } from './state';
 
 type Ctx = AudioContext;
@@ -209,10 +209,10 @@ export function updateAudio(dtReal: number) {
   }
   // mooring lines creak under load
   creakT -= dtReal;
-  const maxT = Math.max(0, ...rt.lines.filter(l => l.state === 'fast').map(l => l.T));
-  if (maxT > 0.35 * LINE.MBL && creakT <= 0) {
-    creakT = 0.6 + Math.random() * 1.6 * (1 - maxT / LINE.MBL);
-    tone([95 + Math.random() * 60], 0.18, 0.04 + 0.08 * maxT / LINE.MBL, 'sawtooth', 0, 1.4);
+  const maxT = Math.max(0, ...rt.lines.filter(l => l.state === 'fast').map(l => l.T / lineMBL(l)));   // of its breaking load
+  if (maxT > 0.35 && creakT <= 0) {
+    creakT = 0.6 + Math.random() * 1.6 * (1 - maxT);
+    tone([95 + Math.random() * 60], 0.18, 0.04 + 0.08 * maxT, 'sawtooth', 0, 1.4);
   }
 }
 

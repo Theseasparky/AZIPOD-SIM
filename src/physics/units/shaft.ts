@@ -162,8 +162,8 @@ export const qMcr = (e: EngineSpec) => e.P / (2 * Math.PI * e.n);
 export const AIR_BRAKE_N = 0.4;
 /** Seconds the camshaft takes to change over before a start the other way, when the engine spec does not say. */
 export const CAMSHAFT_T = 20;
-/** Direct-reversing engines: shaft speed (fraction of MCR rpm) the load-down programme brings her to on a STOP from sea speed before the fuel is taken off (manoeuvring full). */
-export const LOAD_DOWN_N = 0.8;
+/** Direct-reversing engines: shaft speed (fraction of MCR rpm) above which the load programme eases her up and down slowly (manoeuvring full). */
+export const LOAD_PROG_N = 0.8;
 
 /** Highest torque the fuel limiters allow at shaft speed fraction |n| (scavenge-air limiter at low rpm). */
 function torqueCap(e: EngineSpec, nf: number) {
@@ -175,9 +175,9 @@ function torqueCap(e: EngineSpec, nf: number) {
 /**
  * Advance the engine and shaft by dt. demand: ordered shaft speed (fraction of MCR rpm, signed;
  * for CPP the governor setpoint, ≥ 0). Qh: hydrodynamic torque [N m] at the current state.
- * Returns the new shaft speed fraction. Shaft dynamics are integrated semi-implicitly.
+ * cancelLimits: the bridge has lifted the load programme (direct-reversing engines). Returns the new shaft speed fraction. Shaft dynamics are integrated semi-implicitly.
  */
-export function stepEngine(e: EngineSpec, es: EngineState, rpm: number, demand: number, Qh: number, dQdn: number, dt: number, limit = 1) {
+export function stepEngine(e: EngineSpec, es: EngineState, rpm: number, demand: number, Qh: number, dQdn: number, dt: number, limit = 1, cancelLimits = false) {
   const Qm = qMcr(e), n = rpm, ord = Math.sign(demand) as -1 | 0 | 1;
   es.t += dt;
   if (e.air) es.air = Math.min(e.air.pMax, es.air + e.air.refill / 60 * dt);
@@ -205,23 +205,23 @@ export function stepEngine(e: EngineSpec, es: EngineState, rpm: number, demand: 
     const nFire = air.firing;
     switch (es.mode) {
       case 'run': {
-        // STOP from above manoeuvring full: the load-down programme first brings her down to manoeuvring full
-        // on fuel (minutes from sea speed), and only then is the fuel taken off. Astern cuts it at once (crash stop).
-        const loadDown = ord === 0 && es.target * es.dir > LOAD_DOWN_N + 1e-3;
-        if (ord !== es.dir && !loadDown) {                    // stop, or reverse: fuel off first
+        // STOP takes the fuel off at once, from any speed, and the shaft windmills; so does an order the other way.
+        // The load programme only paces one ahead (or astern) step to another.
+        if (ord !== es.dir) {
           es.mode = 'stop'; es.t = 0; es.tries = 0; es.msg = ord === 0 ? 'STOP' : 'REVERSING';
           break;
         }
         // governor with load programme and minimum running speed
-        let tgt = loadDown ? LOAD_DOWN_N : Math.max(e.nMin, Math.min(limit, Math.abs(demand)));
+        let tgt = Math.max(e.nMin, Math.min(limit, Math.abs(demand)));
         if (e.barred) {
           const [lo, hi] = e.barred;
           if (tgt > lo && tgt < hi) tgt = lo - 0.005;           // never settle inside the barred range
         }
         // manoeuvring range answers in tens of seconds; above it the load-up programme takes loadTime to MCR.
         // Easing down follows a load-down programme too (0.7 of the range in a minute, slower above 80 %).
-        const cur = es.target * es.dir;
-        const rate = cur < 0.8 ? 0.7 / 40 : 0.2 / e.loadTime, down = cur > 0.8 ? 0.2 / (0.5 * e.loadTime) : 0.7 / 60;
+        // CANCEL LIMITS lifts the slow part of both.
+        const cur = es.target * es.dir, slow = cur >= LOAD_PROG_N && !cancelLimits;
+        const rate = slow ? 0.2 / e.loadTime : 0.7 / 40, down = slow && cur > LOAD_PROG_N ? 0.2 / (0.5 * e.loadTime) : 0.7 / 60;
         es.target = es.dir * (cur + Math.max(-down * dt, Math.min(rate * dt, tgt - cur)));
         const err = es.target - n;
         qEng = es.dir * Math.max(0, Math.min(torqueCap(e, Math.abs(n)), es.dir * (Qh / Qm) + 6 * es.dir * err));
@@ -229,7 +229,7 @@ export function stepEngine(e: EngineSpec, es: EngineState, rpm: number, demand: 
         es.lowT = es.dir * n < 0.8 * e.air!.firing && es.dir * qEng >= 0.99 * torqueCap(e, Math.abs(n)) ? es.lowT + dt : 0;
         if (es.lowT > 3) { es.mode = 'wait'; es.t = 0; es.lowT = 0; es.msg = 'ENGINE STALLED'; qEng = 0; break; }
         if (e.barred && Math.abs(n) > e.barred[0] && Math.abs(n) < e.barred[1]) es.barredT += dt; else es.barredT = 0;
-        es.msg = es.barredT > 6 ? 'IN BARRED RANGE' : loadDown ? 'STOP · LOAD-DOWN' : '';
+        es.msg = es.barredT > 6 ? 'IN BARRED RANGE' : '';
         break;
       }
       case 'stop':

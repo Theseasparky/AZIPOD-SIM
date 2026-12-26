@@ -21,8 +21,26 @@ async function load(url: string, fresh = false): Promise<ArrayBuffer> {
     const b = fs.readFileSync(new URL(url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
   }
   const r = await fetch(url, fresh ? { cache: 'reload' } : undefined); if (!r.ok) throw new Error(`${r.status} ${url}`);
-  return r.arrayBuffer();
+  // (a server that packs it once more on the way gives that length: within a percent, as the file is packed already)
+  const c = { got: 0, all: Number(r.headers.get('content-length')) || 0 };
+  coming.set(url, c);
+  if (!r.body) return r.arrayBuffer();
+  const parts: Uint8Array[] = [], from = r.body.getReader();
+  for (;;) { const { done, value } = await from.read(); if (done) break; parts.push(value); c.got += value.length; if (c.all) c.all = Math.max(c.all, c.got); }
+  const out = new Uint8Array(c.got); let at = 0;
+  for (const p of parts) { out.set(p, at); at += p.length; }
+  c.all = c.got;
+  return out.buffer;
 }
+/** What has come of each file, and how long it is (0: the server does not say) [bytes]. */
+const coming = new Map<string, { got: number; all: number }>();
+/** How far an area's files are, once it is known how much there is to come. */
+export function areaProgress(id: string): { got: number; all: number } | null {
+  const c = Object.values(URLS[id] ?? {}).map(u => coming.get(u));
+  return c.length && c.every(x => x?.all) ? { got: c.reduce((a, x) => a + x!.got, 0), all: c.reduce((a, x) => a + x!.all, 0) } : null;
+}
+/** Start fetching an area that is likely to be opened next. If it fails, opening it tries again, and says so. */
+export function prefetchArea(id: string) { if (URLS[id]) for (const f of [fetchAreaPack, fetchAreaChart]) f(id).catch(() => {}); }
 /** Forget the offline copy of a file (the service worker's area cache), so the next fetch goes to the network. */
 async function forget(url: string) {
   if (typeof caches === 'undefined') return;
@@ -56,6 +74,12 @@ export function fetchAreaPack(id: string): Promise<ArrayBuffer> {
   }
   return p;
 }
-export async function fetchAreaChart(id: string): Promise<unknown> {
-  return readFresh(URLS[id].chart, async b => JSON.parse(new TextDecoder().decode(await gunzip(b))));
+const charts = new Map<string, Promise<unknown>>();
+export function fetchAreaChart(id: string): Promise<unknown> {
+  let p = charts.get(id);
+  if (!p) {
+    p = readFresh(URLS[id].chart, async b => JSON.parse(new TextDecoder().decode(await gunzip(b))) as unknown);
+    charts.set(id, p); p.catch(() => charts.delete(id));
+  }
+  return p;
 }

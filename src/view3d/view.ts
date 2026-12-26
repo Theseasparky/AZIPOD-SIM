@@ -4,7 +4,7 @@
 // local (x = y_b, y = z, z = −x_b), group rotation.y = −psi.
 import { ANCHOR } from '../physics/anchor';
 import * as THREE from 'three/webgpu';
-import { abs, builtinAOContext, clamp, color, float, fract, mix, mrt, normalLocal, normalView, pass, positionLocal, screenUV, step, uniform } from 'three/tsl';
+import { abs, builtinAOContext, clamp, color, context, float, fract, mix, mrt, normalLocal, normalView, pass, positionLocal, screenUV, step, uniform } from 'three/tsl';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import spiritUrl from './spirit.bin?url';
@@ -23,6 +23,8 @@ import { completeAid } from '../ui/chart/marks';
 import { solidTest } from '../physics/berths';
 const SCENERY: Record<string, string> = { 'miami-terminal-v': miamiScnUrl };
 export const sceneryCredit = (id: string) => (SCENERY[id] ? 'Buildings © OpenStreetMap contributors' : '');
+import { calm } from '../ui/motion';
+import { Density } from '../ui/density';
 import { makeWater } from './water';
 import { Wake } from './wake';
 import { SPEEDS } from '../ui/state';
@@ -31,7 +33,7 @@ import { SHIP } from '../physics/ship';
 import { HULL, hullOverhang, setHull, type Pt } from '../physics/contact';
 import { marinaGear, PONTOON_DECK } from '../scenes/marinas';
 import { setShip } from '../physics/ship';
-import { LINE, tugEngaged } from '../physics/mooring';
+import { lineMBL, tugEngaged } from '../physics/mooring';
 import { S } from '../ui/state';
 
 export type CamName = 'bridge' | 'port' | 'stbd' | 'chase' | 'pods';
@@ -174,13 +176,21 @@ export class View3D {
   private track: THREE.Line;
   private trackEnd: THREE.Line;
   private sky = new SkyMesh();
-  private water: ReturnType<typeof makeWater> | null = null;
+  /** The same sky, without its sun: what lights the scene is taken from it. */
+  private lightSky = new SkyMesh();
+  private water: ReturnType<typeof makeWater> | null = null; private waterEnv = false;
   private waterNormals = waterNormals();
   private wake!: Wake;
   private env: THREE.Texture | null = null;
-  private envRT: { texture: THREE.Texture; dispose(): void } | null = null;
+  private envRT: THREE.RenderTarget | null = null;
   private pmrem: THREE.PMREMGenerator | null = null;
   private pipeline: THREE.RenderPipeline | null = null;
+  private passes: THREE.PassNode[] = []; private aoPass: ReturnType<typeof ao> | null = null;
+  /** Materials are being prepared for a new place, ship or quality: nothing is drawn, or the page would stand still for it. */
+  onBusy: (busy: boolean) => void = () => {};
+  private wanted: TimeOfDay = 'day';
+  ready = false; private turn = 0; private loads = new Set<Promise<unknown>>();       // the models and scenery still on their way
+  private loading(p: Promise<unknown>) { const all = this.loads; p = p.catch(e => console.error('3D', e)).then(() => { all.delete(p); }); all.add(p); }
   private preCam = new THREE.PerspectiveCamera();
   quality: Quality = 'low';
   private sunDir = new THREE.Vector3(0, 1, 0);
@@ -189,9 +199,11 @@ export class View3D {
   private bubbles!: THREE.InstancedMesh;
   private bub = { p: new Float32Array(600 * 3), v: new Float32Array(600 * 3), age: new Float32Array(600).fill(99), next: 0, acc: [0, 0] };
   private seabed!: THREE.Mesh;
-  private aboveFog: THREE.Fog | null = null;
+  /** The one fog of the scene, and what it is above the water and below. A second Fog object, or a second environment,
+   *  has the renderer build every material again: over a second each time the camera went through the surface. */
+  private fog = new THREE.Fog(0x1f6670, 6, 120);
+  private haze = { above: { color: new THREE.Color(), near: 900, far: 7000 }, under: { color: new THREE.Color(0x1f6670), near: 6, far: 120 } };
   private aboveBg: THREE.Color | null = null;
-  private underFog = new THREE.Fog(0x1f6670, 6, 120);
   private submerged = false;
   private sun = new THREE.DirectionalLight(0xffffff, 2);
   private hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
@@ -245,11 +257,13 @@ export class View3D {
       c.fillStyle = '#6b4a22'; c.fillRect(0, 32, 4, 18);
     });
     this.stripeLit.repeat.copy(this.stripe.repeat);
+    this.keep(this.stripe); this.keep(this.stripeLit);
 
     const tl = new THREE.LineBasicNodeMaterial({ color: 0xc4489a, transparent: true, opacity: 0.9, depthTest: true });
     this.track = new THREE.Line(new THREE.BufferGeometry(), tl);
     this.trackEnd = new THREE.Line(new THREE.BufferGeometry(), tl);
-    this.track.frustumCulled = this.trackEnd.frustumCulled = false;
+    for (const t of [this.track, this.trackEnd]) setLine(t.geometry, [new THREE.Vector3(), new THREE.Vector3()]);
+    this.track.frustumCulled = this.trackEnd.frustumCulled = this.track.visible = this.trackEnd.visible = false;
     this.scene.add(this.track, this.trackEnd);
   }
 
@@ -258,40 +272,93 @@ export class View3D {
     const be = (this.renderer as unknown as { backend: { isWebGPUBackend?: boolean } }).backend;
     this.backend = be?.isWebGPUBackend ? 'WebGPU' : 'WebGL2';
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
+    // the driver took the graphics away (a reset, too little memory): nothing of this view can be drawn any more
+    const r = this.renderer, said = r.onDeviceLost;
+    r.onDeviceLost = info => { said.call(r, info); this.lost = true; this.end(); this.onLost(); };
   }
+  lost = false; onLost: () => void = () => {};
+  /** Draws nothing from now on, and lets go of what the renderer holds. */
+  end() { this.turn++; this.ready = false; this.builtFor = this.harbourFor = ''; this.shipGen++; this.harbourGen++; Promise.resolve(this.renderer.dispose()).catch(() => {}); }
 
+  /** How finely it is drawn, and how finely at best (a high-quality picture costs more a pixel). */
+  readonly density = new Density();
+  get bestDpr() { return Math.min(devicePixelRatio || 1, this.quality === 'high' ? 1.5 : 1.75); }
+  refine() { this.renderer.setPixelRatio(this.density.ratio(this.bestDpr)); }
   /** Low: phones (sky reflections, 1k shadows). High: planar reflections, ambient occlusion, 2k shadows. */
   setQuality(q: Quality) {
     if (q === this.quality && this.wake) return;
     this.quality = q;
     const high = q === 'high';
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, high ? 1.5 : 1.75));
+    this.refine();
     this.sun.shadow.mapSize.set(high ? 2048 : 1024, high ? 2048 : 1024);
     this.sun.shadow.map?.dispose(); (this.sun.shadow as unknown as { map: null }).map = null;
-    if (this.wake) { this.scene.remove(this.wake.mesh); this.wake.mesh.dispose(); }
+    if (this.wake) { this.free(this.wake.mesh); this.wake.foam.dispose(); }
     this.wake = new Wake(high ? 1800 : 700);
     this.scene.add(this.wake.mesh);
     this.makeWater();
-    this.pipeline?.dispose(); this.pipeline = null;
+    this.pipeline?.dispose(); this.pipeline = null; for (const p of this.passes) p.dispose(); this.passes = []; this.aoPass?.dispose(); this.aoPass = null;
     if (high) {
       // ambient occlusion: normals/depth pre-pass (without sky and water), GTAO at half resolution,
       // applied to the indirect light of the main pass
       this.preCam.layers.set(0);
       const prePass = pass(this.scene, this.preCam);
       prePass.setMRT(mrt({ output: normalView }));
-      const aoPass = ao(prePass.getTextureNode('depth'), prePass.getTextureNode(), this.preCam);
+      const aoPass = this.aoPass = ao(prePass.getTextureNode('depth'), prePass.getTextureNode(), this.preCam);
       aoPass.resolutionScale = 0.5;
       aoPass.radius.value = 0.6; aoPass.distanceFallOff.value = 1.2;
       const scenePass = pass(this.scene, this.camera);
       scenePass.contextNode = builtinAOContext(aoPass.getTextureNode().sample(screenUV).r);
       this.pipeline = new THREE.RenderPipeline(this.renderer);
-      this.pipeline.outputNode = scenePass;
+      this.pipeline.outputNode = scenePass; this.passes = [prePass, scenePass];
     }
     if (this.tod) { const t = this.tod; this.tod = null; this.setTime(t); }
+    if (this.builtFor) this.prepare();
+  }
+
+  /** Builds the shaders of everything in the scene a piece at a time, seen or not, above the water or below, and draws a
+   *  first picture. Only then is the view shown: what the camera meets for the first time later on is ready.
+   *  `wait`: how long for the ship's model and the scenery; on a slow line she is shown in blocks till they come. */
+  private async prepare(wait = 4000) {
+    const turn = ++this.turn, now = () => turn === this.turn;
+    this.ready = false; this.onBusy(true);
+    await Promise.race([Promise.allSettled(this.loads), new Promise(r => setTimeout(r, wait))]);
+    if (!now()) return;                                    // something newer is being prepared
+    try {
+      this.setTime(this.wanted);
+      for (const p of this.passes.length ? this.passes : [null]) { await this.compile(p); if (!now()) return; }
+      // the shadows and the mirror of the water take their shaders from a real picture, drawn behind the cover: one with
+      // everything in it, then one as she is. Each in a frame of its own: the library updates them once a frame
+      for (const all of [true, false]) {
+        await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
+        if (!now()) return;
+        this.update(); if (all) this.withAll(() => this.draw()); else this.draw();
+      }
+    } catch (e) { console.warn('3D: not prepared', e); if (!now()) return; }   // then the first pictures take their time
+    this.sweep(); this.ready = true; this.onBusy(false);
+    for (const l of this.loads) l.then(() => { if (now()) this.prepare(0); });       // one that came later than that
+  }
+  /** One pass of the picture (null: straight to the screen), with all there is in the scene, hidden or out of sight too. */
+  private async compile(p: THREE.PassNode | null) {
+    const r = this.renderer, was = [r.getRenderTarget(), r.getMRT(), r.contextNode] as const;
+    if (p) {
+      r.setRenderTarget(p.renderTarget); r.setMRT(p.getMRT() as THREE.MRTNode);
+      // the very context the pass will draw with, or what is built here would not be found then
+      const flow = (c: unknown) => (c as { getFlowContextData(): object }).getFlowContextData(), q = p as unknown as { version: number; _contextNodeCache?: { version: number; context: THREE.ContextNode<unknown> } | null };
+      if (p.contextNode) { q._contextNodeCache ??= { version: q.version, context: context({ ...flow(r.contextNode), ...flow(p.contextNode) }) }; r.contextNode = q._contextNodeCache.context; }
+    }
+    try { let job: Promise<void> | undefined; this.withAll(() => { job = r.compileAsync(this.scene, p?.camera ?? this.camera); }); await job; }   // it has made its list by then
+    finally { r.setRenderTarget(was[0]); r.setMRT(was[1]); r.contextNode = was[2]; }
+  }
+  /** With everything in the scene in sight. */
+  private withAll(work: () => void) {
+    const hid: THREE.Object3D[] = [], cut: THREE.Object3D[] = [];
+    this.scene.traverse(o => { if (!o.visible) { o.visible = true; hid.push(o); } if (o.frustumCulled) { o.frustumCulled = false; cut.push(o); } });
+    try { work(); } finally { for (const o of hid) o.visible = false; for (const o of cut) o.frustumCulled = true; }
   }
   private makeWater() {
-    if (this.water) { this.scene.remove(this.water.mesh); this.water.mesh.geometry.dispose(); }
-    this.water = makeWater(this.waterNormals, this.env, this.quality === 'high');
+    if (this.water) { this.kept.delete(this.water.mesh.material as THREE.Material); this.free(this.water.mesh); this.water.mirror?.dispose(); }
+    this.water = makeWater(this.waterNormals, this.env, this.quality === 'high'); this.waterEnv = !!this.env;
+    this.keep(this.water.mesh.material as THREE.Material);     // a lock's chamber is drawn with it too
     this.holeAt = '';                                     // a fresh plane: the lock's hole is cut again
     this.water.mesh.layers.set(1);
     const s = S.sc?.start;
@@ -316,25 +383,53 @@ export class View3D {
   }
 
   // ---------------------------------------------------------------- scene building
-  private mat(color: THREE.ColorRepresentation, o: Partial<{ rough: number; metal: number; emissive: THREE.ColorRepresentation; map: THREE.Texture; emap: THREE.Texture; lit: boolean }> = {}) {
-    const m = new THREE.MeshStandardNodeMaterial({ color, roughness: o.rough ?? 0.8, metalness: o.metal ?? 0 });
-    if (o.map) m.map = o.map;
-    if (o.emissive !== undefined) { m.emissive = new THREE.Color(o.emissive); if (o.emap) m.emissiveMap = o.emap; }
-    if (o.lit) this.lit.push(m);
+  /** A painted surface: one material for each kind, kept from place to place (not where it has a picture of its own). */
+  private mat(color: THREE.ColorRepresentation, o: Partial<{ rough: number; metal: number; emissive: THREE.ColorRepresentation; map: THREE.Texture; emap: THREE.Texture; lit: boolean; both: boolean }> = {}) {
+    const own = [o.map, o.emap].some(t => t && !this.kept.has(t));
+    const key = [new THREE.Color(color).getHex(), o.rough, o.metal, o.emissive, o.map?.uuid, o.emap?.uuid, o.lit, o.both].join();
+    let m = own ? undefined : this.mats.get(key);
+    if (!m) {
+      m = new THREE.MeshStandardNodeMaterial({ color, roughness: o.rough ?? 0.8, metalness: o.metal ?? 0 });
+      if (o.map) m.map = o.map; if (o.both) m.side = THREE.DoubleSide;
+      if (o.emissive !== undefined) { m.emissive = new THREE.Color(o.emissive); if (o.emap) m.emissiveMap = o.emap; }
+      if (!own) { this.mats.set(key, m); this.keep(m); }
+    }
+    if (o.lit && !this.lit.includes(m)) this.lit.push(m);
     return m;
   }
+  private mats = new Map<string, THREE.MeshStandardNodeMaterial>();
+  /** A lamp, or anything that shows its own colour whatever the light. */
+  private glow(c: number) { let m = this.glows.get(c); if (!m) this.glows.set(c, m = this.keep(new THREE.MeshBasicNodeMaterial({ color: c }))); return m; }
+  private glows = new Map<number, THREE.MeshBasicNodeMaterial>();
+  /** Materials and pictures that outlive what they are drawn on: free() leaves them alone. */
+  private kept = new WeakSet<object>();
+  private keep<T extends object>(x: T) { this.kept.add(x); return x; }
+  private gone: THREE.Mesh[] = [];
+  /** Out of the scene for good. The geometry gives back its memory at once (a cached model's stays); the rest is let go
+   *  when the next scene is ready, for until then its shaders can be taken over. */
+  private free(top: THREE.Object3D) {
+    top.removeFromParent();
+    top.traverse(o => { const m = o as THREE.Mesh; if (m.geometry) { if (!m.userData.shared) m.geometry.dispose(); this.gone.push(m); } });
+  }
+  private sweep() {
+    const mats = new Set<THREE.Material>();
+    // each object says so itself: the renderer holds on to all it ever drew until the object or its material is disposed
+    for (const o of this.gone.splice(0)) { o.dispose(); for (const m of [o.material].flat()) if (!this.kept.has(m)) mats.add(m); }
+    for (const m of mats) { for (const t of Object.values(m)) if (t instanceof THREE.Texture && !this.kept.has(t)) t.dispose(); m.dispose(); }
+    // three's WebGL2 half files every vertex array ever made and strikes none off (0.186): what is still drawn has its own hold on its
+    const be = (this.renderer as unknown as { backend: { vaoCache?: object } }).backend; if (be.vaoCache) be.vaoCache = {};
+  }
   private clear(g: THREE.Group) {
-    g.traverse(o => { const m = o as THREE.Mesh; if (m.geometry && !m.userData.shared) m.geometry.dispose(); });   // cached models are shared
-    g.clear();
+    if (g === this.ship) this.shipFenderG.removeFromParent();         // hung on the next ship as they are
+    for (const o of [...g.children]) this.free(o);
     g.userData.gen = -1;                                   // a ship model still loading for this group must not land
   }
 
-  /** The harbour changed (fenders and bollards edited): rebuild it on the next build. */
-  harbourChanged() { this.harbourFor = ''; this.builtFor = ''; this.build(); }
-  /** Rebuild for the current scenario and ship (cheap; called on scenario load). */
+  /** The harbour changed (fenders and bollards edited): the next build makes it anew. */
+  harbourChanged() { this.harbourFor = ''; this.builtFor = ''; }
   /** One three.js line per mooring line (rebuilt when lines are rigged on another side, or on both). */
   private buildLines() {
-    for (const l of this.lines) { this.scene.remove(l); l.geometry.dispose(); }
+    for (const l of this.lines) this.free(l);
     this.lines = S.rt.lines.map(() => {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(17 * 3), 3));
@@ -343,11 +438,12 @@ export class View3D {
       return l;
     });
   }
+  /** The scenario, the ships and the harbour as they are now; nothing to do if they are what stands there. */
   build() {
     const key = S.sc.id + '|' + SHIP.id + '|' + (S.rt.escort?.spec.id ?? '') + '|' + S.rt.traffic.map(t => t.spec.id).join(',');
     if (key === this.builtFor) return;
     this.builtFor = key;
-    this.lit = []; this.lamps = []; this.navLights = [];
+    this.lit = []; this.lamps = []; this.navLights = []; this.loads = new Set();
     this.tod = null;
     // the harbour (and its scenery download) depends on the scenario only: keep it when just the ships change
     if (S.sc.id !== this.harbourFor) {
@@ -361,7 +457,7 @@ export class View3D {
     this.buildTugs();
     this.buildLines();
     // anchor chains: from the hawse pipe down into the water, along the line to the anchor
-    for (const c of this.chains) this.scene.remove(c);
+    for (const c of this.chains) this.free(c);
     this.chains = S.rt.anchors.map(() => {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(17 * 3), 3));
@@ -375,6 +471,7 @@ export class View3D {
     const s = S.sc.start;
     this.water?.mesh.position.set(s.e, 0, -s.n);
     this.wake?.reset();
+    this.prepare();
   }
 
   private harbourFor = '';
@@ -394,7 +491,7 @@ export class View3D {
       m.receiveShadow = true; g.add(m);
     }
     const chartLand = !SCENERY[sc.id] && sc.area ? chartOf(sc)?.land : undefined;
-    if (SCENERY[sc.id]) this.loadScenery(sc.id, LH);
+    if (SCENERY[sc.id]) this.loading(this.loadScenery(sc.id, LH));
     else if (chartLand?.length) {
       // a real-chart area without its own scenery: the chart's land (all of it, not only the quays the contact
       // model holds), and the structures the berth rules put up (a jetty's dolphins)
@@ -457,7 +554,7 @@ export class View3D {
     // berth equipment, instanced: fenders (squeezed live), bollards, and quay lamps that glow at night
     const kit = new HarbourKit(sc, LH, {
       fender: this.mat(0x1d1d1f, { rough: 0.7 }), bollard: this.mat(0x24272a, { rough: 0.5, metal: 0.4 }),
-      pole: this.mat(0x4a4d50, { rough: 0.6, metal: 0.3 }), lamp: new THREE.MeshBasicNodeMaterial({ color: 0xffd9a0 }),
+      pole: this.mat(0x4a4d50, { rough: 0.6, metal: 0.3 }), lamp: this.glow(0xffd9a0),
       floating: this.mat(0xd8b23a, { rough: 0.6, metal: 0.2 }),
       piling: this.mat(0x6b5843, { rough: 0.95 }), cap: this.mat(0xf2f2ee, { rough: 0.6 }), buoy: this.mat(0xf4f4f0, { rough: 0.4 }),
     });
@@ -524,9 +621,9 @@ export class View3D {
   private buildPods(g: THREE.Group) {
     this.pods = [];
     const T = SHIP.T;
-    const steel = new THREE.MeshStandardNodeMaterial({ color: '#3b4046', roughness: 0.55, metalness: 0.35 });
-    const anti = new THREE.MeshStandardNodeMaterial({ color: SHIP.look.paint?.boot ?? '#7a1a1c', roughness: 0.7 });
-    const bronze = new THREE.MeshStandardNodeMaterial({ color: '#a8834c', roughness: 0.3, metalness: 0.85, side: THREE.DoubleSide });
+    const steel = this.mat('#3b4046', { rough: 0.55, metal: 0.35 });
+    const anti = this.mat(SHIP.look.paint?.boot ?? '#7a1a1c', { rough: 0.7 });
+    const bronze = this.mat('#a8834c', { rough: 0.3, metal: 0.85, both: true });
     for (const p of SHIP.pods) {
       if (p.kind === 'shaft') { this.pods.push(this.buildShaftUnit(g, p, steel, anti, bronze)); continue; }
       if (p.kind === 'azimuth' || p.kind === 'vsp') { this.pods.push(this.buildTugUnit(g, p, steel, bronze)); continue; }
@@ -568,7 +665,7 @@ export class View3D {
     }
     // bow thruster tunnel mouths, both sides
     if (SHIP.bowThruster && SHIP.bowThruster.Tmax > 0) {
-      const tm = new THREE.MeshStandardNodeMaterial({ color: '#0d1013', roughness: 0.9 });
+      const tm = this.mat('#0d1013', { rough: 0.9 });
       const bt = SHIP.bowThruster, n = Math.max(1, Math.round(bt.P / 2e6));
       for (let k = 0; k < n; k++) for (const side of [-1, 1]) {
         const x = bt.x + (k - (n - 1) / 2) * 5.5;
@@ -685,7 +782,7 @@ export class View3D {
     nozzle.rotation.x = Math.PI / 2; nozzle.position.z = 0.6; yaw.add(nozzle);
     // bucket: a hood hinged above the nozzle, swinging down over its exit
     const prop = new THREE.Group(); prop.position.set(0, r * 1.8, 0.4);
-    const hood = new THREE.Mesh(new THREE.BoxGeometry(r * 3.4, 0.25, 1.5), new THREE.MeshStandardNodeMaterial({ color: '#c9ccd0', roughness: 0.4, metalness: 0.6 }));
+    const hood = new THREE.Mesh(new THREE.BoxGeometry(r * 3.4, 0.25, 1.5), this.mat('#c9ccd0', { rough: 0.4, metal: 0.6 }));
     hood.position.set(0, 0, 0.9); prop.add(hood);
     yaw.add(prop);
     yaw.traverse(o => { if ((o as THREE.Mesh).isMesh) o.castShadow = true; });
@@ -728,7 +825,7 @@ export class View3D {
   /** The escorted ship, built by the same procedure with her particulars swapped in for the build. */
   private buildOther() {
     this.clear(this.other);
-    if (this.towLine) { this.scene.remove(this.towLine); this.towLine = null; }
+    if (this.towLine) { this.free(this.towLine); this.towLine = null; }
     const esc = S.rt.escort; if (!esc) return;
     const own = SHIP.id, ownHull = HULL, pods = this.pods, depth = this.podDepth;
     try { setShip(esc.spec.id); setHull(esc.hull); this.buildShip(this.other, false); }
@@ -740,7 +837,7 @@ export class View3D {
   }
   /** Traffic: each ship built by the same procedure as the escorted ship. */
   private buildTraffic() {
-    for (const g of this.trafficG) { this.clear(g); this.scene.remove(g); }
+    for (const g of this.trafficG) { this.clear(g); g.removeFromParent(); }
     this.trafficG = [];
     const own = SHIP.id, ownHull = HULL, pods = this.pods, depth = this.podDepth;
     try {
@@ -756,7 +853,7 @@ export class View3D {
     this.clear(g);
     const gen = g.userData.gen = ++this.shipGen;       // a model still loading for the previous ship must not land
     this.buildPods(g);
-    if (own && SHIP.look.model && !this.modelFailed.has(SHIP.look.model.id)) { this.buildModelShip(SHIP.look.model, gen); return; }
+    if (own && SHIP.look.model && !this.modelFailed.has(SHIP.look.model.id)) { this.loading(this.buildModelShip(SHIP.look.model, gen)); return; }
     const L = SHIP.look, T = SHIP.T, fb = L.freeboard;
     const outline = HULL as [number, number][];
     const boot = Math.min(fb - 1, 3);
@@ -827,7 +924,7 @@ export class View3D {
     const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.35, mastH - L.bridgeH, 6), roofM);
     mast.position.set(0, (mastH + L.bridgeH) / 2, -(bx - 3 * small)); g.add(mast);
     const lamp = (c: number, x: number, y: number, z: number) => {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 6), new THREE.MeshBasicNodeMaterial({ color: c }));
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 6), this.glow(c));
       m.position.set(y, z, -x); g.add(m); this.navLights.push(m);
     };
     const [hxa, hxb] = hullX();
@@ -857,13 +954,13 @@ export class View3D {
     let job = this.modelCache.get(name);
     if (!job) {
       job = this.gltf.loadAsync(url).then(gl => {
-        gl.scene.traverse(o => { const me = o as THREE.Mesh; if (me.isMesh) { me.castShadow = me.receiveShadow = true; me.userData.shared = true; } });
+        gl.scene.traverse(o => { const me = o as THREE.Mesh; if (!me.isMesh) return; me.castShadow = me.receiveShadow = true; me.userData.shared = true; for (const m of [me.material].flat()) { this.keep(m); for (const t of Object.values(m)) if (t instanceof THREE.Texture) this.keep(t); } });
         return gl.scene;
       });
       this.modelCache.set(name, job);
       job.catch(() => this.modelCache.delete(name));
     }
-    job.then(scene => {
+    this.loading(job.then(scene => {
       if (g.userData.gen !== gen) return;                         // ship changed while loading
       const obj = scene.clone();
       // the model is fitted to its reference ship: stretch it to this one (length, beam, draught)
@@ -876,7 +973,7 @@ export class View3D {
       const lift = m.lift ?? 0;
       obj.position.set(0, (f.draught + lift) * ky - spec.T, -(stem - f.stem * kx));
       if (spec.look.paint) paintModel(obj, spec, stem, stern, m.eye ? stem - (f.stem - m.eye.x) * kx + 3 : spec.bridgeX + 3, m.zones);
-      for (const o of procedural) { g.remove(o); o.traverse(c => { const me = c as THREE.Mesh; if (me.geometry) me.geometry.dispose(); }); }
+      for (const o of procedural) this.free(o);
       g.add(obj);
       if (own && m.eye) {
         this.ship.userData.eyeH = (m.eye.h + f.draught + lift) * ky - spec.T;   // eye.h is above the model's waterline
@@ -886,7 +983,7 @@ export class View3D {
       console.warn('ship model', name, err);
       // the ship stays drawn in plain blocks: say so, rather than leave a wrong-looking ship unexplained
       if (own && g.userData.gen === gen) dispatchEvent(new CustomEvent('azb-model-failed', { detail: spec.name }));
-    });
+    }));
   }
 
   /** Detailed ship from a converted STL, painted per pixel (see tools/ship/stl_to_ship.py). */
@@ -896,7 +993,7 @@ export class View3D {
     this.ship.userData.eyeH = L.bridgeH - 1.4;
     const wingW = 2 * (SHIP.B / 2 + L.wingOut);
     const lamp = (c: number, x: number, y: number, z: number) => {
-      const o = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 6), new THREE.MeshBasicNodeMaterial({ color: c }));
+      const o = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 6), this.glow(c));
       o.position.set(y, z, -x); g.add(o); this.navLights.push(o); o.visible = this.tod !== 'day' && this.tod !== null;
     };
     lamp(0xfff6e0, m.mast[0], 0, m.mast[1] + 0.8);
@@ -918,37 +1015,7 @@ export class View3D {
     if (g.userData.gen !== gen) return;                   // ship changed while loading
     const dv = new DataView(buf);
     let o = 4; const n = dv.getUint32(o, true); o += 4;
-    // per-pixel paint for the hull and superstructure (heights in metres above the waterline)
-    const y = positionLocal.y, z = positionLocal.z, nrm = normalLocal;
-    const vertical = float(1).sub(step(0.3, abs(nrm.y))), upward = step(0.85, nrm.y), side = step(0.75, abs(nrm.x));
-    const band = (lo: number, hi: number) => step(lo, y).mul(float(1).sub(step(hi, y)));
-    const C = (h: string) => color(new THREE.Color(h));
-    let col = mix(C('#eceee9'), C('#cfccc3'), upward);
-    const glassMask = vertical.mul(band(18.8, 29.2)).mul(step(0.38, fract(y.sub(18.8).div(2.95))))
-      .add(vertical.mul(band(29.2, 33.7)))
-      .add(vertical.mul(band(25.4, 29.7)).mul(step(z, -114.8)))
-      .add(side.mul(band(7.9, 8.5).add(band(10.5, 11.1))).mul(step(0.78, fract(z.div(2.6)))));
-    const glass = clamp(glassMask, 0, 1);
-    col = mix(col, C('#1d242c'), glass);
-    col = mix(col, C('#c8102e'), side.mul(band(5.3, 5.85)));          // sheer stripe
-    col = mix(col, C('#1f3a8c'), band(0.35, 1.5));                     // boot top
-    col = mix(col, C('#a3161c'), float(1).sub(step(0.35, y)));         // antifouling
-    // balcony dividers: the dark bands are broken into individual balconies every 3.6 m
-    const divider = step(0.93, fract(z.div(3.6))).mul(vertical).mul(band(18.8, 29.2));
-    col = mix(col, C('#eceee9'), divider.mul(0.85));
-    const lit = uniform(0);
-    this.modelLit = lit;
-    // painted steel: semi-gloss; glass: smooth and mirror-like so it picks up the sky
-    const glassOnly = glass.mul(float(1).sub(divider));
-    const body = new THREE.MeshStandardNodeMaterial();
-    body.colorNode = col;
-    body.roughnessNode = mix(float(0.34), float(0.07), glassOnly);
-    body.metalnessNode = mix(float(0.0), float(0.55), glassOnly);
-    body.emissiveNode = C('#ffcf8a').mul(glassOnly).mul(lit).mul(0.9);
-    const MATS = [body,
-      new THREE.MeshStandardNodeMaterial({ color: '#a50a1f', roughness: 0.35 }),     // funnel
-      new THREE.MeshStandardNodeMaterial({ color: '#a97c50', roughness: 0.75 }),    // teak
-      new THREE.MeshStandardNodeMaterial({ color: '#f26b1d', roughness: 0.45 })];   // lifeboats
+    const MATS = this.shipPaint ??= this.paintSpirit(), body = MATS[0];
     if (new TextDecoder().decode(new Uint8Array(buf, 0, 4)) !== 'SHP2') throw new Error('ship model: expected SHP2');
     const pad = (v: number) => (4 - (v % 4)) % 4;
     for (let k = 0; k < n; k++) {
@@ -972,11 +1039,42 @@ export class View3D {
     }
     if (this.tod) { const t = this.tod; this.tod = null; this.setTime(t); }
   }
-  private modelLit: { value: number } | null = null;
+  private modelLit = uniform(0); private shipPaint: THREE.Material[] | null = null;
+  /** Per-pixel paint for the hull and superstructure (heights in metres above the waterline), funnel, teak, lifeboats. */
+  private paintSpirit() {
+    const y = positionLocal.y, z = positionLocal.z, nrm = normalLocal;
+    const vertical = float(1).sub(step(0.3, abs(nrm.y))), upward = step(0.85, nrm.y), side = step(0.75, abs(nrm.x));
+    const band = (lo: number, hi: number) => step(lo, y).mul(float(1).sub(step(hi, y)));
+    const C = (h: string) => color(new THREE.Color(h));
+    let col = mix(C('#eceee9'), C('#cfccc3'), upward);
+    const glassMask = vertical.mul(band(18.8, 29.2)).mul(step(0.38, fract(y.sub(18.8).div(2.95))))
+      .add(vertical.mul(band(29.2, 33.7)))
+      .add(vertical.mul(band(25.4, 29.7)).mul(step(z, -114.8)))
+      .add(side.mul(band(7.9, 8.5).add(band(10.5, 11.1))).mul(step(0.78, fract(z.div(2.6)))));
+    const glass = clamp(glassMask, 0, 1);
+    col = mix(col, C('#1d242c'), glass);
+    col = mix(col, C('#c8102e'), side.mul(band(5.3, 5.85)));          // sheer stripe
+    col = mix(col, C('#1f3a8c'), band(0.35, 1.5));                     // boot top
+    col = mix(col, C('#a3161c'), float(1).sub(step(0.35, y)));         // antifouling
+    // balcony dividers: the dark bands are broken into individual balconies every 3.6 m
+    const divider = step(0.93, fract(z.div(3.6))).mul(vertical).mul(band(18.8, 29.2));
+    col = mix(col, C('#eceee9'), divider.mul(0.85));
+    const lit = this.modelLit;
+    // painted steel: semi-gloss; glass: smooth and mirror-like so it picks up the sky
+    const glassOnly = glass.mul(float(1).sub(divider));
+    const body = this.keep(new THREE.MeshStandardNodeMaterial());
+    body.colorNode = col;
+    body.roughnessNode = mix(float(0.34), float(0.07), glassOnly);
+    body.metalnessNode = mix(float(0.0), float(0.55), glassOnly);
+    body.emissiveNode = C('#ffcf8a').mul(glassOnly).mul(lit).mul(0.9);
+    return [body,
+      this.mat('#a50a1f', { rough: 0.35 }),     // funnel
+      this.mat('#a97c50', { rough: 0.75 }),    // teak
+      this.mat('#f26b1d', { rough: 0.45 })];   // lifeboats
+  }
 
   private buildTugs() {
-    for (const t of this.tugs) { this.clear(t); this.scene.remove(t); }
-    for (const l of this.tugLines) this.scene.remove(l);
+    for (const t of [...this.tugs, ...this.tugLines]) this.free(t);
     this.tugs = []; this.tugLines = [];
     const hullM = this.mat(0x1f2a30, { rough: 0.6 }), topM = this.mat(0xd8dcdf, { rough: 0.6 }), redM = this.mat(0xb8202f, { rough: 0.6 });
     const out: [number, number][] = [[16, 0], [12, 5], [4, 6], [-14, 6], [-16, 4.5], [-16, -4.5], [-14, -6], [4, -6], [12, -5]];
@@ -999,6 +1097,7 @@ export class View3D {
 
   // ---------------------------------------------------------------- per frame
   setTime(tod: TimeOfDay) {
+    this.wanted = tod;
     if (tod === this.tod) return;
     this.tod = tod;
     const p = TOD[tod], DEG = Math.PI / 180;
@@ -1011,8 +1110,8 @@ export class View3D {
     this.renderer.toneMappingExposure = p.exposure;
     // the physical sky has nothing to show after dusk: a deep navy night sky instead
     this.aboveBg = tod === 'night' ? new THREE.Color(0x0a1420) : null;
-    this.aboveFog = new THREE.Fog(p.fog, p.fogD[0], p.fogD[1]);
-    this.underFog.color.set(tod === 'night' ? 0x041318 : tod === 'dusk' ? 0x163f47 : 0x1f6670);
+    this.haze.above.color.set(p.fog); [this.haze.above.near, this.haze.above.far] = p.fogD;
+    this.haze.under.color.set(tod === 'night' ? 0x041318 : tod === 'dusk' ? 0x163f47 : 0x1f6670);
     this.submerged = !this.submerged; this.setSubmerged(!this.submerged);   // re-apply for this light
     // key light: the sun, or the moon at night
     this.keyDir = p.sunEl > 0 ? this.sunDir.clone() : new THREE.Vector3(0.55, 0.6, 0.35).normalize();
@@ -1020,22 +1119,19 @@ export class View3D {
     this.hemi.color.set(0x8fa6c4); this.hemi.groundColor.set(0x1a1c20); this.hemi.intensity = p.hemi;
     // image-based lighting from the same sky
     if (this.pmrem) {
-      const envScene = new THREE.Scene(), envSky = new SkyMesh();
-      const es = envSky as unknown as Record<string, { value: number | THREE.Vector3 }>;
+      const es = this.lightSky as unknown as Record<string, { value: number | THREE.Vector3 }>;
       (es.sunPosition.value as THREE.Vector3).copy(this.sunDir); es.turbidity.value = p.turb; es.rayleigh.value = p.ray;
       if (es.cloudCoverage) es.cloudCoverage.value = p.clouds;
       if (es.showSunDisc) es.showSunDisc.value = 0;
-      envSky.scale.setScalar(900); envScene.add(envSky);
-      const rt = this.pmrem.fromScene(envScene, 0, 0.5, 2000);
-      this.envRT?.dispose(); this.envRT = rt; this.env = rt.texture;
+      if (!this.lightSky.parent) { this.lightSky.scale.setScalar(900); new THREE.Scene().add(this.lightSky); }
+      this.envRT = this.pmrem.fromScene(this.lightSky.parent as THREE.Scene, 0, 0.5, 2000, { renderTarget: this.envRT }); this.env = this.envRT.texture;
       this.scene.environment = this.env;
       (this.scene as unknown as { environmentIntensity: number }).environmentIntensity = p.env;
-      envSky.geometry.dispose();
     }
-    if (this.quality === 'low') this.makeWater(); else this.applyWaterTod(p);
+    if (this.quality === 'low' && !this.waterEnv) this.makeWater(); else this.applyWaterTod(p);       // its first sky
     if (this.wake) this.wake.tint.value.setScalar(p.foam);
-    for (const m of this.lit) m.emissiveIntensity = p.lit;
-    if (this.modelLit) this.modelLit.value = p.lit;
+    for (const m of this.lit) m.emissiveIntensity = p.lit || 1e-4;        // never quite 0: that is another shader
+    this.modelLit.value = p.lit;
     if (this.sceneryLit) this.sceneryLit.value = p.lit;
     for (const l of this.navLights) l.visible = tod !== 'day';
     for (const l of this.lamps) l.visible = tod !== 'day';
@@ -1081,8 +1177,9 @@ export class View3D {
     this.sky.visible = !on && !night;
     if (this.water) this.water.mesh.visible = !on;
     this.underSurf.visible = on; this.seabed.visible = on; this.bubbles.visible = on;
-    this.scene.fog = on ? this.underFog : this.aboveFog;
-    this.scene.background = on ? this.underFog.color : this.aboveBg;
+    const h = on ? this.haze.under : this.haze.above;
+    this.fog.color.copy(h.color); this.fog.near = h.near; this.fog.far = h.far; this.scene.fog = this.fog;
+    this.scene.background = on ? this.haze.under.color : this.aboveBg;
   }
 
   /** Her own pneumatic fenders: floating at the waterline against her side, flattened by the load on them. */
@@ -1092,7 +1189,7 @@ export class View3D {
     const sig = sf.map(f => `${f.x.toFixed(2)},${f.y.toFixed(2)},${f.height}`).join(';');
     if (sig !== this.shipFenderSig) {
       this.shipFenderSig = sig;
-      g.children.forEach(m => (m as THREE.Mesh).geometry.dispose()); g.clear();
+      for (const o of [...g.children]) this.free(o);
       this.shipFenderMat ??= this.mat(0x2a2a2c, { rough: 0.8 });
       for (const f of sf) {
         // a cylinder lying along her side; body (x fwd, y stbd) → ship group (y, up, −x)
@@ -1116,7 +1213,14 @@ export class View3D {
       pod.scale.set(k, 1, 1);
     });
   }
-  render() {
+  render() { if (this.ready) { this.update(); this.draw(); } }
+  private draw() {
+    if (this.pipeline) {
+      this.preCam.copy(this.camera); this.preCam.layers.set(0);
+      this.pipeline.render();
+    } else this.renderer.render(this.scene, this.camera);
+  }
+  private update() {
     const rt = S.rt, st = rt.state, psi = st.psi;
     const now = performance.now(), dtReal = this.lastT ? Math.min(0.1, (now - this.lastT) / 1000) : 0;
     this.lastT = now;
@@ -1130,10 +1234,10 @@ export class View3D {
     const w2 = (x: number, y: number, z = 0) => tp(st.n + x * c - y * s, st.e + x * s + y * c, z + y0);
     // own ship: true pose (out of the window is reality, not the sensor estimate); squat as sinkage
     // flooding: she settles, trims (bow down = −x rotation, the bow lies along −z) and lists
-    const dm = rt.damageOn ? rt.damage : null;
-    this.ship.position.set(st.e, y0 - (rt.world.squat ?? 0) - (dm?.sink ?? 0), -st.n);
+    const dm = rt.damageOn ? rt.damage : null, lies = dm?.water ? dm.lies : null;
+    this.ship.position.set(st.e, y0 - (rt.world.squat ?? 0) - (lies?.sink ?? 0), -st.n);
     this.ship.rotation.y = -psi;
-    this.ship.rotation.x = -(dm?.trim ?? 0);
+    this.ship.rotation.x = -(lies?.trim ?? 0);
     this.ship.rotation.z = -(rt.roll?.phi ?? 0) - (dm?.list ?? 0);
     this.updateShipFenders();
     rt.traffic.forEach((tr, k) => { const g = this.trafficG[k]; if (!g) return; g.position.set(tr.st.e, lvAt(tr.st.n, tr.st.e), -tr.st.n); g.rotation.y = -tr.st.psi; });
@@ -1174,7 +1278,7 @@ export class View3D {
         pos.setXYZ(k, p.x, Math.max(p.y, y0 + 0.05), p.z);
       }
       pos.needsUpdate = true;
-      const r = Math.min(1, l.T / LINE.MBL);
+      const r = Math.min(1, l.T / lineMBL(l));
       (obj.material as THREE.LineBasicNodeMaterial).color.setRGB(0.91, 0.85 - r * 0.6, 0.63 - r * 0.55);
     });
 
@@ -1272,6 +1376,7 @@ export class View3D {
     this.sky.position.copy(this.camera.position);
     // the water goes where the camera goes (snapped, so nothing on it swims): a long passage never runs off its edge
     if (this.water) {
+      if (!calm.matches) this.water.u.clock.value += dtReal;
       const X = Math.round(this.camera.position.x / 512) * 512, Z = Math.round(this.camera.position.z / 512) * 512;
       // in the chamber, the water beyond it stands at the level of the end she is nearer
       const inCh = lock?.inChamber(st.n, st.e), yMain = inCh ? (lock!.local(st.n, st.e)[0] < lock!.L / 2 ? wtr!.level(lock!.def.outer) : wtr!.level(lock!.def.inner)) - still : y0;
@@ -1287,10 +1392,6 @@ export class View3D {
     }
     // lights of the buoys and beacons: flashing at dusk and night, a few pixels across however far
     this.aids?.update(rt.state.t, this.camera.position, this.tod !== 'day', this.renderer.domElement.clientHeight / (this.camera.fov * Math.PI / 180));
-    if (this.pipeline) {
-      this.preCam.copy(this.camera); this.preCam.layers.set(0);
-      this.pipeline.render();
-    } else this.renderer.render(this.scene, this.camera);
   }
 
   private placeCamera(w2: (x: number, y: number, z?: number) => THREE.Vector3, psi: number) {

@@ -1,5 +1,5 @@
 // Scripted headless runs: what each drill does in this model. The cards and the tests make claims about
-// them ("the 180° turn is the shortest of the powered stops", "an astern order at once is ignored"), and
+// them ("the 180° turn is the shortest of the powered stops", "an astern order at once is held off"), and
 // these runs are what those claims are checked against. Used by the tests; the app never imports them.
 import { DEG, KN } from '../physics/consts';
 import { buildHull, setHull } from '../physics/contact';
@@ -9,6 +9,9 @@ import { SHIP, setShip } from '../physics/ship';
 import type { ShipSpec } from '../physics/ship';
 import { makeState } from '../physics/sim';
 import type { Env } from '../physics/sim';
+import { leverToJet } from '../physics/units/jet';
+import { consoleOf } from './controls';
+import type { Order } from './controls';
 
 const calm: Env = { windSpeed: 0, windFrom: 0, gusts: false, current: () => [0, 0], depth: Infinity };
 const OPEN = { obstacles: [], fenders: [], bollards: [], depthAt: () => Infinity };
@@ -23,7 +26,7 @@ export interface StopRun {
   /** Heading change [°]. */
   heading: number;
   stopped: boolean;
-  /** An order was ignored by the reverse interlock at some point. */
+  /** An order was held off by the reverse interlock at some point. */
   blocked: boolean;
 }
 
@@ -128,3 +131,26 @@ export function scriptedJetStop(spec: ShipSpec, mode: 'buckets' | 'coast', frac 
     return { kn0, reach: path / spec.L, time: t, heading: st.psi / DEG, stopped: Math.hypot(st.u, st.v) < 0.5 * KN };
   });
 }
+
+/** An order as the first drills word it for her console (controls.ts), given on a run. `much` below zero turns her to port. */
+export function give(rt: Runtime, order: Order, much = 0.3) {
+  const { spec, cmd } = rt, con = consoleOf(spec);
+  if (con === 'stick') {
+    const j = rt.dps!.joy;
+    if (order === 'ahead') j.x = much; else if (order === 'astern') j.x = -much; else if (order === 'stop') j.x = j.y = j.r = 0; else j.r = order === 'turn' ? much / 0.6 : 0;
+    return;
+  }
+  const tel = spec.pods[0].shaft?.telegraph, turned = con === 'drives' || con === 'rotor' || con === 'pads', helmed = !turned && con !== 'pods';
+  if (order === 'turn' || order === 'steady') {
+    const a = order === 'turn' ? much / 0.3 * 25 * DEG : 0;
+    // drives and pods aft take the stern to port, the tractor's drives forward of midships her bow to starboard; helm to starboard
+    cmd.pods.forEach((p, i) => { const fwd = spec.pods[i].x > 0; p.alpha = helmed ? a : con === 'rotor' && fwd ? 0 : fwd ? a : -a; });
+    return;
+  }
+  const f = order === 'stop' ? 0 : con === 'telegraph' ? (order === 'ahead' ? tel!.ahead[0] : -tel!.astern[1]) : con === 'gear' ? (order === 'ahead' ? 1 : -1) * inGear(spec) : order === 'ahead' ? much : -much;
+  if (con === 'jets') { const j = leverToJet(f, spec.pods[0].jet!.idle); cmd.pods.forEach(p => Object.assign(p, j)); return; }
+  if (!turned) { engines(spec, cmd, f); return; }
+  cmd.pods.forEach(p => { p.rpm = Math.abs(f); if (order !== 'stop') p.alpha = f < 0 ? Math.PI : 0; });
+}
+/** In gear with the throttle down: the shaft speed of an idling engine. */
+const inGear = (spec: ShipSpec) => spec.pods[0].shaft!.engine.nMin!;

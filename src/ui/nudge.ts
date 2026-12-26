@@ -8,19 +8,21 @@ const FIRST = 380, EVERY = 160;   // ms before the repeat starts, and between re
 export function holdRepeat(b: HTMLElement, act: () => void) {
   let t = 0;
   const stop = () => { clearTimeout(t); t = 0; };
-  const fire = () => { act(); uiTick('step'); };
+  const fire = () => { if ((b as HTMLButtonElement).disabled) { stop(); return; } act(); uiTick('step'); };
   b.addEventListener('pointerdown', e => { e.preventDefault(); stop(); fire(); const again = () => { fire(); t = window.setTimeout(again, EVERY); }; t = window.setTimeout(again, FIRST); });
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, stop);
   // keyboard and assistive technology: a click that did not come from a pointer
   b.addEventListener('click', e => { if ((e as PointerEvent).pointerType === '' || e.detail === 0) fire(); });
   b.addEventListener('contextmenu', e => e.preventDefault());
 }
-export function nudgeButton(text: string, label: string, act: () => void) {
+export function nudgeButton(face: string, label: string, act: () => void) {
   const b = document.createElement('button');
-  b.type = 'button'; b.className = 'nb'; b.textContent = text; b.setAttribute('aria-label', label);
+  b.type = 'button'; b.className = 'nb'; b.innerHTML = face; b.setAttribute('aria-label', label);
   holdRepeat(b, act);
   return b;
 }
+/** What a pair of them works, for the eye: the buttons have names of their own. */
+export function caption(text: string) { const c = document.createElement('span'); c.className = 'cap'; c.textContent = text; c.setAttribute('aria-hidden', 'true'); return c; }
 /** Wrap a control with a − / + pair. 'side': the pair stacked beside it (a lever); 'ends': one at each end (a helm or slider). */
 export function nudged(el: HTMLElement, layout: 'side' | 'ends', what: string, down: () => void, up: () => void, glyphs: [string, string] = ['−', '+'], words: [string, string] = ['down', 'up']) {
   const w = document.createElement('div'); w.className = 'nudge ' + layout;

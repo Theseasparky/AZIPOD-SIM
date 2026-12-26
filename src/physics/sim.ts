@@ -2,8 +2,8 @@
 //   (M_RB + M_A) ν̇ = τ − C_RB(ν)ν − C_A(ν_r)ν_r − D(ν_r) + M_A ν̇_c
 // ν = [u v r] over ground in body axes, ν_r = ν − ν_c (water-relative),
 // ν̇_c = [r v_c, −r u_c, 0] for an earth-fixed current seen from rotating axes.
-import { DEG, Hydro, RHO, RHO_AIR, ShipSpec, deriveHydro, resistanceCt } from './ship';
-import { Obstacle, Fender, contactForces, ContactInfo, Pt, type ShipFender } from './contact';
+import { KN, DEG, Hydro, RHO, RHO_AIR, ShipSpec, deriveHydro, resistanceCt } from './ship';
+import { Obstacle, Fender, contactForces, contactSoft, ContactInfo, Pt, type ShipFender } from './contact';
 import type { HarbourIndex } from './spatial';
 import { MooringLine, lineForces } from './mooring';
 import { type Anchor, anchorsForce } from './anchor';
@@ -17,7 +17,11 @@ import type { PodSpec } from './ship';
 import { isPod, unitAxis } from './units/kinds';
 
 /** State of one propulsion unit; see PodSpec.kind for what alpha and rpm mean. */
-export interface PodState { alpha: number; rpm: number; pitch?: number; bucket?: number; eng?: EngineState }
+export interface PodState {
+  alpha: number; rpm: number; pitch?: number; bucket?: number; eng?: EngineState;
+  /** How long a reverse order has been held against the rpm still on [s] (left out while there is none). */
+  blockedFor?: number;
+}
 export interface ShipState {
   t: number; n: number; e: number; psi: number;
   u: number; v: number; r: number;
@@ -25,21 +29,26 @@ export interface ShipState {
   sbt?: number;               // stern tunnel thruster, −1..1 (+ pushes the stern to starboard)
 }
 export type LeverMode = 'twin' | 'indep';
-export interface PodCmd { alpha: number; rpm: number; pitch?: number; bucket?: number }
-export interface Command { pods: PodCmd[]; bt: number; sbt?: number; mode?: LeverMode }
+export interface PodCmd {
+  alpha: number; rpm: number; pitch?: number; bucket?: number;
+  cancelLimits?: boolean;     // the bridge has lifted the engine's load programme (direct-reversing engines)
+}
+export interface Command { pods: PodCmd[]; bt: number; sbt?: number; mode?: LeverMode; azLimit?: boolean }   // azLimit: keep the pods within AZ_LIMIT at speed
 
 export { isPod, unitAxis };
 
 /** What the propulsion control system is doing to your orders. */
 export interface ActStatus {
-  revBlocked: boolean[];      // reverse order ignored: rpm too high
+  revBlocked: boolean[];      // reverse order held off: rpm too high, for the first few seconds
+  azLimited: boolean[];       // the transit limit holds the pod short of the azimuth ordered
+  revTaking: boolean[];       // …and after them the control system takes the rpm off, to reverse then
   rpmLimit: number[];         // current rpm ceiling per pod (power / berthing split)
   split: boolean[];           // athwartships pod power-reduced in berthing split
   podPower: number[]; btPower: number; avail: number; limited: boolean;
   msg: string[];              // engine / control-system state per unit, for the station
 }
 export function emptyStatus(n: number): ActStatus {
-  return { revBlocked: Array(n).fill(false), rpmLimit: Array(n).fill(1), split: Array(n).fill(false), podPower: Array(n).fill(0), btPower: 0, avail: 0, limited: false, msg: Array(n).fill('') };
+  return { revBlocked: Array(n).fill(false), azLimited: Array(n).fill(false), revTaking: Array(n).fill(false), rpmLimit: Array(n).fill(1), split: Array(n).fill(false), podPower: Array(n).fill(0), btPower: 0, avail: 0, limited: false, msg: Array(n).fill('') };
 }
 
 export interface World {
@@ -85,8 +94,46 @@ export function emptyBreakdown(nPods: number): Breakdown {
 
 export const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
-/** Tunnel-thruster side force under way, fraction of the bollard value: half by 3–4 kn, then level. */
-export const thrusterEff = (u: number) => 0.5 + 0.5 * Math.exp(-((u / 1.2) ** 2));
+/** How long a pod's control system holds off a reverse order given with the rpm still on [s]. The source says
+ *  "short" and "adjustable" (Striga, IMPA) and gives no figure: 3 s is this simulator's choice. */
+export const REV_DELAY = 3;
+/** The optional transit limit on azimuth: how far the pods may be turned, and above what speed ahead through the
+ *  water. The makers declare such limits for each ship, and they may depend on speed (IMO MSC.1/Circ.1416); no published
+ *  figures found, so both numbers are a choice. Off unless the player turns it on: AZ_LIMIT_DEFAULT is the owner's. */
+export const AZ_LIMIT = { angle: 35 * DEG, above: 12 * KN };
+export const AZ_LIMIT_DEFAULT = false;
+
+/** Tunnel-thruster side force left at u [m/s] through the water, fraction of the bollard value. Half by 3–4 kn, as
+ *  the model tests found (see accel). Those tests then found it level; here it goes on falling to a tenth, by the
+ *  owner's decision, so that no ship can be steered on her thruster at sea speed. Ships can set their own figures. */
+export const BT_FLOOR = 0.1, BT_U0 = 1.85, BT_INEFF_KN = 6;
+export const thrusterEff = (u: number, s?: { btFloor?: number; btU0?: number }) => {
+  const f = s?.btFloor ?? BT_FLOOR;
+  return f + (1 - f) * Math.exp(-((u / (s?.btU0 ?? BT_U0)) ** 2));
+};
+
+/** Above the speed where a tunnel thruster is next to useless. */
+export const thrusterWeak = (s: { btIneffKn?: number }, u: number) => Math.abs(u) > (s.btIneffKn ?? BT_INEFF_KN) * KN;
+
+/** How steeply a pod's torque falls with advance speed, as a share of how its thrust does: Kq = Kq0·(1 − 0.3·Va/(n·Vz)).
+ *  No open-water curve found for these pods, so this is a choice. 0.3 leaves the two big cruise ships' propellers a
+ *  static efficiency (ideal over actual power at the bollard) of 0.55 to 0.57; the KVLCC2's published curves give 0.63.
+ *  The 0.8 of the shaft-driven propellers' own curves would leave these pods 0.38. */
+const POD_KQ = 0.3;
+/** Load on a pod's drive, as a share of its rated power, at normalised rpm n and x = advance speed ÷ Vzero (+ when it
+ *  unloads her). Electric pods take rated power at 100 % rpm at service speed, so at the bollard full rpm would overload
+ *  them and the drive holds the rpm back; Z-drives and icebreaker pods are rated for the bollard (ratedKn). */
+const podLoad = (k: number, n: number, x: number) => k * Math.max(0, Math.abs(n) ** 3 - POD_KQ * n * n * x);
+const podK = (s: ShipSpec, p: PodSpec) => 1 / (1 - POD_KQ * Math.max(0, p.ratedKn ?? (p.kind === 'azimuth' ? 0 : s.vmaxKn)) * KN * (1 - s.wake) / s.Vzero);
+/** Highest rpm at which the load is no more than `share` of rated power. */
+function podCap(k: number, share: number, x: number) {
+  if (podLoad(k, 1, x) <= share) return 1;
+  let n = 1;                                              // the load is convex and rising here: Newton from above lands on it
+  for (let i = 0; i < 6; i++) n -= (k * (n ** 3 - POD_KQ * n * n * x) - share) / (k * (3 * n * n - 2 * POD_KQ * n * x));
+  return Math.max(0, n);
+}
+/** Thrust a pod can hold with the ship stopped [N]: its bollard pull, at the rpm its drive's rated power allows. */
+export const podBollard = (s: ShipSpec, p: PodSpec) => p.Tb * (isPod(p) ? podCap(podK(s, p), 1, 0) ** 2 : 1);
 
 /** Thrust of one pod for normalised rpm n and axial advance speed Va (linear K_T(J)). */
 function podThrust(Tb: number, asternFrac: number, Vz: number, n: number, Va: number) {
@@ -257,12 +304,12 @@ export class Model {
     }
 
     // Bow thruster: its jet is bent aft by the flow along the hull and the suction behind it cancels
-    // part of the push, so the side force falls to about half by 3–4 kn and then holds roughly
-    // steady (model tests on a 60 000 dwt tanker, Int. Shipbuilding Progress 14/156, 1967; side-thruster
-    // experiments reported 1975: about 50 % between rest and 3–4 kn, then nearly constant)
+    // part of the push, so the side force falls to about half by 3–4 kn (model tests on a 60 000 dwt tanker,
+    // Int. Shipbuilding Progress 14/156, 1967; side-thruster experiments reported 1975). Both found it nearly
+    // constant above that; the model lets it fall further (thrusterEff).
     {
       const bt = s.bowThruster;
-      const eff = thrusterEff(ur);
+      const eff = thrusterEff(ur, s);
       const Fy = bt.Tmax * st.bt * Math.abs(st.bt) * eff * this.btHealth;
       Y += Fy; N += bt.x * Fy;
       if (bd) { bd.bt.X = 0; bd.bt.Y = Fy; bd.bt.N = bt.x * Fy; bd.bt.eff = eff; }
@@ -278,7 +325,7 @@ export class Model {
     }
     if (s.sternThruster && st.sbt) {
       const sb = s.sternThruster;
-      const eff = thrusterEff(ur);
+      const eff = thrusterEff(ur, s);
       const Fy = sb.Tmax * st.sbt * Math.abs(st.sbt) * eff;
       Y += Fy; N += sb.x * Fy;
       if (bd) bd.sbt = { X: 0, Y: Fy, N: sb.x * Fy, eff };
@@ -309,7 +356,7 @@ export class Model {
     if (obstacles) {
       const w = obstacles;
       if (w.contact !== false && (w.obstacles.length || w.fenders.length)) {   // (her own fenders only ever touch obstacles)
-        const c = contactForces(st, w.obstacles, w.fenders, ci, w.index, w.shipFenders);
+        const c = contactForces(st, w.obstacles, w.fenders, ci, w.index, w.shipFenders, contactSoft(this.h.m));
         X += c.X; Y += c.Y; N += c.N;
         if (bd) { bd.contact.X = c.X; bd.contact.Y = c.Y; bd.contact.N = c.N; }
       }
@@ -360,7 +407,7 @@ export function updateActuators(spec: ShipSpec, st: ShipState, cmd: Command, dt:
     btP = spec.powerAvail;
   }
   const budget = Math.max(0, spec.powerAvail - btP);
-  const powerLim = podPmax > 0 ? Math.min(1, Math.cbrt(budget / podPmax)) : 1;
+  const share = podPmax > 0 ? Math.min(1, budget / podPmax) : 1, powerLim = Math.cbrt(share);
 
   // berthing split (independent levers): one pod fore-and-aft, the other athwartships
   const lon = st.pods.map((p, i) => isPod(spec.pods[i]) && Math.abs(Math.cos(p.alpha)) > 0.85);
@@ -390,22 +437,41 @@ export function updateActuators(spec: ShipSpec, st: ShipState, cmd: Command, dt:
       if (lim < 0.999 && out) limited = true;
       continue;
     }
-    const da = wrap(c.alpha - p.alpha), maxA = spec.podSlew * ps.slewMul * dt;
+    let az = c.alpha;
+    if (cmd.azLimit) {
+      // no farther out than the limit, and an order astern of the beam is held off; a pod already beyond the limit
+      // when it comes in is not driven back
+      const way = Math.cos(st.psi) * cur[0] + Math.sin(st.psi) * cur[1], most = Math.max(AZ_LIMIT.angle, Math.abs(p.alpha));
+      if (st.u - way > AZ_LIMIT.above && Math.abs(az) > most) az = Math.abs(az) > Math.PI / 2 ? p.alpha : Math.sign(az) * most;
+    }
+    if (out) out.azLimited[i] = az !== c.alpha;
+    const da = wrap(az - p.alpha), maxA = spec.podSlew * ps.slewMul * dt;
     p.alpha = wrap(p.alpha + Math.max(-maxA, Math.min(maxA, da)));
 
     const split = cmd.mode === 'indep' && ath[i] && lon.some((l, j) => l && j !== i);
-    const lim = Math.min(powerLim, split ? 0.7 : 1);
     let target = Math.max(-spec.asternMax, Math.min(1, c.rpm));
-    target = Math.max(-lim * spec.asternMax, Math.min(lim, target));
-    // a reverse order is ignored while the propeller turns fast the other way
-    const blocked = target * p.rpm < 0 && Math.abs(p.rpm) > spec.revInterlock && c.rpm !== 0;
-    if (blocked) target = Math.sign(p.rpm) * Math.min(Math.abs(p.rpm), lim);
+    // what the drive can turn her propeller at: its rated power, or its share of the switchboard when that is short
+    const pa = p.alpha + ps.alphaOffset, cps = Math.cos(st.psi), sps = Math.sin(st.psi);
+    const Va = ((st.u - cps * cur[0] - sps * cur[1] - ps.y * st.r) * Math.cos(pa) + (st.v + sps * cur[0] - cps * cur[1] + ps.x * st.r) * Math.sin(pa)) * (1 - spec.wake);
+    const k = podK(spec, ps), hold = (way: number) => (spec.rpmKept ? 1 : podCap(k, share, (way < 0 ? -Va : Va) / spec.Vzero)), cap = hold(target);
+    const lim = Math.min(cap, split ? 0.7 : 1), held = Math.abs(target) > lim + 1e-3;
+    target = Math.max(-Math.min(cap, (split ? 0.7 : 1) * spec.asternMax), Math.min(lim, target));
+    // A reverse order while the propeller turns fast the other way is taken for a mistake at first: the pod holds
+    // its rpm. If the order still stands after a short delay the rpm is taken off (Striga, IMPA), and once it is
+    // below the interlock the pod goes astern.
+    const against = target * p.rpm < 0 && Math.abs(p.rpm) > spec.revInterlock && c.rpm !== 0;
+    let blocked = false;
+    if (against) {
+      p.blockedFor = (p.blockedFor ?? 0) + dt;
+      blocked = p.blockedFor < (spec.revDelay ?? REV_DELAY);
+      target = blocked ? Math.sign(p.rpm) * Math.min(Math.abs(p.rpm), hold(p.rpm)) : 0;
+    } else if (p.blockedFor !== undefined) delete p.blockedFor;
     const maxR = dt / spec.podRpmTime, dr = target - p.rpm;
     p.rpm += Math.max(-maxR, Math.min(maxR, dr));
     if (out) {
-      out.revBlocked[i] = blocked; out.rpmLimit[i] = lim; out.split[i] = split;
-      out.podPower[i] = ps.P * Math.abs(p.rpm) ** 3;
-      if (split) limited = true;
+      out.revBlocked[i] = blocked; out.revTaking[i] = against && !blocked; out.rpmLimit[i] = held || split || share < 0.999 ? lim : 1; out.split[i] = split;
+      out.podPower[i] = ps.P * podLoad(k, p.rpm, (p.rpm < 0 ? -Va : Va) / spec.Vzero);
+      if (split || held) limited = true;
     }
   }
   if (out) { out.btPower = btP; out.avail = spec.powerAvail; out.limited = limited; }
@@ -435,7 +501,7 @@ function stepShaft(spec: ShipSpec, ps: PodSpec, p: PodState, c: PodCmd, st: Ship
   const pitch = p.pitch ?? 1, nr = p.rpm * e.n, dn = 0.002 * e.n;
   const Qh = propTorque(pr, nr, Va, pitch);
   const dQ = (propTorque(pr, nr + dn, Va, pitch) - Qh) / dn;
-  p.rpm = stepEngine(e, p.eng, p.rpm, demand, Qh, dQ, dt, lim);
+  p.rpm = stepEngine(e, p.eng, p.rpm, demand, Qh, dQ, dt, lim, c.cancelLimits);
   if (out) {
     out.msg[i] = p.eng.msg; out.rpmLimit[i] = lim; out.revBlocked[i] = false; out.split[i] = false;
     out.podPower[i] = Math.abs(2 * Math.PI * nr * Qh);

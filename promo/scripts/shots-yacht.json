@@ -24,7 +24,7 @@
  },
  {
   "name": "y05-pearl",
-  "q": "scenario=anchorage&ship=paspaley-pearl&view=3d&cam=chase&tod=dusk",
+  "q": "scenario=anchorage&ship=expedition-yacht&view=3d&cam=chase&tod=dusk",
   "frames": 60,
   "setup": "A.S.pred.mode=0;A.S.pred.tracks=[];",
   "per": "const l=A.v3.look.chase;l.yaw=-140+p*45;l.pitch=12;l.zoom=0.7;"
@@ -38,7 +38,7 @@
  },
  {
   "name": "y07-pearl-day",
-  "q": "scenario=trials&ship=paspaley-pearl&view=3d&cam=chase&tod=day",
+  "q": "scenario=trials&ship=expedition-yacht&view=3d&cam=chase&tod=day",
   "frames": 60,
   "setup": "A.S.pred.mode=0;A.S.pred.tracks=[];A.S.cmd.pods.forEach(q=>q.rpm=0.9);",
   "warm": 6,

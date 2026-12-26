@@ -24,6 +24,8 @@ export interface BridgeDef {
   /** Opens only at set times: every `every` s from `at` s into the run (an Intracoastal schedule). */
   schedule?: { at: number; every: number };
   vhf?: string;
+  /** Over a side canal, off the channel that is steered through. */
+  side?: boolean;
   /** The opening rule in a sentence, as published (shown to the player). */
   rule?: string;
 }
@@ -74,6 +76,8 @@ export class BridgeSim {
     this.call(); return `${d.name}: opening for you${d.callSec && d.callSec > 90 ? `, the tender is on the way (about ${Math.round(d.callSec / 60)} min)` : ''}.`;
   }
   private pendingAt = -1;
+  /** When she is expected for a set opening [s into the run]; −1: she is not. */
+  get due() { return this.pendingAt; }
   private call() { this.state = 'called'; this.t = 0; this.wantClose = false; this.quietT = 0; this.passed = false; }
   private train(t: number) {
     const tr = this.def.trains; if (!tr || t < tr.first - 120) return false;
@@ -114,9 +118,10 @@ export class BridgeSim {
   distance(n: number, e: number, halfL: number) {
     const d = this.def;
     if (d.a && d.b) {
-      // a movable span: how far she is up or down the channel from it
-      const un = d.b[0] - d.a[0], ue = d.b[1] - d.a[1], L = Math.hypot(un, ue), vn = -ue / L, ve = un / L;
-      return Math.max(0, Math.abs((n - d.a[0]) * vn + (e - d.a[1]) * ve) - (d.width ?? 10) / 2 - halfL);
+      // a movable span: how far she is up or down the channel from it, and, off to the side of it, from its nearer end
+      const L = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]), un = (d.b[0] - d.a[0]) / L, ue = (d.b[1] - d.a[1]) / L, dn = n - d.a[0], de = e - d.a[1];
+      const along = dn * un + de * ue, off = Math.max(0, Math.abs(de * un - dn * ue) - (d.width ?? 10) / 2);
+      return Math.max(0, Math.hypot(off, Math.max(0, -along, along - L)) - halfL);
     }
     return Math.max(0, polyDist(d.poly, n, e) - halfL);
   }

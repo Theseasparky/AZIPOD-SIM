@@ -31,6 +31,8 @@ export default defineConfig(({ mode }) => {
         ...(single ? [
           { find: 'virtual:pwa-register', replacement: fileURLToPath(new URL('./src/pwa-stub.ts', import.meta.url)) },
           // the offline single file stays small: ships keep their procedural 3D look
+          // …and has its workers inside it: there is nothing beside it to fetch
+          { find: /^\.\/workers$/, replacement: fileURLToPath(new URL('./src/workers.inline.ts', import.meta.url)) },
           { find: /^\.\/models\/urls$/, replacement: fileURLToPath(new URL('./src/view3d/models/urls.stub.ts', import.meta.url)) },
         ] : []),
       ],
@@ -51,7 +53,7 @@ export default defineConfig(({ mode }) => {
           id: './',
           name: 'SHIPSHAPE — ship-handling simulator',
           short_name: 'SHIPSHAPE',
-          description: 'Free ship-handling simulator: 25 ships from tugs to giant container ships, real ports on real charts, wind, current, tugs, anchors and mooring. Works offline.',
+          description: 'Free ship-handling simulator: 29 ships from tugs to giant container ships, real ports on real charts, wind, current, tugs, anchors and mooring. Works offline.',
           lang: 'en',
           start_url: './',
           scope: './',

@@ -13,8 +13,10 @@ export type Conf = 'measured' | 'published' | 'rule' | 'derived';
 
 /** The propulsion families the guide speaks to (see families.ts). */
 export type Fam = 'pod' | 'asd' | 'vsp' | 'rotor' | 'twostroke' | 'cpp' | 'jet' | 'dp';
-/** The three parts of the guide. */
-export type Track = 'azipod' | 'tugs' | 'special';
+/** The parts of the guide: first steps on any ship, then by propulsion, then small craft in a marina. */
+export type Track = 'start' | 'azipod' | 'tugs' | 'special' | 'yacht';
+/** What an item needs beside the ship: assist tugs on call, a line to a ship she escorts, a berth to lie alongside. */
+export type Need = 'tugs' | 'tow' | 'berth';
 /** Brief: one line. Explain: why, the real-world note and its sources. */
 export type Level = 'brief' | 'explain';
 /** A card is promoted from draft by hand, after reading the claims register. */
@@ -56,6 +58,7 @@ export interface Card {
   fam: Fam[];
   /** Restrict to these ship ids (each must belong to one of `fam`). */
   ships?: string[];
+  needs?: Need[];
   title: string;
   brief: string;
   why?: string;
@@ -65,8 +68,8 @@ export interface Card {
   review: Review;
 }
 
-/** One step of a procedure. `check` is the id of a live check in the step runner (procedures.ts). */
-export interface Step { id: string; text: string; why?: string; check: string }
+/** One step of a procedure. `check` is the id of a live check in the step runner (procedures.ts), which must hold for `hold` seconds. */
+export interface Step { id: string; text: string; why?: string; check: string; hold?: number }
 
 /** A drill the player can run step by step. `proof` is the id of the scripted run that tests it. */
 export interface Procedure {
@@ -74,11 +77,15 @@ export interface Procedure {
   track: Track;
   fam: Fam[];
   ships?: string[];
+  /** Offered only where the place has these. */
+  needs?: Need[];
   title: string;
   brief: string;
   steps: Step[];
   /** The drill needs her under way at least this fast [kn]; it will not start below it. */
   minKn?: number;
+  /** What its debrief sets out: a stop beside the published ones, or how far she ran on after the stop order. Else distance and time. */
+  measures?: 'stop' | 'runon';
   real: Claim[];
   sim?: string;
   proof: string;
@@ -90,6 +97,10 @@ export interface Exercise {
   id: string;
   track: Track;
   fam: Fam[];
+  /** Offered only on these ships (it brings its own). */
+  ships?: string[];
+  /** What the ship in use must be able to have; the place it opens has the rest. */
+  needs?: Need[];
   title: string;
   brief: string;
   scenario: string;
@@ -98,9 +109,9 @@ export interface Exercise {
   kn?: number;
   env?: { windKn?: number; windFrom?: number; curKn?: number; curSet?: number };
   objectives: string[];
-  /** Measuring starts with the exercise, or with the first order the player gives; the run ends when she has stopped, has landed or the time is up. */
+  /** Measuring starts with the exercise, or with the first order the player gives; the run ends when she has stopped, has landed, lies at her berth or the time is up. */
   begin: 'start' | 'order';
-  end: 'stopped' | 'landed' | 'time';
+  end: 'stopped' | 'landed' | 'berthed' | 'time';
   /** Give up after this many simulated seconds. */
   limit: number;
   /** Ids of the debrief metrics (exercises.ts). */
@@ -110,7 +121,9 @@ export interface Exercise {
 }
 
 /** One line of a debrief: what the player did, and what to set it beside. */
-export interface Row { label: string; you: string; ref?: string }
+export interface Row { label: string; you: string; ref?: string; verdict?: Verdict; /** When it was reached [s of the run]: the moment can be looked at again. */ at?: number }
+/** How a figure stands against the limit its row names: within it, just over it, or past it and how. */
+export type Verdict = 'OK' | 'borderline' | 'too fast' | 'too far' | 'overloaded' | 'too much' | 'aground';
 
 export interface Content { cards: Card[]; procedures: Procedure[]; exercises: Exercise[] }
 
@@ -123,4 +136,4 @@ export interface Ghost {
 }
 
 export const FAMS: readonly Fam[] = ['pod', 'asd', 'vsp', 'rotor', 'twostroke', 'cpp', 'jet', 'dp'];
-export const TRACKS: readonly Track[] = ['azipod', 'tugs', 'special'];
+export const TRACKS: readonly Track[] = ['start', 'azipod', 'tugs', 'special', 'yacht'];

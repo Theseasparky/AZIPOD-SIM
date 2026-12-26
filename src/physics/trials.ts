@@ -35,6 +35,18 @@ export function runTrials(spec: ShipSpec, depth = Infinity): { rows: TrialResult
   }
   return r;
 }
+/** A figure for the table, or "—" when the run ended before it was reached. */
+const fig = (x: number, d: number, unit: string) => (Number.isFinite(x) ? `${x.toFixed(d)}${unit}` : '—');
+const path2 = (x: number, L: number) => (Number.isFinite(x) ? `${(x / L).toFixed(2)} L · ${x.toFixed(0)} m` : '—');
+/** The turn's last three rows; `min` is how long she was given to settle in it. */
+function steadyRows(L: number, Vs: number, u: number, v: number, r: number, pivotAft: number, min: number): TrialResult[] {
+  const U = Math.hypot(u, v), none = !r, late = `no steady turn within ${min} min`;
+  return [
+    { key: 'dst', label: 'Steady turning diameter', value: fig(none ? NaN : 2 * U / Math.abs(r) / L, 2, ' L'), note: none ? late : `speed ${(U / KN).toFixed(1)} kn (${U <= Vs ? '−' : '+'}${Math.abs(100 * (1 - U / Vs)).toFixed(0)} %)` },
+    { key: 'rot', label: 'Steady rate of turn', value: fig(none ? NaN : Math.abs(r) / DEG * 60, 0, ' °/min'), note: none ? late : `drift β ${(Math.atan2(-v, u) / DEG).toFixed(1)}°` },
+    { key: 'pivot', label: 'Pivot point', value: fig(none ? NaN : pivotAft, 2, ' L aft of FP'), note: none ? late : undefined },
+  ];
+}
 function runAllTrials(spec: ShipSpec, depth: number): { rows: TrialResult[]; Vs: number } {
   if (isShaftShip(spec)) return runShaftTrials(spec, depth);
   if (isJetShip(spec)) return runJetTrials(spec, depth);
@@ -63,7 +75,8 @@ function runAllTrials(spec: ShipSpec, depth: number): { rows: TrialResult[]; Vs:
   let rSteady = 0, uSteady = 0, vSteady = 0;
   // a Voith Schneider order is one vector: full ahead and full steering together saturate at 45°
   const hard = vsp ? 45 : 35;
-  run(model, st, cmdOf(steer(-hard), full), env, 900, s => {
+  // 540° of turn takes the big cruise ships more than 900 s in shallow water; a ship that gets there sooner stops there
+  run(model, st, cmdOf(steer(-hard), full), env, 1800, s => {
     dpsi += wrap(s.psi - last); last = s.psi;
     const dn = s.n - n0, de = s.e - e0;
     const along = dn * Math.cos(psi0) + de * Math.sin(psi0);
@@ -72,15 +85,11 @@ function runAllTrials(spec: ShipSpec, depth: number): { rows: TrialResult[]; Vs:
     if (isNaN(tact) && dpsi >= Math.PI) tact = across;
     if (dpsi >= 3 * Math.PI) { rSteady = s.r; uSteady = s.u; vSteady = s.v; return true; }
   });
-  const Ust = Math.hypot(uSteady, vSteady);
-  const Dst = 2 * Ust / Math.abs(rSteady);
   const pivot = -vSteady / rSteady; // x (rel CG) of zero lateral velocity
-  rows.push({ key: 'adv', label: `Advance (${unitWord} ${hard}°)`, value: `${(adv / L).toFixed(2)} L · ${adv.toFixed(0)} m`, limit: '< 4.5 L', pass: adv < 4.5 * L });
-  rows.push({ key: 'tact', label: 'Tactical diameter', value: `${(tact / L).toFixed(2)} L · ${tact.toFixed(0)} m`, limit: '< 5.0 L', pass: tact < 5 * L });
-  rows.push({ key: 'trans', label: 'Transfer at 90°', value: `${(trans / L).toFixed(2)} L`, note: `t₉₀ ${t90.toFixed(0)} s` });
-  rows.push({ key: 'dst', label: 'Steady turning diameter', value: `${(Dst / L).toFixed(2)} L`, note: `speed ${(Ust / KN).toFixed(1)} kn (${Ust <= Vs ? '−' : '+'}${Math.abs(100 * (1 - Ust / Vs)).toFixed(0)} %)` });
-  rows.push({ key: 'rot', label: 'Steady rate of turn', value: `${(rSteady / DEG * 60).toFixed(0)} °/min`, note: `drift β ${(Math.atan2(-vSteady, uSteady) / DEG).toFixed(1)}°` });
-  rows.push({ key: 'pivot', label: 'Pivot point', value: `${((L / 2 - spec.xg - pivot) / L).toFixed(2)} L aft of FP` });
+  rows.push({ key: 'adv', label: `Advance (${unitWord} ${hard}°)`, value: path2(adv, L), limit: '< 4.5 L', pass: adv < 4.5 * L });
+  rows.push({ key: 'tact', label: 'Tactical diameter', value: path2(tact, L), limit: '< 5.0 L', pass: tact < 5 * L });
+  rows.push({ key: 'trans', label: 'Transfer at 90°', value: fig(trans / L, 2, ' L'), note: `t₉₀ ${fig(t90, 0, ' s')}` });
+  rows.push(...steadyRows(L, Vs, uSteady, vSteady, rSteady, (L / 2 - spec.xg - pivot) / L, 30));
 
   // 3. Zig-zag 10/10 (pods ±10°)
   st = cloneState(approach);
@@ -108,7 +117,7 @@ function runAllTrials(spec: ShipSpec, depth: number): { rows: TrialResult[]; Vs:
     headReach = (s.n - nS) * Math.cos(psiS) + (s.e - eS) * Math.sin(psiS);
     if (s.u <= 0) { tStop = s.t - tC0; return true; }
   });
-  rows.push({ key: 'crash', label: 'Crash stop, pods swung 180°', value: `${(path / L).toFixed(2)} L track reach`, limit: '< 15 L', pass: path < 15 * L, note: `${tStop.toFixed(0)} s, head reach ${(headReach / L).toFixed(2)} L, heading Δ ${(wrap(st.psi - psiS) / DEG).toFixed(0)}°` });
+  rows.push({ key: 'crash', label: 'Crash stop, pods swung 180°', value: `${(path / L).toFixed(2)} L track reach`, limit: '< 15 L', pass: path < 15 * L, note: `${fig(tStop, 0, ' s')}, head reach ${(headReach / L).toFixed(2)} L, heading Δ ${(wrap(st.psi - psiS) / DEG).toFixed(0)}°` });
 
   if (spec.asternMax <= 0 || vsp) {
     // Z-drives on non-reversing engines and Voith Schneider rotors have no astern rpm: they stop by turning the thrust
@@ -122,7 +131,7 @@ function runAllTrials(spec: ShipSpec, depth: number): { rows: TrialResult[]; Vs:
       path += Math.hypot(s.n - pn, s.e - pe); pn = s.n; pe = s.e;
       if (s.u <= 0) { tStop = s.t - tC1; return true; }
     });
-    rows.push({ key: 'crash2', label: 'Crash stop, rpm reversal', value: `${(path / L).toFixed(2)} L track reach`, limit: '< 15 L', pass: path < 15 * L, note: `${tStop.toFixed(0)} s` });
+    rows.push({ key: 'crash2', label: 'Crash stop, rpm reversal', value: `${(path / L).toFixed(2)} L track reach`, limit: '< 15 L', pass: path < 15 * L, note: fig(tStop, 0, ' s') });
   }
 
   // 5. Turn on the spot. With a bow thruster: pods athwartships pushing the stern to port, the thruster
@@ -205,14 +214,11 @@ export function runShaftTrials(spec: ShipSpec, depth = Infinity): { rows: TrialR
     return { adv, trans, tact, t90, rS, uS, vS };
   };
   const ts = turn(1), tp = turn(-1);
-  const Ust = Math.hypot(ts.uS, ts.vS);
-  rows.push({ key: 'adv', label: 'Advance (rudder 35° stbd)', value: `${(ts.adv / L).toFixed(2)} L · ${ts.adv.toFixed(0)} m`, limit: '< 4.5 L', pass: ts.adv < 4.5 * L, note: `port ${(tp.adv / L).toFixed(2)} L` });
-  rows.push({ key: 'tact', label: 'Tactical diameter', value: `${(ts.tact / L).toFixed(2)} L · ${ts.tact.toFixed(0)} m`, limit: '< 5.0 L', pass: ts.tact < 5 * L, note: `port ${(tp.tact / L).toFixed(2)} L` });
-  rows.push({ key: 'trans', label: 'Transfer at 90°', value: `${(ts.trans / L).toFixed(2)} L`, note: `t₉₀ ${ts.t90.toFixed(0)} s` });
-  rows.push({ key: 'dst', label: 'Steady turning diameter', value: `${(2 * Ust / Math.abs(ts.rS) / L).toFixed(2)} L`, note: `speed ${(Ust / KN).toFixed(1)} kn (${Ust <= Vs ? '−' : '+'}${Math.abs(100 * (1 - Ust / Vs)).toFixed(0)} %)` });
-  rows.push({ key: 'rot', label: 'Steady rate of turn', value: `${(Math.abs(ts.rS) / DEG * 60).toFixed(0)} °/min`, note: `drift β ${(Math.atan2(-ts.vS, ts.uS) / DEG).toFixed(1)}°` });
+  rows.push({ key: 'adv', label: 'Advance (rudder 35° stbd)', value: path2(ts.adv, L), limit: '< 4.5 L', pass: ts.adv < 4.5 * L, note: `port ${fig(tp.adv / L, 2, ' L')}` });
+  rows.push({ key: 'tact', label: 'Tactical diameter', value: path2(ts.tact, L), limit: '< 5.0 L', pass: ts.tact < 5 * L, note: `port ${fig(tp.tact / L, 2, ' L')}` });
+  rows.push({ key: 'trans', label: 'Transfer at 90°', value: fig(ts.trans / L, 2, ' L'), note: `t₉₀ ${fig(ts.t90, 0, ' s')}` });
   const pivot = -ts.vS / ts.rS - (spec.mmg ? 0 : -spec.xg);
-  rows.push({ key: 'pivot', label: 'Pivot point', value: `${((L / 2 - pivot) / L).toFixed(2)} L aft of FP` });
+  rows.push(...steadyRows(L, Vs, ts.uS, ts.vS, ts.rS, (L / 2 - pivot) / L, 50));
 
   // 3. initial turning: rudder 10°, distance run by 10° change of heading
   {
@@ -238,10 +244,10 @@ export function runShaftTrials(spec: ShipSpec, depth = Infinity): { rows: TrialR
     });
     if (a === 10) {
       const lim1 = LV < 10 ? 10 : LV > 30 ? 20 : 5 + LV / 2, lim2 = LV < 10 ? 25 : LV > 30 ? 40 : 17.5 + 0.75 * LV;
-      rows.push({ key: 'zz', label: '10/10 zig-zag, 1st overshoot', value: `${overs[0]?.toFixed(1)}°`, limit: `< ${lim1.toFixed(1)}°`, pass: overs[0] < lim1 });
-      rows.push({ key: 'zz2', label: '10/10 zig-zag, 2nd overshoot', value: `${overs[1]?.toFixed(1)}°`, limit: `< ${lim2.toFixed(1)}°`, pass: overs[1] < lim2 });
+      rows.push({ key: 'zz', label: '10/10 zig-zag, 1st overshoot', value: fig(overs[0], 1, '°'), limit: `< ${lim1.toFixed(1)}°`, pass: overs[0] < lim1 });
+      rows.push({ key: 'zz2', label: '10/10 zig-zag, 2nd overshoot', value: fig(overs[1], 1, '°'), limit: `< ${lim2.toFixed(1)}°`, pass: overs[1] < lim2 });
     } else {
-      rows.push({ key: 'zz20', label: '20/20 zig-zag, 1st overshoot', value: `${overs[0]?.toFixed(1)}°`, limit: '< 25.0°', pass: overs[0] < 25 });
+      rows.push({ key: 'zz20', label: '20/20 zig-zag, 1st overshoot', value: fig(overs[0], 1, '°'), limit: '< 25.0°', pass: overs[0] < 25 });
     }
   }
 
@@ -256,7 +262,7 @@ export function runShaftTrials(spec: ShipSpec, depth = Infinity): { rows: TrialR
     run(model, s, c, env, 2400, x => { path += Math.hypot(x.n - pn, x.e - pe); pn = x.n; pe = x.e; if (x.u <= 0) { tS = x.t - t0; return true; } });
     const head = (s.n - n0) * Math.cos(psi0) + (s.e - e0) * Math.sin(psi0), lat = -(s.n - n0) * Math.sin(psi0) + (s.e - e0) * Math.cos(psi0);
     rows.push({ key, label, value: `${(path / L).toFixed(2)} L track reach`, limit: graded ? '< 15 L' : undefined, pass: graded ? path < 15 * L : undefined,
-      note: `${(u0 / KN).toFixed(1)} kn, ${(tS / 60).toFixed(1)} min, head reach ${(head / L).toFixed(2)} L, lateral ${lat >= 0 ? 'stbd' : 'port'} ${(Math.abs(lat) / L).toFixed(2)} L, heading ${(wrap(s.psi - psi0) / DEG).toFixed(0)}°` });
+      note: `${(u0 / KN).toFixed(1)} kn, ${fig(tS / 60, 1, ' min')}, head reach ${(head / L).toFixed(2)} L, lateral ${lat >= 0 ? 'stbd' : 'port'} ${(Math.abs(lat) / L).toFixed(2)} L, heading ${(wrap(s.psi - psi0) / DEG).toFixed(0)}°` });
   };
   stop(1, 'Crash stop, full astern from sea speed', 'crash', true);
   stop(spec.pods[0].shaft!.prop.cpp ? 0.6 : spec.pods[0].shaft!.telegraph.ahead[3], 'Crash stop from manoeuvring full ahead', 'crash2', false);
@@ -329,9 +335,9 @@ export function runJetTrials(spec: ShipSpec, depth = Infinity): { rows: TrialRes
     return { adv, tact, ayMax, t180, uS, rS };
   };
   const ts = turn(1), tp = turn(-1);
-  rows.push({ key: 'adv', label: 'Advance, nozzles 30° stbd, full power', value: `${(ts.adv / L).toFixed(2)} L · ${ts.adv.toFixed(0)} m`, note: `port ${(tp.adv / L).toFixed(2)} L` });
-  rows.push({ key: 'tact', label: 'Tactical diameter', value: `${(ts.tact / L).toFixed(2)} L · ${ts.tact.toFixed(0)} m`, note: `port ${(tp.tact / L).toFixed(2)} L, 180° in ${ts.t180.toFixed(0)} s` });
-  rows.push({ key: 'dst', label: 'Steady turn', value: `${(2 * ts.uS / Math.abs(ts.rS) / L).toFixed(2)} L diameter`, note: `${(ts.uS / KN).toFixed(1)} kn (−${(100 * (1 - ts.uS / Vs)).toFixed(0)} %), ${(Math.abs(ts.rS) / DEG).toFixed(1)} °/s` });
+  rows.push({ key: 'adv', label: 'Advance, nozzles 30° stbd, full power', value: path2(ts.adv, L), note: `port ${fig(tp.adv / L, 2, ' L')}` });
+  rows.push({ key: 'tact', label: 'Tactical diameter', value: path2(ts.tact, L), note: `port ${fig(tp.tact / L, 2, ' L')}, 180° in ${fig(ts.t180, 0, ' s')}` });
+  rows.push({ key: 'dst', label: 'Steady turn', value: ts.rS ? `${(2 * ts.uS / Math.abs(ts.rS) / L).toFixed(2)} L diameter` : '—', note: !ts.rS ? 'no steady turn within 15 min' : `${(ts.uS / KN).toFixed(1)} kn (−${(100 * (1 - ts.uS / Vs)).toFixed(0)} %), ${(Math.abs(ts.rS) / DEG).toFixed(1)} °/s` });
   rows.push({ key: 'ay', label: 'Lateral acceleration in the turn', value: `${ts.ayMax.toFixed(2)} g`, limit: '< 0.20 g', pass: ts.ayMax < 0.2, note: 'HSC Code Annex 3, safety level 1' });
   // zig-zag
   {
@@ -344,14 +350,14 @@ export function runJetTrials(spec: ShipSpec, depth = Infinity): { rows: TrialRes
       else if (side < 0 && hdg <= -10) { overs.push(ext - 10); side = 1; ext = hdg; helm(spec, c, 10 * DEG); }
       return overs.length >= 2;
     });
-    rows.push({ key: 'zz', label: '10/10 zig-zag overshoots, full power', value: `${overs[0]?.toFixed(1)}° · ${overs[1]?.toFixed(1)}°` });
+    rows.push({ key: 'zz', label: '10/10 zig-zag overshoots, full power', value: `${fig(overs[0], 1, '°')} · ${fig(overs[1], 1, '°')}` });
   }
   // crash stop: buckets down, astern power
   {
     const { s, c } = fresh(); engines(spec, c, fullAstern(spec)); helm(spec, c, 0);
     let path = 0, pn = s.n, pe = s.e, lu = s.u, ax = 0, tS = NaN; const t0 = s.t;
     run(model, s, c, env, 600, x => { path += Math.hypot(x.n - pn, x.e - pe); pn = x.n; pe = x.e; ax = Math.max(ax, (lu - x.u) / DT / 9.81); lu = x.u; if (x.u <= 0) { tS = x.t - t0; return true; } });
-    rows.push({ key: 'crash', label: 'Crash stop, buckets down from full power', value: `${(path / L).toFixed(2)} L · ${path.toFixed(0)} m`, note: `${tS.toFixed(0)} s, heading ${(wrap(s.psi) / DEG).toFixed(0)}°` });
+    rows.push({ key: 'crash', label: 'Crash stop, buckets down from full power', value: `${(path / L).toFixed(2)} L · ${path.toFixed(0)} m`, note: `${fig(tS, 0, ' s')}, heading ${(wrap(s.psi) / DEG).toFixed(0)}°` });
     rows.push({ key: 'decel', label: 'Peak deceleration in the crash stop', value: `${ax.toFixed(2)} g`, limit: '< 0.20 g', pass: ax < 0.2, note: 'passengers standing: ease the buckets in' });
   }
   // harbour: joystick sideways, and turning on the spot

@@ -11,7 +11,7 @@ const LEVERS = { ahead: [0.2, 0.4, 0.6, 0.8, 1], astern: [0.2, 0.4, 0.6, 0.8, 1]
 /** Polar icebreaker, 110 m: three Azipods, icebreaking bow (Lindqvist level-ice resistance). */
 const IB_XG = -2;
 const pod = (label: string, x: number, y: number, Tb: number, P: number, tol = 0): PodSpec =>
-  ({ label, x, y, Tb, asternFrac: 0.8, strutArea: 18, D: 4.2, P, slewMul: 1 + tol * 0.04, thrustMul: 1 - tol * 0.02, alphaOffset: tol * 0.3 * DEG });
+  ({ label, x, y, Tb, asternFrac: 0.8, strutArea: 18, D: 4.2, P, ratedKn: 0, slewMul: 1 + tol * 0.04, thrustMul: 1 - tol * 0.02, alphaOffset: tol * 0.3 * DEG });
 export const ICEBREAKER: ShipSpec = {
   ...POD_DEFAULTS,
   id: 'icebreaker', name: 'Icebreaker 110 m · 3 Azipods', type: 'icebreaker', station: 'asd', load: 'operating draught',
@@ -35,8 +35,8 @@ export const ICEBREAKER: ShipSpec = {
 };
 
 /**
- * Paspaley Pearl, 53.5 m expedition yacht (Vard 2021, refit 2024, operated by Ponant): published
- * 53.5 m LOA, 11.2 m beam, 3.4 m draught, diesel-electric with two azimuthing pods aft, a bow
+ * Expedition yacht of 53.5 m, modelled on the published particulars of a real one
+ * (which: docs/PHYSICS_AUDIT.md, "Where the figures come from"): 53.5 m LOA, 11.2 m beam, 3.4 m draught, diesel-electric with two azimuthing pods aft, a bow
  * tunnel thruster and fin stabilisers. Not published, so assumed: Lpp, Cb, pod and thruster power,
  * speed, windage. Her stern thruster is left out: the Azipod joystick drives the pods and the bow thruster.
  */
@@ -45,10 +45,10 @@ const PP_XG = -1;
 // helmsman can trim out against the dial's centre detent; yacht pods are zeroed at sea trials.
 const ppPod = (label: string, y: number, tol: number): PodSpec =>
   ({ label, x: -0.5 * 47 - 0.2 * 6.5 - PP_XG + 3.45, y, Tb: 105e3, asternFrac: 0.78, strutArea: 4, D: 1.9, P: 0.85e6, slewMul: 1 + tol * 0.04, thrustMul: 1 - tol * 0.02, alphaOffset: 0 });
-export const PASPALEY_PEARL: ShipSpec = {
+export const EXPEDITION_YACHT: ShipSpec = {
   ...POD_DEFAULTS,
-  id: 'paspaley-pearl', name: 'Paspaley Pearl · 53.5 m expedition yacht', type: 'yacht', load: 'service draught',
-  note: 'Paspaley Pearl, a 53.5 m expedition yacht built by Vard (2021): 11.2 m beam, 3.4 m draught (published), diesel-electric with two azimuthing pods aft and a bow tunnel thruster. Assumed, as not published: Lpp 47 m, block coefficient 0.5, 2 × 0.85 MW pods, a 0.3 MW bow thruster and about 13 kn. Her stern thruster and fin stabilisers are not modelled. Hull forces from Clarke\'s regression.',
+  id: 'expedition-yacht', name: 'Expedition yacht 53.5 m · twin pods', type: 'yacht', load: 'service draught',
+  note: 'Modelled on the published particulars of a 53.5 m expedition yacht: 11.2 m beam, 3.4 m draught (published), diesel-electric with two azimuthing pods aft and a bow tunnel thruster. Assumed, as not published: Lpp 47 m, block coefficient 0.5, 2 × 0.85 MW pods, a 0.3 MW bow thruster and about 13 kn. Her stern thruster and fin stabilisers are not modelled. Hull forces from Clarke\'s regression.',
   LOA: 53.5, vmaxKn: 13,
   L: 47, B: 11.2, T: 3.4, Cb: 0.5, xg: PP_XG,
   pods: [ppPod('PORT', -2.7, 0), ppPod('STBD', 2.7, 1)],

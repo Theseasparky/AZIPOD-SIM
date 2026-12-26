@@ -1,9 +1,12 @@
 // Sign-convention and behaviour regression tests. Run: npm test
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
 import { SHIP, DEG, KN } from '../src/physics/ship';
 import { buildHull, setHull } from '../src/physics/contact';
 import { Model, makeState, emptyBreakdown, Env, rk4 } from '../src/physics/sim';
 import { Runtime } from '../src/physics/runtime';
+import { depthFroudeRise } from '../src/physics/shallow';
+import { Pace, speedText } from '../src/ui/pace';
 import { SCENARIOS, currentField, depthAt, berthFor, fits } from '../src/scenarios';
 import type { Scenario } from '../src/scenarios';
 const OPEN = { obstacles: [], fenders: [], bollards: [], depthAt: () => Infinity };
@@ -14,7 +17,11 @@ const calm: Env = { windSpeed: 0, windFrom: 0, gusts: false, current: () => [0, 
 const model = new Model(SHIP, Infinity);
 const still = { V: 0, from: 0 };
 let pass = 0;
+// SHARD=k/n runs every nth test from the kth on (0-based), so that n shards can run side by side
+const [shard, shards] = (process.env.SHARD ?? '0/1').split('/').map(Number);
+let nth = 0;
 const test = (name: string, fn: () => void) => {
+  if (nth++ % shards !== shard) return;
   try { fn(); pass++; console.log('  ok  ', name); }
   catch (e) { console.log('  FAIL', name, '\n       ', (e as Error).message); process.exitCode = 1; }
 };
@@ -38,11 +45,64 @@ test('bow thruster +1 pushes bow to starboard', () => {
   const st = makeState(SHIP, 0, 0, 0, 0); st.bt = 1;
   const bd = forces(st); assert.ok(bd.bt.Y > 0 && bd.bt.N > 0);
 });
-test('bow thruster: about half its side force by 3–4 kn, then roughly level (model tests)', () => {
+test('bow thruster: half its side force by 3–4 kn (model tests), a tenth at sea speed, and as before up to 2 kn', () => {
   const eff = (kn: number) => { const st = makeState(SHIP, 0, 0, 0, kn); st.bt = 1; return forces(st).bt.eff; };
   assert.ok(eff(0) > 0.99, `${eff(0)}`);
-  assert.ok(eff(3.5) > 0.45 && eff(3.5) < 0.65, `3.5 kn ${eff(3.5).toFixed(2)}`);
-  assert.ok(eff(8) > 0.45 && eff(8) < 0.55, `8 kn ${eff(8).toFixed(2)}`);
+  assert.ok(eff(3) > 0.5 && eff(4) < 0.5, `3 kn ${eff(3).toFixed(2)}, 4 kn ${eff(4).toFixed(2)}`);
+  assert.ok(eff(12) > 0.095 && eff(12) < 0.105, `12 kn ${eff(12).toFixed(2)}`);
+  for (const kn of [0.5, 1, 1.5, 2]) { const was = 0.5 + 0.5 * Math.exp(-((kn * KN / 1.2) ** 2)); assert.ok(Math.abs(eff(kn) / was - 1) < 0.05, `${kn} kn ${eff(kn).toFixed(3)}, was ${was.toFixed(3)}`); }
+});
+test('the speed chip: says what she really runs at when under 90 % of the chosen speed over 2 s, and drops it when she keeps up', () => {
+  const p = new Pace(), run = (s: number, wall: number, sim: number, speed: number) => { for (let t = 0; t < s; t += wall) p.step(wall, sim, speed); return speedText(speed, p.slow); };
+  assert.equal(run(5, 1 / 60, 1 / 60, 1), '1×');
+  p.reset(); assert.equal(run(1.5, 0.4, 0.25, 1), '1×', 'too soon to say');
+  assert.equal(run(5, 0.4, 0.25, 1), '1×→0.6×');
+  assert.equal(run(5, 0.05, 0.05, 1), '1×');
+  assert.equal(run(5, 0.2, 1.2, 8), '8×→6×');
+  assert.equal(speedText(2, p.slow = null), '2×');
+  assert.equal(run(5, 0.2, 1.6 * 0.95, 8), '8×', '95 % is near enough');
+});
+test('near the critical speed: resistance rises to three times by a depth Froude number of 0.9, squat follows the confined rule from 0.6, a fast craft past it is clear of both', () => {
+  const close = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ${b}`);
+  for (const f of [0, 0.3, 0.5, 1.3, 2]) close(depthFroudeRise(f), 1);
+  for (const f of [0.9, 1]) close(depthFroudeRise(f), 3);
+  for (let f = 0.5; f < 0.9; f += 0.05) assert.ok(depthFroudeRise(f + 0.05) > depthFroudeRise(f), `${f}`);
+  const sp = FLEET0.spirit, h = 1.2 * sp.T, at = (F: number) => F * Math.sqrt(9.81 * h);
+  const ratio = (F: number) => squat(sp, at(F), h) / (sp.Cb * (at(F) / KN) ** 2 / 100);
+  close(ratio(0.45), 1); close(ratio(0.62), 2); close(ratio(1.4), 1);
+});
+test('293 m cruise ship, full ahead with 20 % of her draught under her: she cannot pass 11.5 kn, and is told she nears the critical speed', () => {
+  const sp = FLEET0.spirit, d = 1.2 * sp.T;
+  const run = (depth: number) => {
+    const st = makeState(sp, 0, 0, 0, 10); st.pods.forEach(p => (p.rpm = 0.8));
+    const rt = new Runtime(sp, st, { pods: st.pods.map(() => ({ alpha: 0, rpm: 1 })), bt: 0 }, { ...calm, depth }, { ...OPEN, depthAt: () => depth });
+    let top = 0;
+    for (let i = 0; i < 20 * 400; i++) { rt.step(); top = Math.max(top, st.u / KN); }
+    return { top, said: rt.alerts.filter(a => /critical speed/.test(a.text)).length };
+  };
+  const shoal = run(d); assert.ok(shoal.top < 11.5 && shoal.top > 9, `${shoal.top.toFixed(1)} kn`);
+  const mid = run(2 * sp.T); assert.ok(mid.top < 18 && mid.said === 1, `${mid.top.toFixed(1)} kn, said ${mid.said}`);
+  assert.equal(run(Infinity).said, 0);
+});
+test('still water: the log and the GPS agree to within 0.05 kn on average and 0.15 at worst, at rest, under way and while she loses way', () => {
+  const sp = FLEET0.spirit, gap = (kn: number, stop: boolean) => {
+    const st = makeState(sp, 0, 0, 0, kn); st.pods.forEach(p => (p.rpm = kn / sp.vmaxKn));
+    const rt = new Runtime(sp, st, { pods: st.pods.map(() => ({ alpha: 0, rpm: stop ? -1 : kn / sp.vmaxKn })), bt: 0 }, calm, OPEN);
+    let n = 0, sum = 0, worst = 0;
+    for (let i = 0; i < 20 * 240; i++) { rt.step(); if (i < 100) continue; const d = Math.abs(rt.sensors.out.sog - rt.sensors.out.stw) / KN; n++; sum += d; worst = Math.max(worst, d); }
+    return { mean: sum / n, worst };
+  };
+  for (const [kn, stop] of [[0, false], [6, false], [12, true]] as const) { const g = gap(kn, stop); assert.ok(g.mean < 0.05 && g.worst < 0.15, `${kn} kn: mean ${g.mean.toFixed(3)}, worst ${g.worst.toFixed(3)}`); }
+});
+test('293 m cruise ship at 12 kn, bow thruster hard over for a minute: she does not answer it', () => {
+  const sp = FLEET0.spirit, m = new Model(sp, Infinity), n = 12 / sp.vmaxKn;
+  const run = (bt: number) => {
+    const st = makeState(sp, 0, 0, 0, 12); st.pods.forEach(p => (p.rpm = n));
+    const c = { pods: st.pods.map(() => ({ alpha: 0, rpm: n })), bt };
+    for (let t = 0; t < 60; t += 0.05) { updateActuators(sp, st, c, 0.05); rk4(m, st, calm, still, null, 0.05); }
+    return st.psi / DEG;
+  };
+  assert.ok(Math.abs(run(1)) <= 1, `${run(1).toFixed(2)}°`);
 });
 test('wind from starboard beam pushes the ship to port', () => {
   const bd = forces(makeState(SHIP, 0, 0, 0, 0), { V: 15, from: 90 * DEG });
@@ -114,16 +174,40 @@ test('fender rated energy is in the SCN-1000 range (300–700 kJ)', () => {
 });
 
 console.log('control system');
-import { updateActuators, emptyStatus, Command as Cmd } from '../src/physics/sim';
+import { SHIPS as FLEET0 } from '../src/physics/ship';
+import { AZ_LIMIT_DEFAULT, updateActuators, emptyStatus, Command as Cmd } from '../src/physics/sim';
 const act = (rpm0: number[], alpha0: number[], cmdP: { alpha: number; rpm: number }[], bt = 0, mode: 'twin' | 'indep' = 'twin', T = 10) => {
   const st = makeState(SHIP, 0, 0, 0, 0); st.pods.forEach((p, i) => { p.rpm = rpm0[i]; p.alpha = alpha0[i]; }); st.bt = bt;
   const c: Cmd = { pods: cmdP, bt, mode }, out = emptyStatus(2);
   for (let t = 0; t < T; t += 0.05) updateActuators(SHIP, st, c, 0.05, out);
   return { st, out };
 };
-test('reverse order ignored while rpm is above the interlock', () => {
-  const { st, out } = act([1, 1], [0, 0], [{ alpha: 0, rpm: -1 }, { alpha: 0, rpm: -1 }]);
-  assert.ok(st.pods[0].rpm > 0.9 && out.revBlocked[0]);
+test('reverse order with the rpm on: held off for 3 s, then the rpm is taken off, then she goes astern', () => {
+  const back = [{ alpha: 0, rpm: -1 }, { alpha: 0, rpm: -1 }];
+  const a = act([0.9, 0.9], [0, 0], back, 0, 'twin', 2.8), b = act([0.9, 0.9], [0, 0], back, 0, 'twin', 10), c = act([0.9, 0.9], [0, 0], back, 0, 'twin', 60);
+  assert.ok(a.st.pods[0].rpm === 0.9 && a.out.revBlocked[0] && !a.out.revTaking[0], `at 2.8 s: ${a.st.pods[0].rpm}`);
+  assert.ok(Math.abs(b.st.pods[0].rpm - (0.9 - 7 / SHIP.podRpmTime)) < 0.01 && !b.out.revBlocked[0] && b.out.revTaking[0], `at 10 s: ${b.st.pods[0].rpm}`);
+  assert.ok(Math.abs(c.st.pods[0].rpm + SHIP.asternMax) < 0.01 && !c.out.revTaking[0], `at 60 s: ${c.st.pods[0].rpm}`);
+});
+test('a slip of the lever: back ahead within the delay, and the rpm never moves', () => {
+  const st = makeState(SHIP, 0, 0, 0, 0); st.pods.forEach(p => (p.rpm = 0.8));
+  for (let k = 0; k < 5; k++) for (const [rpm, T] of [[-0.5, 2], [0.8, 1]]) for (let t = 0; t < T; t += 0.05) updateActuators(SHIP, st, { pods: [{ alpha: 0, rpm }, { alpha: 0, rpm }], bt: 0 }, 0.05);
+  assert.equal(st.pods[0].rpm, 0.8);
+});
+test('293 m cruise ship, levers straight from ahead to full astern: under 4 kn two minutes on from 8 kn; from full ahead within a tenth of the staged stop', () => {
+  const sp = FLEET0.spirit, m = new Model(sp, Infinity), Vs = sp.vmaxKn;
+  const go = (kn: number, staged: boolean, T: number) => {
+    const st = makeState(sp, 0, 0, 0, kn); st.pods.forEach(p => (p.rpm = kn / Vs));
+    const c: Cmd = { pods: [{ alpha: 0, rpm: staged ? 0 : -1 }, { alpha: 0, rpm: staged ? 0 : -1 }], bt: 0 }; let path = 0;
+    for (let t = 0; t < T && st.u > 0; t += 0.1) {
+      if (st.pods[0].rpm <= sp.revInterlock) c.pods.forEach(p => (p.rpm = -1));
+      updateActuators(sp, st, c, 0.1); rk4(m, st, calm, { V: 0, from: 0 }, null, 0.1); path += Math.hypot(st.u, st.v) * 0.1;
+    }
+    return { kn: st.u / KN, reach: path / sp.L };
+  };
+  const slow = go(8, false, 120); assert.ok(slow.kn < 4, `${slow.kn.toFixed(1)} kn`);
+  const straight = go(Vs, false, 900), staged = go(Vs, true, 900);
+  assert.ok(straight.reach > staged.reach && straight.reach < 1.1 * staged.reach, `${straight.reach.toFixed(2)} L against ${staged.reach.toFixed(2)} L staged`);
 });
 test('stop first, then astern: reaches the 83 % astern cap', () => {
   const st = act([0.2, 0.2], [0, 0], [{ alpha: 0, rpm: -1 }, { alpha: 0, rpm: -1 }], 0, 'twin', 60).st;
@@ -136,6 +220,23 @@ test('pod slew is 7.5°/s (stbd unit 5 % faster)', () => {
 test('bow thruster at full limits pod rpm (shared switchboard)', () => {
   const { out } = act([0, 0], [0, 0], [{ alpha: 0, rpm: 1 }, { alpha: 0, rpm: 1 }], 1);
   assert.ok(out.rpmLimit[0] < 0.97 && out.limited);
+});
+test('pods at the bollard, 100 % ordered: the drives hold them to rated power and say so; at service speed they turn at full rpm', () => {
+  for (const id of ['spirit', 'lady', 'becancour'] as const) {
+    const sp = FLEET0[id], go = (kn: number, alpha = 0) => {
+      const st = makeState(sp, 0, 0, 0, kn), out = emptyStatus(2); st.pods.forEach(p => { p.rpm = 0.5; p.alpha = alpha; });
+      for (let t = 0; t < 60; t += 0.05) updateActuators(sp, st, { pods: st.pods.map(() => ({ alpha, rpm: 1 })), bt: 0 }, 0.05, out);
+      return { rpm: st.pods[0].rpm, P: out.podPower[0] / sp.pods[0].P, lim: out.rpmLimit[0], limited: out.limited };
+    };
+    const b = go(0), s = go(sp.vmaxKn), back = go(sp.vmaxKn / 2, Math.PI);
+    assert.ok(b.limited && b.lim < 0.96 && b.lim > 0.93 && Math.abs(b.rpm - b.lim) < 1e-3 && Math.abs(b.P - 1) < 0.01, `${id} bollard ${JSON.stringify(b)}`);
+    assert.ok(!s.limited && s.rpm === 1 && Math.abs(s.P - 1) < 0.01, `${id} at speed ${JSON.stringify(s)}`);
+    assert.ok(back.limited && back.rpm < b.rpm && back.P < 1.01, `${id} pods turned round ${JSON.stringify(back)}`);
+  }
+  // half rpm needs far less than rated power, and the dial does not claim a limit
+  const sp = FLEET0.spirit, st = makeState(sp, 0, 0, 0, 0), out = emptyStatus(2);
+  for (let t = 0; t < 60; t += 0.05) updateActuators(sp, st, { pods: st.pods.map(() => ({ alpha: 0, rpm: 0.5 })), bt: 0 }, 0.05, out);
+  assert.ok(!out.limited && out.rpmLimit[0] === 1 && out.podPower[0] < 0.16 * sp.pods[0].P, `${out.podPower[0]}`);
 });
 test('berthing split: athwartships pod held to 70 % in independent mode', () => {
   const { st, out } = act([0, 0], [0, Math.PI / 2], [{ alpha: 0, rpm: 1 }, { alpha: Math.PI / 2, rpm: 1 }], 0, 'indep', 40);
@@ -212,7 +313,7 @@ test('joystick sideways under way in auto heading: she moves the way the stick p
   setHull(buildHull(SHIP.L, SHIP.B, SHIP.xg, SHIP.LOA));
 });
 test('joystick starts in auto heading; with HDG HOLD off it is the plain joystick and the hull swings her', () => {
-  const sp = SHIPS['paspaley-pearl'], st = makeState(sp, 0, 0, 0, 4); st.pods.forEach(p => (p.rpm = 0.3));
+  const sp = SHIPS['expedition-yacht'], st = makeState(sp, 0, 0, 0, 4); st.pods.forEach(p => (p.rpm = 0.3));
   const rt = new Runtime(sp, st, { pods: sp.pods.map(() => ({ alpha: 0, rpm: 0.3 })), bt: 0 }, calm, OPEN);
   rt.setLever('joy'); assert.ok(rt.dp.hdgHold, 'auto heading on by default');
   rt.setHdgHold(false); rt.joy = { x: 1, y: 0, r: 0 };
@@ -221,13 +322,13 @@ test('joystick starts in auto heading; with HDG HOLD off it is the plain joystic
   assert.ok(worst / DEG * 60 < -15, `plain joystick: bow swings against the push, worst ${(worst / DEG * 60).toFixed(1)}°/min`);
 });
 test('joystick twist turns her the way it is pushed in auto heading', () => {
-  const sp = SHIPS['paspaley-pearl'], rt = new Runtime(sp, makeState(sp, 0, 0, 0, 4), { pods: sp.pods.map(() => ({ alpha: 0, rpm: 0.3 })), bt: 0 }, calm, OPEN);
+  const sp = SHIPS['expedition-yacht'], rt = new Runtime(sp, makeState(sp, 0, 0, 0, 4), { pods: sp.pods.map(() => ({ alpha: 0, rpm: 0.3 })), bt: 0 }, calm, OPEN);
   rt.setLever('joy'); rt.joy = { x: 0, y: 0, r: 1 };
   for (let i = 0; i < 200; i++) rt.step();
   assert.ok(rt.state.r > 1 * DEG, `r ${(rt.state.r / DEG).toFixed(2)}°/s`);
 });
-test('Paspaley Pearl tracks straight with her pods centred: < 0.5°/min swing', () => {
-  const sp = SHIPS['paspaley-pearl'], st = makeState(sp, 0, 0, 0, 9); st.pods.forEach(p => (p.rpm = 0.7));
+test('The expedition yacht tracks straight with her pods centred: < 0.5°/min swing', () => {
+  const sp = SHIPS['expedition-yacht'], st = makeState(sp, 0, 0, 0, 9); st.pods.forEach(p => (p.rpm = 0.7));
   const rt = new Runtime(sp, st, { pods: sp.pods.map(() => ({ alpha: 0, rpm: 0.7 })), bt: 0 }, calm, OPEN);
   for (let i = 0; i < 3600; i++) rt.step();
   assert.ok(Math.abs(rt.state.r / DEG * 60) < 0.5, `ROT ${(rt.state.r / DEG * 60).toFixed(2)}°/min`);
@@ -236,7 +337,8 @@ test('Paspaley Pearl tracks straight with her pods centred: < 0.5°/min swing', 
 console.log('control feel');
 import { ANCHOR, SHACKLE, anchorGear, catenary } from '../src/physics/anchor';
 import { comeBack, countUrl, daysBand, gapBand, mayCount } from '../src/stats';
-import { AngleDetent, LinearDetent, CONTROL, onFeel, nudgeAngle, nudgeLinear, nudgeOrder, type Feel } from '../src/ui/controls';
+import { fmtDeg, fmtKn, fmtPct, fmtPower, fmtPowerOf, pad3, pad3d, sgn, signed } from '../src/ui/fmt';
+import { AngleDetent, LinearDetent, TouchDrag, CONTROL, onFeel, nudgeAngle, nudgeLinear, nudgeOrder, type Feel } from '../src/ui/controls';
 {
   const felt: [Feel, boolean][] = [];
   onFeel((k, vib) => felt.push([k, vib]));
@@ -386,6 +488,17 @@ console.log('damage');
     const rt = go('spirit', shelf, 0, 0, 0, 6, 0.5, 300), d = rt.damage;
     assert.ok(d.zones.some(z => z.side === 0 && z.hole > 0) && d.water > 0, 'bottom breached and flooding');
     assert.ok(d.aground && d.lost !== 'foundered', `aground ${d.aground}, lost '${d.lost}'`);
+    assert.ok(rt.aground, 'on the bottom, for as long as she lies there');
+  });
+  test('a flooded ship settles until she rests on the bottom, and no deeper', () => {
+    // half a metre under her, a hole in every compartment
+    const sp = SHIPS.spirit, d0 = sp.T + 0.5, rt = go('spirit', { ...quay, obstacles: [], depthAt: () => d0 }, 0, 0, 0, 0, 0, 1), d = rt.damage;
+    d.zones.forEach(z => { if (z.side === 0) { z.hole = 2; z.dent = true; } });
+    let deepest = 0, least = Infinity;
+    for (let k = 0; k < 900 / 0.05; k++) { rt.step(); deepest = Math.max(deepest, d.lies.fwd, d.lies.aft); least = Math.min(least, rt.ukc); }
+    assert.ok(rt.aground && d.sink > 1, `aground ${rt.aground}, the water in her is worth ${d.sink.toFixed(1)} m`);
+    assert.ok(deepest > 0.45 && deepest <= 0.5 + 1e-9, `extra draught ${deepest.toFixed(2)} m of the 0.5 there is`);
+    assert.ok(least > -0.05, `UKC never below ${least.toFixed(2)} m`);
   });
   test('going astern into a quay at 3 kn damages the pods: they lose thrust', () => {
     const sp = SHIPS.spirit, rt = go('spirit', quay, 1 - sp.LOA / 2 - 20 - sp.xg, 0, 180, -3, 0, 200);
@@ -432,9 +545,10 @@ test('277 m validation: reversal methods within 15 %, pod swing within 30 % of m
 
 console.log('lady-class + amsterdam');
 import { LADY, SPIRIT, setShip, SHIP as ACTIVE } from '../src/physics/ship';
-import { runTrials as trialsOf } from '../src/physics/trials';
+import { runTrials, runTrials as trialsOf } from '../src/physics/trials';
+import { vspForce } from '../src/physics/units/vsp';
 import { contactForces } from '../src/physics/contact';
-test('Lady-class: 100 % rpm gives 20–23 kn (published 20 kn service, 22 kn max)', () => {
+test('278 m cruise ship: 100 % rpm gives 20–23 kn (published 20 kn service, 22 kn max)', () => {
   const { Vs } = trialsOf(LADY, Infinity);
   assert.ok(Vs / KN > 20 && Vs / KN < 23, `${(Vs / KN).toFixed(1)} kn`);
 });
@@ -464,7 +578,7 @@ test('Amsterdam PTA: 0.10 m/s parallel landing stays on the fenders, below rated
   assert.ok(ev && !ev.hard && ev.maxDefl < 1, ev ? `hard ${ev.hard} defl ${(ev.maxDefl * 100).toFixed(0)} %` : 'no contact');
 });
 
-test('Spirit-class: 100 % rpm gives 21.5–24.5 kn (22 kn service, ~24 kn trials)', () => {
+test('293 m cruise ship: 100 % rpm gives 21.5–24.5 kn (22 kn service, ~24 kn trials)', () => {
   const { Vs } = trialsOf(SPIRIT, Infinity);
   assert.ok(Vs / KN > 21.5 && Vs / KN < 24.5, `${(Vs / KN).toFixed(1)} kn`);
 });
@@ -513,7 +627,7 @@ test('PortMiami: steaming out of the channel onto the charted flats runs her agr
 
 console.log('shaft + rudder ships (KVLCC2)');
 import { SHIPS } from '../src/physics/ship';
-import { runMmgValidation, runPaperValidation } from '../src/physics/validation-mmg';
+import { mmgComparable, runMmgValidation, runPaperValidation } from '../src/physics/validation-mmg';
 import { engines, helm, primeRunning } from '../src/physics/pilot';
 {
   const VL = SHIPS.kvlcc2, vm = new Model(VL, Infinity);
@@ -550,18 +664,25 @@ import { engines, helm, primeRunning } from '../src/physics/pilot';
     const n = st.pods[0].rpm, [lo, hi] = VL.pods[0].shaft!.engine.barred!;
     assert.ok(n < lo || n > hi, `rpm ${n}`);
   });
-  test('STOP from sea speed: the load-down programme brings her to manoeuvring full on fuel before the fuel comes off', () => {
-    const a = go(VL.vmaxKn, 1, c => engines(VL, c, 0), 60);
-    assert.ok(a.st.pods[0].rpm > 0.85, `rpm after 60 s ${a.st.pods[0].rpm.toFixed(2)}`);
-    assert.ok(a.st.pods[0].eng!.mode === 'run' && a.out.msg[0] === 'STOP · LOAD-DOWN', `${a.st.pods[0].eng!.mode} ${a.out.msg[0]}`);
-    const b = go(VL.vmaxKn, 1, c => engines(VL, c, 0), 900);
-    assert.ok(b.st.pods[0].eng!.mode === 'stop', `mode after 15 min ${b.st.pods[0].eng!.mode}`);
+  test('STOP and astern take the fuel off at once from any speed, and the shaft windmills', () => {
+    for (const [kn, n] of [[VL.vmaxKn, 1], [8, 0.6]]) for (const order of [0, -0.8]) {
+      const a = go(kn, n, c => engines(VL, c, order), 1).st.pods[0].eng!;
+      assert.ok(a.mode === 'stop' && a.q === 0, `${order} from ${n}: ${a.mode}, torque ${a.q}`);
+    }
+    const pan = SHIPS.panamax, st = makeState(pan, 0, 0, 0, pan.vmaxKn), out = emptyStatus(1); primeRunning(pan, st, 1);
+    const c: Cmd = { pods: [{ alpha: 0, rpm: 0 }], bt: 0 };
+    for (let t = 0; t < 10; t += 0.1) updateActuators(pan, st, c, 0.1, out);
+    assert.ok(out.msg[0] === 'STOP · SHAFT TURNING' && st.pods[0].rpm > 0.05, `${out.msg[0]} at ${st.pods[0].rpm.toFixed(2)}`);
   });
-  test('STOP from manoeuvring speeds and astern from sea speed still take the fuel off at once', () => {
-    const a = go(8, 0.6, c => engines(VL, c, 0), 1);
-    assert.ok(a.st.pods[0].eng!.mode === 'stop', `stop from 0.6: ${a.st.pods[0].eng!.mode}`);
-    const b = go(VL.vmaxKn, 1, c => engines(VL, c, -0.8), 1);
-    assert.ok(b.st.pods[0].eng!.mode !== 'run', `astern from sea: ${b.st.pods[0].eng!.mode}`);
+  test('load programme: slow between ahead steps above 80 % rpm, and CANCEL LIMITS lifts it', () => {
+    const at = (from: number, order: number, cancelLimits: boolean, T: number) => {
+      const st = makeState(VL, 0, 0, 0, VL.vmaxKn); primeRunning(VL, st, from);
+      const c: Cmd = { pods: [{ alpha: 0, rpm: order, cancelLimits }], bt: 0 };
+      for (let t = 0; t < T; t += 0.1) updateActuators(VL, st, c, 0.1);
+      return st.pods[0].eng!.target;
+    };
+    assert.ok(at(1, 0.5, false, 30) > 0.9 && at(1, 0.5, true, 30) < 0.7, `down ${at(1, 0.5, false, 30).toFixed(2)}, lifted ${at(1, 0.5, true, 30).toFixed(2)}`);
+    assert.ok(at(0.7, 1, false, 30) < 0.85 && at(0.7, 1, true, 30) > 0.99, `up ${at(0.7, 1, false, 30).toFixed(2)}, lifted ${at(0.7, 1, true, 30).toFixed(2)}`);
   });
   test('starting air below the minimum receiver pressure: no start, the engine room says so', () => {
     const { out, st } = go(0, 0, c => engines(VL, c, 0.3), 0.2);
@@ -569,6 +690,10 @@ import { engines, helm, primeRunning } from '../src/physics/pilot';
     const c: Cmd = { pods: [{ alpha: 0, rpm: 0.3 }], bt: 0 };
     updateActuators(VL, st, c, 0.1, out);
     assert.ok(out.msg[0] === 'NO STARTING AIR', out.msg[0]);
+  });
+  test('only a single-screw ship is set beside the one-propeller reference; a zig-zag never reached is not a number, not nothing', () => {
+    assert.deepEqual(Object.values(SHIPS).filter(mmgComparable).map(sp => sp.id), ['kvlcc2']);
+    for (const r of runMmgValidation(SHIPS['push-convoy']).rows) assert.ok(typeof r.ref === 'number' && typeof r.sim === 'number', `${r.key} ${r.ref} ${r.sim}`);
   });
   test('KVLCC2: simulator reproduces the published MMG model (turning, zig-zag) within 3 %', () => {
     const { rows } = runMmgValidation(VL);
@@ -639,7 +764,7 @@ console.log('twin screw · CPP · electric shafts');
 }
 
 console.log('tugs');
-import { stepRoll, rollInit } from '../src/physics/roll';
+import { gz, stepRoll, rollInit } from '../src/physics/roll';
 {
   const env0: Env = calm;
   for (const [id, bpT] of [['asd-tug', 80], ['vsp-tug', 70], ['rotor-tug', 80]] as [string, number][]) {
@@ -659,6 +784,14 @@ import { stepRoll, rollInit } from '../src/physics/roll';
     for (let t = 0; t < 8; t += 0.05) { updateActuators(sp, st, c, 0.05); minE = Math.min(minE, st.pods[0].rpm); side = Math.max(side, Math.abs(Math.sin(st.pods[0].alpha)) * st.pods[0].rpm); }
     assert.ok(Math.cos(st.pods[0].alpha) < -0.99 && st.pods[0].rpm > 0.9, 'astern at full');
     assert.ok(minE < 0.05 && side < 0.05, `passed through zero (min ${minE.toFixed(2)}, side ${side.toFixed(2)})`);
+  });
+  test('Voith tractor, hard over from full speed: inside 3.5 lengths, slowing down, and the ahead thrust never rises with the steering', () => {
+    const sp = SHIPS['vsp-tug'], { rows } = trialsOf(sp), row = (k: string) => rows.find(r => r.key === k)!;
+    const tact = parseFloat(row('tact').value), vmax = parseFloat(row('vmax').value), turn = parseFloat(row('dst').note!.match(/speed ([\d.]+)/)![1]);
+    assert.ok(tact > 1.5 && tact <= 3.5, `tactical diameter ${tact} L`);
+    assert.ok(turn < vmax - 1, `${vmax} kn, ${turn} kn in the turn`);
+    let last = Infinity;
+    for (let a = 0; a <= 90; a += 10) { const f = vspForce(sp.pods[0], { alpha: a * DEG, rpm: 1 }, 5, 0, 0, sp.Vzero); assert.ok(f.X < last, `${a}°`); last = f.X; }
   });
   test('escort tug hull, skeg and drive legs at 8 kn, 45° to the flow: side force 1.3–2 × bollard pull', () => {
     const sp = SHIPS['asd-tug'], mm = new Model(sp, Infinity), st = makeState(sp, 0, 0, 0, 0);
@@ -691,8 +824,8 @@ import { stepRoll, rollInit } from '../src/physics/roll';
   });
 }
 
-console.log('every scenario sails the Spirit');
-test('all built-in harbour scenarios use the Spirit-class ship (3D model, pods)', () => {
+console.log('every scenario sails the 293 m cruise ship');
+test('all built-in harbour scenarios use the 293 m cruise ship (3D model, pods)', () => {
   // the tanker terminal, tug escort, fast-ferry harbour, DP run, river, ice and rotor-sail passages, and the real
   // ports' cargo ships (container ships, the laden VLCC) are written for their own ship types
   const other = SCENARIOS.filter(s => s.ship !== 'spirit' && !['terminal', 'escort', 'hsc', 'dp', 'river', 'ice', 'rotor'].includes(s.id) && !s.area).map(s => s.id);
@@ -709,7 +842,7 @@ test('Quai 27, channel, swing basin, trials: start clear of structures with ≥ 
   }
   setShip('becancour'); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
 });
-test('Quai 27: Spirit at the berth mark touches nothing and has ≥ 3 m under the keel', () => {
+test('Quai 27: 293 m cruise ship at the berth mark touches nothing and has ≥ 3 m under the keel', () => {
   setShip('spirit'); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
   const ci = { active: false, points: [], fenders: [] } as Parameters<typeof contactForces>[3] & object;
   const b = quai.berth!;
@@ -718,7 +851,7 @@ test('Quai 27: Spirit at the berth mark touches nothing and has ≥ 3 m under th
   setShip('becancour'); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
   assert.ok(!ci.active && ukc >= 3, `contact ${ci.active}, UKC ${ukc.toFixed(1)} m`);
 });
-test('Quai 27: Spirit parallel landing at 0.10 m/s stays on the fenders, below rated deflection', () => {
+test('Quai 27: 293 m cruise ship parallel landing at 0.10 m/s stays on the fenders, below rated deflection', () => {
   setShip('spirit'); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
   const b = quai.berth!, st = makeState(ACTIVE, b.n - 1.5, b.e, b.psi, 0); st.v = -0.10;
   const rt = new Runtime(ACTIVE, st, { pods: [{ alpha: 0, rpm: 0 }, { alpha: 0, rpm: 0 }], bt: 0 },
@@ -728,7 +861,7 @@ test('Quai 27: Spirit parallel landing at 0.10 m/s stays on the fenders, below r
   setShip('becancour'); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
   assert.ok(ev && !ev.hard && ev.maxDefl < 1, ev ? `hard ${ev.hard} defl ${(ev.maxDefl * 100).toFixed(0)} %` : 'no contact');
 });
-test('Swing basin: the Spirit can pivot through 180° in the middle of the basin without touching', () => {
+test('Swing basin: the 293 m cruise ship can pivot through 180° in the middle of the basin without touching', () => {
   setShip('spirit'); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
   const ci = { active: false, points: [], fenders: [] } as Parameters<typeof contactForces>[3] & object;
   let hit = -1;
@@ -736,7 +869,7 @@ test('Swing basin: the Spirit can pivot through 180° in the middle of the basin
   setShip('becancour'); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
   assert.ok(hit < 0, `contact at heading ${hit}°`);
 });
-test('Channel: width ≈ 8 beams and h/T ≈ 1.36 for the Spirit', () => {
+test('Channel: width ≈ 8 beams and h/T ≈ 1.36 for the 293 m cruise ship', () => {
   const ch = SCENARIOS.find(s => s.id === 'canal')!;
   assert.ok(Math.abs(260 / SPIRIT.B - 8) < 0.2 && Math.abs(ch.depth / SPIRIT.T - 1.36) < 0.02);
 });
@@ -979,7 +1112,7 @@ import { helm as helmTo, engines as eng, primeRunning as prime } from '../src/ph
     const st = makeState(IB, 0, 0, 0, 2); st.r = 0.02; const f = ice.force(IB, st);
     assert.ok(f.X < 0 && f.N < 0);
   });
-  for (const id of ['icebreaker', 'push-convoy', 'frigate', 'superyacht', 'panamax-rotor', 'psv', 'ahts', 'paspaley-pearl']) {
+  for (const id of ['icebreaker', 'push-convoy', 'frigate', 'superyacht', 'panamax-rotor', 'psv', 'ahts', 'expedition-yacht']) {
     test(`${SHIPS[id].name}: trials speed within 1.5 kn of the rated ${SHIPS[id].vmaxKn} kn, no NaN`, () => {
       const { rows, Vs } = trialsOf(SHIPS[id]);
       assert.ok(Math.abs(Vs / KN - SHIPS[id].vmaxKn) < 1.5, `${(Vs / KN).toFixed(1)} kn`);
@@ -1009,12 +1142,12 @@ test('harbour tugs stand by out of sight until called, and leave once stood down
   assert.ok(!tugEngaged(tugs[0]), 'stood down');
 });
 
-console.log('CB Baltic');
+console.log('The 38 000 dwt tanker');
 import { cppProgram, propThrust } from '../src/physics/units/shaft';
-import { CB_BALTIC, CB_BALTIC_BALLAST } from '../src/ships/cbbaltic';
+import { TANKER_38K, TANKER_38K_BALLAST } from '../src/ships/tanker38k';
 import { runShaftTrials } from '../src/physics/trials';
-test('CB Baltic: the lever runs her pilot-card programme (rpm and pitch per order)', () => {
-  const pg = CB_BALTIC.pods[0].shaft!.prop.cpp!.program!, rpm = (f: number) => cppProgram(pg, f).rpm * 89.3, pit = (f: number) => cppProgram(pg, f).pitch;
+test('38 000 dwt tanker: the lever runs her pilot-card programme (rpm and pitch per order)', () => {
+  const pg = TANKER_38K.pods[0].shaft!.prop.cpp!.program!, rpm = (f: number) => cppProgram(pg, f).rpm * 89.3, pit = (f: number) => cppProgram(pg, f).pitch;
   assert.ok(Math.abs(rpm(0.2) - 56.3) < 0.05 && Math.abs(pit(0.2) - 0.4) < 1e-9, 'dead slow 56.3 rpm / 40 %');
   assert.ok(Math.abs(rpm(0.6) - 69.2) < 0.05 && pit(0.6) === 1, 'half 69.2 rpm / 100 %');
   assert.ok(Math.abs(rpm(1) - 89.3) < 0.05 && pit(1) === 1, 'navigation full');
@@ -1022,12 +1155,12 @@ test('CB Baltic: the lever runs her pilot-card programme (rpm and pitch per orde
   assert.ok(pit(0) === 0 && Math.abs(rpm(0) - 56.3) < 0.05, 'zero: blades at zero, shaft at dead-slow speed');
   assert.ok(pit(0.1) > 0 && pit(0.1) < 0.4, 'in between orders pitch is interpolated');
 });
-test('CB Baltic: astern thrust about 30 % of ahead (her officers\' figure, not the poster\'s 75 %)', () => {
-  const pr = CB_BALTIC.pods[0].shaft!.prop, n = 89.3 / 60, a = propThrust(pr, n, 0, 1), b = -propThrust(pr, n, 0, -1);
+test('38 000 dwt tanker: astern thrust about 30 % of ahead (her officers\' figure, not the poster\'s 75 %)', () => {
+  const pr = TANKER_38K.pods[0].shaft!.prop, n = 89.3 / 60, a = propThrust(pr, n, 0, 1), b = -propThrust(pr, n, 0, -1);
   assert.ok(Math.abs(b / a - 0.3) < 0.02, `${(100 * b / a).toFixed(0)} %`);
 });
-test('CB Baltic: about 14 kn flat out, laden a little slower than in ballast', () => {
-  const l = runShaftTrials(CB_BALTIC).Vs / KN, b = runShaftTrials(CB_BALTIC_BALLAST).Vs / KN;
+test('38 000 dwt tanker: about 14 kn flat out, laden a little slower than in ballast', () => {
+  const l = runShaftTrials(TANKER_38K).Vs / KN, b = runShaftTrials(TANKER_38K_BALLAST).Vs / KN;
   assert.ok(l > 13 && l < 14 && b > 13.5 && b < 14.5 && b > l, `laden ${l.toFixed(1)} kn, ballast ${b.toFixed(1)} kn`);
 });
 
@@ -1035,7 +1168,7 @@ console.log('spatial index');
 import { harbourIndex } from '../src/physics/spatial';
 import { contactForces as cF, type Obstacle as Ob, type Fender as Fd, type Pt as P2 } from '../src/physics/contact';
 import { nearestStructure } from '../src/physics/harbour';
-import { pickBollard, makeLines } from '../src/physics/mooring';
+import { lineMBL, pickBollard, makeLines } from '../src/physics/mooring';
 import { V4_SCENARIOS } from './fixtures/v4/scenarios';
 import V4_MIAMI from './fixtures/v4/miami.physics.json';
 {
@@ -1208,7 +1341,7 @@ import { LINE as LN } from '../src/physics/mooring';
   });
   test('berthing energy: a 50 kt cruise ship ≈ 0.3 MJ, a laden VLCC ≈ 0.9 MJ at their design speeds', () => {
     const e1 = berthingEnergy(FLEET.spirit), e2 = berthingEnergy(FLEET.kvlcc2);
-    assert.ok(e1 > 0.2e6 && e1 < 0.45e6, `Spirit ${(e1 / 1e3).toFixed(0)} kJ`);
+    assert.ok(e1 > 0.2e6 && e1 < 0.45e6, `cruise ship ${(e1 / 1e3).toFixed(0)} kJ`);
     assert.ok(e2 > 0.6e6 && e2 < 1.3e6, `KVLCC2 ${(e2 / 1e3).toFixed(0)} kJ`);
     void hullEnds;
   });
@@ -1301,7 +1434,7 @@ test('every scenario has a chart: depth areas, soundings that are the physics de
     if (sc.marks) assert.equal(m.aids.length, sc.marks.length);
   }
   const q = synthChart(SCENARIOS.find(s => s.id === 'quai27')!);
-  // the Spirit (7.8 m, safety depth 9.8 m) gets the 10 m contour round the 8.6 m shoal as her safety contour
+  // the 293 m cruise ship (7.8 m, safety depth 9.8 m) gets the 10 m contour round the 8.6 m shoal as her safety contour
   assert.ok(q.contours.some(c => c.v === 10), 'quai27: 10 m contour');
   assert.ok(q.aids.some(a => a.k === 'BOYCAR'), 'quai27: the cardinal off the pier shoal');
 });
@@ -1351,7 +1484,7 @@ test('PortMiami rebuilt from the ENC matches the old harbour grid in open water 
 
 console.log('IJmuiden and the Zeesluis');
 import { waterOf, navDepthAt } from '../src/scenarios';
-import { LockSim, lockLimits, perMil, type LockDef } from '../src/physics/lock';
+import { LockSim, lockLimits, perMil, type LockDef, vhfAlert } from '../src/physics/lock';
 import { IJMUIDEN_TIDE, tideAt } from '../src/physics/levels';
 import { ZEESLUIS, ijmZoneAt } from '../src/scenes/ijmuiden';
 import { lineForces, passLine, updateWinches } from '../src/physics/mooring';
@@ -1412,7 +1545,7 @@ import { lineForces, passLine, updateWinches } from '../src/physics/mooring';
     assert.equal(new LockSim(ZEESLUIS, z => (z === 'outer' ? 0.9 : -0.4), null).verdict(deep), null);
     assert.ok(lockLimits(ZEESLUIS, 0.9, -0.4).every(l => l.best >= l.now));
   });
-  // a lockage of the Spirit, moved through it: called, in, made fast, levelled, out
+  // a lockage of the 293 m cruise ship, moved through it: called, in, made fast, levelled, out
   const cycle = (def: LockDef, sp = FLEET.spirit, outer = 0.9) => {
     let t = 0;
     const L = new LockSim(def, z => (z === 'outer' ? outer : -0.4), null);
@@ -1430,7 +1563,7 @@ import { lineForces, passLine, updateWinches } from '../src/physics/mooring';
     }
     return { L, sig, eta, peak, min: (tRel - tLev) / 60 };
   };
-  test('levelling 1.3 m with the Spirit in the chamber: 9–22 min, the level falls steadily and ends on the canal\'s; the surge stays under PIANC\'s 1 ‰, fast valves break it', () => {
+  test('levelling 1.3 m with the 293 m cruise ship in the chamber: 9–22 min, the level falls steadily and ends on the canal\'s; the surge stays under PIANC\'s 1 ‰, fast valves break it', () => {
     const c = cycle(ZEESLUIS);
     assert.equal(c.L.phase, 'done', c.L.log.map(m => m.text).join(' / '));
     assert.ok(c.min >= 9 && c.min <= 22, `${c.min.toFixed(1)} min`);
@@ -1442,6 +1575,26 @@ import { lineForces, passLine, updateWinches } from '../src/physics/mooring';
     // the same again is the same
     const c2 = cycle(ZEESLUIS);
     assert.deepEqual(c2.eta, c.eta); assert.deepEqual(c2.L.log, c.L.log);
+  });
+  test('the levelling time the lock master gives, and what the panel counts down, are the time it takes', () => {
+    for (const outer of [0.9, 0.3]) {
+      const c = cycle(ZEESLUIS, FLEET.spirit, outer), said = +/about (\d+) minutes\. Tend/.exec(c.L.log.map(m => m.text).join(' '))![1];
+      assert.ok(Math.abs(said - c.min) <= 1, `said ${said}, took ${c.min.toFixed(1)} min`);
+    }
+  });
+  test('"clear of the lock" is said when her stern is out, not when her middle is', () => {
+    const sp = FLEET.spirit, L = new LockSim(ZEESLUIS, () => -0.4, 'b'), st = makeState(sp, P(L, 272).n, P(L, 272).e, axis, 0);
+    L.from = 'a'; L.phase = 'leaving';
+    Object.assign(st, P(L, L.L + 60)); L.step(0.5, 0, st, sp, 0); assert.equal(L.phase, 'leaving', 'her stern is still inside');
+    Object.assign(st, P(L, L.L + sp.LOA / 2 + 12)); L.step(0.5, 0.5, st, sp, 0); assert.equal(L.phase, 'done');
+    assert.match(L.log.at(-1)!.text, /clear of the lock/);
+  });
+  test('a VHF alert names who speaks once', () => {
+    const c = cycle(ZEESLUIS), ship = FLEET.spirit.name, lock = ZEESLUIS.name;
+    const a = c.L.log.map(m => vhfAlert(m, ship, lock));
+    assert.ok(a.length > 6);
+    for (const t of a) { assert.equal(t.split(lock).length, 2, t); assert.ok(t.split(ship).length <= 2, t); }
+    assert.equal(a[0], `VHF · ${ship}: ${lock}, request a lockage.`);
   });
   test('signals at the sea end through a lockage: red, red and green, green, red', () => {
     assert.deepEqual(cycle(ZEESLUIS).sig, ['red', 'redgreen', 'green', 'red']);
@@ -1458,7 +1611,7 @@ import { lineForces, passLine, updateWinches } from '../src/physics/mooring';
     assert.ok(F1 < -5e3, `far gate shut: ${(F1 / 1e3).toFixed(0)} kN`);
     assert.equal(L.force.F, 0, 'far gate open');
   });
-  test('a shut gate is solid ("lock gate"): the Spirit at 1 kn stops against it; a closing gate stops for a hull in its way', () => {
+  test('a shut gate is solid ("lock gate"): the 293 m cruise ship at 1 kn stops against it; a closing gate stops for a hull in its way', () => {
     const sp = FLEET.spirit; setHull(buildHull(sp.L, sp.B, sp.xg, sp.LOA));
     const w = waterOf(lockIn, () => 0)!, L = w.lock!;
     const p = P(L, -(sp.LOA / 2 - sp.xg) - 15);
@@ -1549,9 +1702,9 @@ console.log('anchors');
       assert.ok(bow[0].mass > 60 && bow[0].mass < 40000, `${sp.id}: anchor ${bow[0].mass.toFixed(0)} kg`);
       assert.ok(bow[0].chain >= 6 * SHACKLE && bow[0].chain <= 14 * SHACKLE, `${sp.id}: chain ${bow[0].chain} m`);
       assert.ok(bow[0].MBL > 20 * bow[0].mass * 9.81, `${sp.id}: the chain is far stronger than the anchor is heavy`);
-      assert.equal(g.length === 3, ['ropax', 'hsc-cat', 'paspaley-pearl', 'superyacht', 'push-convoy'].includes(sp.id), `${sp.id}: stern anchor`);
+      assert.equal(g.length === 3, ['ropax', 'hsc-cat', 'expedition-yacht', 'superyacht', 'push-convoy'].includes(sp.id), `${sp.id}: stern anchor`);
     }
-    const big = anchorGear(FLEET.ulcv)[0], small = anchorGear(FLEET['paspaley-pearl'])[0];
+    const big = anchorGear(FLEET.ulcv)[0], small = anchorGear(FLEET['expedition-yacht'])[0];
     assert.ok(big.mass > 15000 && big.mass < 36000, `ULCV anchor ${big.mass.toFixed(0)} kg`);         // the largest container ships carry about 30 t
     assert.ok(small.mass > 300 && small.mass < 2500, `yacht anchor ${small.mass.toFixed(0)} kg`);
   });
@@ -1799,8 +1952,8 @@ console.log('lines on both sides');
     for (let n = -sp.LOA; n <= sp.LOA; n += 15) bollards.push([n, -half - 1.5], [n, half + 1.5]);
     return { obstacles: [], fenders: [], bollards, depthAt: () => 12, mooringSide: 1 as const };
   };
+  setShip('superyacht'); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
   test('lines can be rigged on port, starboard or both; a side with lines fast cannot be given up', () => {
-    setShip('superyacht'); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
     const rt = new Runtime(ACTIVE, makeState(ACTIVE, 0, 0, 0, 0), idle(ACTIVE.pods.length), calm, slip(ACTIVE));
     assert.equal(rt.lines.length, 6); assert.equal(rt.linesRigged, 1);
     assert.ok(rt.passLine(0), 'starboard head line ashore');
@@ -1818,7 +1971,7 @@ console.log('lines on both sides');
     assert.ok(rt.lines.filter(l => l.fair[1] > 0).every(l => l.state === 'stowed'), 'starboard untouched');
     assert.equal(rt.allLines(0, 'pass'), 6, 'then the six starboard ones');
     assert.equal(rt.allLines(1, 'heave'), 6);
-    assert.ok(rt.lines.filter(l => l.fair[1] > 0).every(l => l.mode === 'heave') && rt.lines.filter(l => l.fair[1] < 0).every(l => l.mode === 'slack'));
+    assert.ok(rt.lines.filter(l => l.fair[1] > 0).every(l => l.mode === 'heave') && rt.lines.filter(l => l.fair[1] < 0).every(l => l.mode === 'auto'), 'sent ashore together, they are taken up');
     assert.equal(rt.allLines(0, 'go'), 12); assert.ok(rt.lines.every(l => l.state === 'stowed'));
   });
   test('centred in a slip: lines from both sides hold her off both walls in a 25 kn beam wind', () => {
@@ -1830,6 +1983,38 @@ console.log('lines on both sides');
     assert.ok(Math.abs(rt.state.e) < 4, `off centre ${rt.state.e.toFixed(1)} m (the walls are 8 m off)`);
     assert.ok(Math.abs(rt.state.e - e2) < 0.5, `still moving: ${(rt.state.e - e2).toFixed(2)} m`);
     assert.ok(rt.lines.every(l => l.state === 'fast'));
+  });
+}
+
+console.log('joystick on noisy sensors');
+{
+  const hold = (id: string, x: number, mode: 'real' | 'ideal') => {
+    setShip(id); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
+    const st = makeState(ACTIVE, 0, 0, 0, 0), cmd: Cmd = { pods: ACTIVE.pods.map(() => ({ alpha: 0, rpm: 0 })), bt: 0 };
+    const rt = new Runtime(ACTIVE, st, cmd, calm, { obstacles: [], fenders: [], bollards: [], depthAt: () => Infinity });
+    rt.sensors.mode = mode; rt.setLever('joy'); rt.joy = { x, y: 0, r: 0 };
+    const far = st.pods.map(p => p.alpha), dir = st.pods.map(() => 0), turns = st.pods.map(() => 0);
+    let signs = 0, last = 0, travel = 0, was = 0;
+    for (let i = 0; i < 100 * 20; i++) {
+      rt.step();
+      st.pods.forEach((p, k) => {                                // a reversal: more than 3° back from the farthest point
+        const d = Math.atan2(Math.sin(p.alpha - far[k]), Math.cos(p.alpha - far[k]));
+        if (Math.sign(d) === dir[k] || (!dir[k] && Math.abs(d) > 3 * DEG)) { dir[k] = Math.sign(d); far[k] = p.alpha; }
+        else if (dir[k] && Math.abs(d) > 3 * DEG) { turns[k]++; dir[k] = Math.sign(d); far[k] = p.alpha; }
+      });
+      travel += Math.abs(cmd.bt - was); was = cmd.bt;
+      const g = Math.sign(cmd.bt); if (g && last && g !== last) signs++; if (g) last = g;
+    }
+    return { turns, signs, travel, v: st.v / KN, psi: st.psi / DEG };
+  };
+  for (const id of ['spirit', 'lady', 'becancour']) test(`${id}: stick hard to starboard for 100 s: the pods do not hunt and the bow thruster never changes side`, () => {
+    const a = hold(id, 1, 'real'), b = hold(id, 1, 'ideal');
+    assert.ok(a.turns.every(n => n <= 2) && a.signs === 0, JSON.stringify(a));
+    assert.ok(Math.abs(a.v - b.v) < 0.1 && Math.abs(a.psi - b.psi) < 1, `moves as with ideal sensors: ${JSON.stringify([a, b])}`);
+  });
+  test('stick centred in auto heading: the thruster is not worked by sensor noise', () => {
+    const a = hold('spirit', 0, 'real');
+    assert.ok(a.travel < 4 && a.signs <= 2 && Math.abs(a.psi) < 0.5, JSON.stringify(a));
   });
 }
 
@@ -1863,6 +2048,59 @@ import { safeStart, startDepthOk } from '../src/scenarios';
   });
 }
 
+
+console.log('every ship, every place: nobody starts aground');
+import { canStart, homeOf } from '../src/scenarios';
+{
+  // water under her from stem to stern, every 2 m (the hull alone: some scenarios start her between pilings)
+  const least = (sc: Scenario, at: { n: number; e: number; psi: number }, sp: typeof SHIP) => {
+    const d = depthAt(sc), c = Math.cos(at.psi * DEG), s = Math.sin(at.psi * DEG); let m = Infinity;
+    for (let x = -sp.LOA / 2; x <= sp.LOA / 2; x += 2) for (const y of [-sp.B / 2, 0, sp.B / 2]) m = Math.min(m, d(at.n + c * x - s * y, at.e + s * x + c * y));
+    return m;
+  };
+  const fleet = Object.values(SHIPS);
+  test(`${SCENARIOS.length} places × ${fleet.length} ships: she floats at the start, or the app takes her to a place where she does`, () => {
+    let here = 0, elsewhere = 0;
+    for (const sc of SCENARIOS) for (const sp of fleet) {
+      const to = canStart(sc, sp) ? sc : homeOf(sp), at = safeStart(to, sp.LOA, sp.B, sp.T);
+      to === sc ? here++ : elsewhere++;
+      assert.ok(at.floats && least(to, at, sp) >= sp.T + 0.2, `${sp.id} for ${sc.id}, at ${to.id}: ${least(to, at, sp).toFixed(1)} m for ${sp.T} m`);
+    }
+    assert.ok(here > 800 && elsewhere > 300, `${here} at the place itself, ${elsewhere} elsewhere`);
+  });
+  test('each scenario\'s own ship starts exactly where the scenario says', () => {
+    for (const sc of SCENARIOS) {
+      const sp = SHIPS[sc.ship ?? 'becancour'], at = safeStart(sc, sp.LOA, sp.B, sp.T);
+      assert.ok(canStart(sc, sp) && at.moved === 0 && at.n === sc.start.n && at.e === sc.start.e, `${sc.id}: ${sp.id} moved ${at.moved}`);
+    }
+  });
+}
+
+console.log('a state that is not a number');
+{
+  const openSea = { obstacles: [], fenders: [], bollards: [], depthAt: () => Infinity };
+  for (const id of ['spirit', 'panamax', 'psv', 'hsc-cat', 'vsp-tug']) test(`${id}: any bad figure puts her back at the start, and she carries on`, () => {
+    const spec = setShip(id); setHull(buildHull(spec.L, spec.B, spec.xg, spec.LOA));
+    const poison: [string, (rt: Runtime) => void][] = [
+      ['u', rt => { rt.state.u = NaN; }], ['n', rt => { rt.state.n = Infinity; }], ['clock', rt => { rt.state.t = NaN; }],
+      ['a pod', rt => { rt.state.pods[0].rpm = NaN; }], ['an order', rt => { rt.cmd.pods[0].rpm = NaN; rt.cmd.pods[0].alpha = NaN; }],
+    ];
+    for (const [what, spoil] of poison) {
+      const st = makeState(spec, 100, -50, 40, 4);
+      const rt = new Runtime(spec, st, { pods: spec.pods.map(() => ({ alpha: 0, rpm: 0.3 })), bt: 0, mode: 'twin' }, { ...calm, windSpeed: 5 }, openSea);
+      for (let i = 0; i < 200; i++) rt.step();
+      const t = rt.state.t;
+      spoil(rt);
+      for (let i = 0; i < 200; i++) rt.step();
+      const s = rt.state, e = rt.sensors.out.est;
+      assert.ok([s.t, s.n, s.e, s.psi, s.u, s.v, s.r, s.pods[0].rpm, e.n, e.u, e.r].every(Number.isFinite), `${what}: ${JSON.stringify(s)}`);
+      assert.ok(rt.alerts.some(a => a.text === 'Simulation reset: invalid state'), `${what}: said so`);
+      assert.ok(Math.hypot(s.n - 100, s.e + 50) < 60, `${what}: near the start, ${s.n.toFixed(0)} ${s.e.toFixed(0)}`);
+      if (what !== 'clock') assert.ok(s.t > t, `${what}: the clock runs on`);
+    }
+  });
+  setShip(SHIP.id); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
+}
 
 import { BridgeSim, airDraftOf } from '../src/physics/bridges';
 import { FTL_BRIDGES } from '../src/scenes/ftlbridges';
@@ -1914,6 +2152,18 @@ console.log('bridges and the tidal stream');
     run(b, 0, s.at - 1, 400); assert.equal(b.state, 'closed');
     run(b, s.at - 1, s.at + 200, 400); assert.notEqual(b.state, 'closed', 'opened on the schedule');
   });
+  test('a bridge is as far off as it is, not as the line it lies on: crossing that line kilometres away raises no alarm', () => {
+    const def = FTL_BRIDGES.find(b => b.id === 'sf-davie')!, b = new BridgeSim(def);
+    assert.ok(b.distance(244, 2100, 14) > 4900, `${b.distance(244, 2100, 14).toFixed(0)} m`);
+    // between its ends nothing has changed: the way along the channel, less her half length
+    assert.ok(Math.abs(b.distance(344, -2933, 14) - (100 - def.width! / 2 - 14)) < 0.5); assert.equal(b.distance(250, -2933, 14), 0);
+    setShip('my90'); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
+    const rt = new Runtime(ACTIVE, makeState(ACTIVE, 330, 2100, 180, 5), { pods: ACTIVE.pods.map(() => ({ alpha: 0, rpm: 0.4 })), bt: 0 }, calm,
+      { obstacles: [], fenders: [], bollards: [], depthAt: () => 30, bridges: [def], bridgeLevel: () => FLORIDA_HW });
+    const said = new Set<string>(); for (let i = 0; i < 20 * 60; i++) { rt.step(); for (const a of rt.alerts) said.add(a.text); }        // they go off the list again
+    assert.ok(rt.state.n < 244, 'she crossed the line'); assert.deepEqual([...said], []);
+    setShip(prev0); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
+  });
   test('a span she is too tall for is a solid she strikes; one she fits under is no obstacle', () => {
     for (const [air, struck] of [[5.3, true], [1.0, false]] as const) {
       setShip('my50'); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
@@ -1940,6 +2190,166 @@ console.log('bridges and the tidal stream');
     assert.ok(ebb.kn > 0.7 && Math.abs(ebb.set - 300) < 1, `ebb ${JSON.stringify(ebb)}`);
     const flood = currentNow(sc, 0.8, 300, 12.42 * 3600 * 3 / 4);
     assert.ok(flood.kn > 0.7 && Math.abs(flood.set - 120) < 1, `flood runs the other way ${JSON.stringify(flood)}`);
+  });
+}
+
+import { byHand } from '../src/physics/mooring';
+import { suits } from '../src/scenarios';
+import { targetFor } from '../src/ui/berthpicker';
+import { ensureScenario } from '../src/scenes/loaders';
+for (const sc of SCENARIOS) if (['my40', 'my50', 'my90'].some(id => suits(sc, SHIPS[id]))) await ensureScenario(sc);
+console.log('small craft at a berth');
+{
+  const boat = (id: string, e0: number, v = 0) => {
+    setShip(id); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
+    const st = makeState(ACTIVE, 0, 0, 0, 0); st.v = v;
+    const e = ACTIVE.B / 2 + e0, bollards = Array.from({ length: 41 }, (_, i) => [-80 + i * 4, e + 0.4] as [number, number]);
+    const rt = new Runtime(ACTIVE, st, { pods: ACTIVE.pods.map(() => ({ alpha: 0, rpm: 0 })), bt: 0 }, calm,
+      { obstacles: [{ poly: [[-200, e], [200, e], [200, e + 50], [-200, e + 50]], k: 6e6, c: 1.5e6, mu: 0.45, unload: 0.04, kind: 'quay' }], fenders: [], bollards, depthAt: () => Infinity, mooringSide: 1 });
+    return { rt, st };
+  };
+  for (const id of ['my40', 'my50', 'gb42', 'my90']) test(`${id}: brought against a quay sideways at 0.5 m/s, she comes off it at less than a third of that`, () => {
+    const { rt, st } = boat(id, 0.1, 0.5);
+    let back = 0, touched = false;
+    for (let i = 0; i < 20 * 20; i++) { rt.step(); touched ||= rt.ci.points.length > 0; back = Math.max(back, -st.v); }
+    assert.ok(touched && back < 0.17 && st.e < 0.2, `touched ${touched}, off at ${back.toFixed(2)} m/s, ${st.e.toFixed(2)} m`);
+  });
+  test('50 ft yacht: her lines are handed over by hand: ashore from 3 m off, not from 12 m; a line sent alone lies slack', () => {
+    const far = boat('my50', 12).rt; let said = ''; far.alert = (m: string) => { said = m; };
+    assert.equal(far.allLines(0, 'pass'), 0); assert.match(said, /^Too far from the dock: come within 8 m of a cleat$/);
+    assert.equal(far.sendLine(0), false); assert.ok(far.lines.every(l => l.state === 'stowed'));
+    const near = boat('my50', 3).rt; assert.ok(near.sendLine(0)); assert.equal(near.lines[0].mode, 'slack');
+    assert.ok(near.allLines(0, 'pass') >= 3); assert.equal(near.lines[1].mode, 'auto'); assert.equal(near.lines[0].mode, 'slack', 'the one ashore already keeps its order');
+  });
+  test('every place for boats: lying at her own berth, she gets her lines ashore', () => {
+    let n = 0;
+    for (const sc of SCENARIOS) for (const id of ['my40', 'my50', 'my90']) {
+      const sp = SHIPS[id]; if (!suits(sc, sp) || !byHand(sp.L)) continue;
+      setShip(id); setHull(buildHull(sp.L, sp.B, sp.xg, sp.LOA));
+      if (sc.berthFace) sc.berth = berthFor(sc, sp.B, 0); else if (sc.pose) { const p = sc.pose(sp); sc.berth = { n: p.n, e: p.e, psi: p.psi }; sc.mooringSide = p.side ?? sc.mooringSide; }
+      const tg = targetFor(sc); if (!tg) continue;
+      const rt = new Runtime(sp, makeState(sp, tg.n, tg.e, tg.psi * DEG, 0), { pods: sp.pods.map(() => ({ alpha: 0, rpm: 0 })), bt: 0 }, calm, { ...harbourOf(sc), mooringSide: (tg.side || sc.mooringSide || 1) as 1 });
+      if (sc.linesBoth) rt.setMooringSide(0);
+      assert.ok(rt.allLines(0, 'pass') >= 2, `${sc.id}, ${id}`); n++;
+    }
+    assert.ok(n >= 40, `${n} berths`);
+  });
+  for (const id of ['my50', 'spirit']) test(`${id}: ALL ASHORE from ${id === 'spirit' ? 10 : 3} m off brings her alongside by itself, and softly`, () => {
+    const { rt, st } = boat(id, id === 'spirit' ? 10 : 3); let v = 0, touch = 0;
+    assert.ok(rt.allLines(0, 'pass') >= 4);
+    for (let i = 0; i < 400 * 20; i++) { rt.step(); if (!touch && rt.ci.points.length) touch = st.v; v = Math.max(v, st.v); }
+    assert.ok(touch > 0 && touch < 0.25 && v < 0.3, `touched at ${touch.toFixed(2)} m/s, at most ${v.toFixed(2)}`);
+    assert.ok(rt.lines.every(l => l.state !== 'parted'));
+  });
+  for (const mode of ['heave', 'auto'] as const) test(`50 ft yacht: ALL ASHORE, then ${mode.toUpperCase()}: the lines turn her at under 60°/min, she swings flat onto the quay at under 120, and no line comes near breaking`, () => {
+    const { rt, st } = boat('my50', 2);
+    assert.ok(rt.allLines(0, 'pass') >= 4, 'lines ashore');
+    for (let i = 0; i < 2 * 20; i++) rt.step();
+    rt.allLines(0, mode);
+    let rot = 0, flat = 0, load = 0, touched = false;
+    for (let i = 0; i < 240 * 20; i++) { rt.step(); touched ||= rt.ci.points.length > 0; if (touched) flat = Math.max(flat, Math.abs(st.r)); else rot = Math.max(rot, Math.abs(st.r)); for (const l of rt.lines) load = Math.max(load, l.T / lineMBL(l)); }
+    assert.ok(rot / DEG * 60 < 60 && flat / DEG * 60 < 120 && load < 0.3, `${(rot / DEG * 60).toFixed(0)}°/min, then ${(flat / DEG * 60).toFixed(0)}°/min, ${(load * 100).toFixed(0)} % of the breaking load`);
+    assert.ok(st.e > 1, `drawn in ${st.e.toFixed(1)} m of 2`);
+  });
+  setShip('becancour'); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
+}
+
+console.log('cruise ships: heel and the azimuth limit');
+{
+  const under = (id: string, kn: number, order: Partial<Cmd>, alpha: (t: number) => number, T: number, each?: (rt: Runtime, t: number) => void) => {
+    setShip(id); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
+    const st = makeState(ACTIVE, 0, 0, 0, kn), rpm = Math.min(1, kn / ACTIVE.vmaxKn); st.pods.forEach(p => (p.rpm = rpm));
+    const cmd: Cmd = { pods: ACTIVE.pods.map(() => ({ alpha: 0, rpm })), bt: 0, ...order };
+    const rt = new Runtime(ACTIVE, st, cmd, calm, { obstacles: [], fenders: [], bollards: [], depthAt: () => Infinity });
+    for (let i = 0; i < T * 20; i++) { cmd.pods.forEach(p => (p.alpha = alpha(i / 20) * DEG)); rt.step(); each?.(rt, i / 20); }
+    return rt;
+  };
+  for (const id of ['spirit', 'lady', 'becancour']) test(`${id}: hard to starboard at full speed she leans out of the turn, 4 to 10°, and settles at less; the deck edge stays dry`, () => {
+    let peak = 0;
+    // pods to port of the bow: the stern goes to port, she turns to starboard and leans to port
+    const rt = under(id, SHIPS[id].vmaxKn, {}, () => 35, 240, r => { if (Math.abs(r.heel) > Math.abs(peak)) peak = r.heel; });
+    assert.ok(Math.sign(peak) === -Math.sign(rt.state.r) && Math.abs(peak) > 4 * DEG && Math.abs(peak) < 10 * DEG, `${(peak / DEG).toFixed(1)}°, turning ${Math.sign(rt.state.r)}`);
+    assert.ok(Math.abs(rt.heel) < 0.6 * Math.abs(peak) && !rt.alerts.some(a => /DECK EDGE|CAPSIZED/.test(a.text)), `steady ${(rt.heel / DEG).toFixed(1)}°`);
+  });
+  test('293 m cruise ship rolls on her own in the 17.7 s of the IMO formula, and her greatest righting arm is near 32°', () => {
+    const r = SPIRIT.roll!, T = 2 * Math.PI * Math.sqrt(1.2) * r.kxx / Math.sqrt(9.81 * r.GM);
+    assert.ok(Math.abs(T - 17.7) < 0.3, `${T.toFixed(1)} s`);
+    const best = Array.from({ length: 53 }, (_, d) => d).reduce((a, d) => (gz(SPIRIT, d * DEG) > gz(SPIRIT, a * DEG) ? d : a), 0);
+    assert.ok(Math.abs(best - 32) <= 3, `${best}°`);
+  });
+  test('azimuth limit: off by default; on, the pods stop at 35° above 12 kn, an astern order is held off, CRASH STOP and low speed free them', () => {
+    const at = (rt: Runtime) => rt.state.pods.map(p => Math.abs(p.alpha) / DEG);
+    assert.equal(AZ_LIMIT_DEFAULT, false);
+    assert.ok(at(under('spirit', 20, {}, () => 60, 15)).every(a => a > 55), 'no limit');
+    const on = under('spirit', 20, { azLimit: true }, () => 60, 15);
+    assert.ok(at(on).every(a => Math.abs(a - 35) < 0.1) && on.status.azLimited.every(Boolean), `${at(on)}`);
+    const astern = under('spirit', 20, { azLimit: true }, t => (t < 2 ? 10 : 175), 15);
+    assert.ok(at(astern).every(a => a < 11) && astern.status.azLimited.every(Boolean), `${at(astern)}`);
+    assert.ok(at(under('spirit', 20, { azLimit: false }, () => 175, 40)).every(a => a > 170), 'CRASH STOP: free');
+    const slow = under('spirit', 10, { azLimit: true }, () => 60, 15);
+    assert.ok(at(slow).every(a => a > 55) && !slow.status.azLimited.some(Boolean), `${at(slow)}`);
+  });
+  setShip('becancour'); setHull(buildHull(ACTIVE.L, ACTIVE.B, ACTIVE.xg, ACTIVE.LOA));
+}
+
+console.log('sea trials table');
+{
+  const text = (spec: SSpec, depth: number) => { setShip(spec.id); return runTrials(spec, depth).rows.map(r => [r.key, `${r.value} · ${r.note ?? ''}`] as const); };
+  for (const id of ['spirit', 'lady']) test(`${id}: every figure in 1.2 times her draught is a number, the steady turn too`, () => {
+    const rows = text(SHIPS[id], 1.2 * SHIPS[id].T);
+    for (const [k, t] of rows) assert.ok(!/NaN|Infinity|undefined/.test(t), `${k}: ${t}`);
+    for (const k of ['dst', 'rot', 'pivot']) assert.ok(/^\d/.test(rows.find(r => r[0] === k)![1]), k);
+  });
+  for (const id of ['spirit', 'panamax', 'hsc-cat']) test(`${id}: with steering that never answers, what was not reached is a dash with the reason`, () => {
+    const s = SHIPS[id], never = 1e-9, dead = { ...s, podSlew: never, pods: s.pods.map(p => ({ ...p,
+      shaft: p.shaft && { ...p.shaft, rudder: p.shaft.rudder && { ...p.shaft.rudder, rate: never } }, jet: p.jet && { ...p.jet, nozzleMax: never } })) } as SSpec;
+    const rows = text(dead, Infinity);
+    for (const [k, t] of rows) assert.ok(!/NaN|Infinity|undefined/.test(t), `${k}: ${t}`);
+    assert.match(rows.find(r => r[0] === 'dst')![1], /^— · no steady turn within \d+ min/);
+  });
+  setShip('becancour');
+}
+
+console.log('fingers on the controls');
+{
+  test('a tap changes nothing, on the handle or off it; a drag starts on the handle, after 6 px, and counts from where it went down', () => {
+    const d = new TouchDrag();
+    assert.equal(d.down(100, 100, 100, 110, 0), false); assert.equal(d.move(103, 104), null);          // 5 px: still a tap
+    assert.deepEqual(d.move(100, 140), [0, 40]); assert.deepEqual(d.move(101, 101), [1, 1]);           // under way: back again counts too
+    d.down(100, 100, 100, 130, 1000); assert.equal(d.move(100, 160), null);                            // 30 px off the handle
+  });
+  test('two quick taps on one spot are a double tap; slow ones, two places, or a drag between are not', () => {
+    const d = new TouchDrag();
+    d.down(50, 50, 0, 0, 0); assert.equal(d.down(55, 50, 0, 0, 250), true); assert.equal(d.down(55, 50, 0, 0, 400), false);
+    d.down(50, 50, 0, 0, 2000); assert.equal(d.down(50, 50, 0, 0, 2400), false);
+    d.down(50, 50, 0, 0, 4000); assert.equal(d.down(90, 50, 0, 0, 4200), false);
+    d.down(50, 50, 50, 50, 6000); d.move(50, 80); assert.equal(d.down(50, 60, 50, 50, 6200), false);
+  });
+}
+
+console.log('numbers as shown');
+{
+  test('bearings are rounded, then wrapped: never 360', () => {
+    assert.deepEqual([359.4, 359.5, 359.96, 360, -0.2, -90, 725].map(pad3), ['359', '000', '000', '000', '000', '270', '005']);
+    assert.deepEqual([359.94, 359.96, -0.04, 7.25, 360.1].map(pad3d), ['359.9', '000.0', '000.0', '007.3', '000.1']);
+  });
+  test('signs: none on a zero, or on what rounds to one', () => {
+    assert.deepEqual([sgn(0), sgn(-0.4), sgn(-0.6), sgn(12), sgn(-0.004, 2), sgn(0.05, 1), sgn(-3.25, 1)], ['0', '0', '−1', '+12', '0.00', '+0.1', '−3.3']);
+    assert.deepEqual([signed(-0.001, '0.00'), signed(-0.31, '0.31'), signed(2, '2.00')], ['0.00', '−0.31', '+2.00']);
+  });
+  test('shares, bearings and speeds, each with its unit', () => {
+    assert.deepEqual([0.214, 0, -0.004, -0.2, 1.4, NaN].map(v => fmtPct(v)), ['21 %', '0 %', '0 %', '−20 %', '140 %', '—']); assert.equal(fmtPct(0.1234, 1), '12.3 %');
+    assert.deepEqual([fmtDeg(7.4), fmtDeg(-90), fmtDeg(359.7)], ['007°', '270°', '000°']);
+    assert.deepEqual([fmtKn(4.1156), fmtKn(-0.2058), fmtKn(-0.01), fmtKn(10.289, 0)], ['8.0 kn', '−0.4 kn', '0.0 kn', '20 kn']);
+  });
+  test('no other file writes a percentage of its own (docs/UI-COPY.md)', () => {
+    const files = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? files(`${d}/${e.name}`) : e.name.endsWith('.ts') ? [`${d}/${e.name}`] : []));
+    const own = [...files('src/ui'), 'src/main.ts', 'src/outcome.ts', 'src/app.ts'].filter(f => !f.endsWith('/fmt.ts')).flatMap(f => readFileSync(f, 'utf8').split('\n').flatMap((l, i) => (/\* 100\)[^`]{0,14}\} ?%(?![;"])/.test(l.replace(/style="[^"]*"/g, '')) ? [`${f}:${i + 1}`] : [])));
+    assert.deepEqual(own, []);
+  });
+  test('power: kW below 1 MW, MW from there', () => {
+    assert.deepEqual([0, 45_400, 999_400, 999_600, 1e6, 17.6e6].map(fmtPower), ['0 kW', '45 kW', '999 kW', '1.0 MW', '1.0 MW', '17.6 MW']);
+    assert.deepEqual([fmtPowerOf(310e3, 620e3), fmtPowerOf(4e5, 49e6)], ['310/620 kW', '0.4/49.0 MW']);
   });
 }
 

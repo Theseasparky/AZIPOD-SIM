@@ -16,7 +16,7 @@ const fenders: Fender[] = B.fenders.map(s => {
   const [n, e] = faceAt(s, FENDER_H);
   return { n, e, nn, ne, width: 4, height: FENDER_H, dRated: 0.72, Rr: 2.4e6, Er: 0, mu: 0.2 };
 });
-const HALF_B = 16.1;                                    // Spirit-class beam / 2
+const HALF_B = 16.1;                                    // the 293 m cruise ship's beam / 2
 const berthPos = faceAt(B.centre, FENDER_H + HALF_B + 0.1);
 const heading = deg(an, ae);                            // bow toward the turning basin, starboard side to
 

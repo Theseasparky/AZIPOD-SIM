@@ -8,6 +8,8 @@ import type { ShipSpec } from '../physics/ship';
 import type { LeverMode, Runtime } from '../physics/runtime';
 import { closingSpeed } from './align';
 import { familyOf } from './families';
+import { jetToLever } from '../physics/units/jet';
+import type { PodCmd } from '../physics/sim';
 import type { Fam } from './types';
 
 /** The berth being made for, as `S.berth.target` holds it: the CG pose that puts her on the berth (heading in degrees). */
@@ -38,13 +40,17 @@ export interface Ctx {
   ukc: number;
   /** The units as the dials show them: actual and ordered azimuth [rad] and rpm (−1..1). */
   units: { alpha: number; rpm: number; cmdAlpha: number; cmdRpm: number; bucket?: number; cmdBucket?: number }[];
-  /** A reverse order the control system is ignoring because the rpm is still too high, per unit. */
+  /** What is ordered along the ship, ahead + or astern − (0 to 1, whatever the console), and that nothing is ordered at all. */
+  order: number; idle: boolean;
+  /** A reverse order the control system holds off, or is taking the rpm off for, per unit. */
   revBlocked: boolean[];
   /** The switchboard is too short for what the pods and thrusters were asked for (not the berthing split). */
   powerLimited: boolean;
   /** Against the berth being made for: metres past it (+) or short (−), off its line (+ to starboard), heading error [rad], range [m]. */
   berth: null | { name: string; id?: string; along: number; off: number; dpsi: number; dist: number };
   quay: QuayRead[];
+  /** Mooring lines she has here, and how many of them are fast. */
+  lines: number; fast: number;
   /** What the engine room says about each unit, for ships with a shaft: STOP, WAITING · SHAFT TOO FAST, REVERSING · CAMSHAFT, STARTING ASTERN… */
   engine: string[];
   /** The DP system, for DP ships: the mode, how far she is off her set point [m], the most any thruster is used (0..1), whether the demand is beyond what the thrusters can give, and the worst single failure the demand would not survive. */
@@ -60,9 +66,19 @@ export interface Ctx {
 /** The way is off her: her speed over ground, or her speed ahead (the IMO crash-stop definition: she may still be sheering or drifting), is under half a knot. */
 export const wayOff = (c: Pick<Ctx, 'sog' | 'u'>) => c.sog < 0.5 * KN || Math.abs(c.u) < 0.5 * KN;
 
+/** What one unit is asked for, whichever way it points (−1..1; a waterjet by its lever, a controllable-pitch propeller by its pitch). */
+function asked(p: ShipSpec['pods'][number], c: PodCmd | undefined) {
+  if (!c) return 0;
+  if (p.shaft?.prop.cpp) return c.pitch ?? 0;
+  return p.jet ? jetToLever(c.bucket ?? 1, c.rpm, p.jet.idle) : c.rpm;
+}
+
 export function guideCtx(rt: Runtime, berth: BerthTarget | null = null, quay: QuayPoint[] = []): Ctx {
   const spec = rt.spec, out = rt.sensors.out, est = out.est, st = rt.state;
   let b: Ctx['berth'] = null;
+  // the joystick, where it has the ship: ahead, then the most of anything
+  const stick = rt.dps ? [rt.dps.joy.x, rt.dps.joy.y, rt.dps.joy.r] : rt.lever === 'joy' && rt.canJoy ? [rt.joy.y, rt.joy.x, rt.joy.r] : null;
+  const each = spec.pods.map((p, i) => asked(p, rt.cmd.pods[i])), turned = (i: number) => (spec.pods[i].kind === 'shaft' || spec.pods[i].jet ? 1 : Math.cos(rt.cmd.pods[i]?.alpha ?? 0));
   if (berth) {
     const bp = berth.psi * DEG, dn = est.n - berth.n, de = est.e - berth.e;
     b = {
@@ -81,7 +97,10 @@ export function guideCtx(rt: Runtime, berth: BerthTarget | null = null, quay: Qu
     wind: out.windTrueSpeed,
     ukc: rt.ukc,
     units: st.pods.map((p, i) => ({ alpha: p.alpha, rpm: p.rpm, cmdAlpha: rt.cmd.pods[i]?.alpha ?? 0, cmdRpm: rt.cmd.pods[i]?.rpm ?? 0, bucket: p.bucket, cmdBucket: rt.cmd.pods[i]?.bucket })),
-    revBlocked: rt.status.revBlocked.slice(),
+    order: stick ? stick[0] : each.reduce((a, x, i) => a + x * turned(i), 0) / each.length,
+    idle: (stick ?? each).every(x => Math.abs(x) < 0.02),
+    lines: rt.lines.length, fast: rt.lines.filter(l => l.state === 'fast').length,
+    revBlocked: rt.status.revBlocked.map((b, i) => b || rt.status.revTaking[i]),
     powerLimited: rt.status.rpmLimit.some((l, i) => l < 0.999 && !rt.status.split[i]),
     berth: b,
     engine: rt.status.msg.slice(),

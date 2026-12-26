@@ -167,7 +167,7 @@ Contra-rotating pod + propeller (CRP), double-ended ferries (Azipods or VSPs at 
 
 ## 4. Ships to add
 
-Sizes span 31 m to 400 m. Particulars marked *open* come from published benchmark data. The rest are **representative** of real classes and must carry an in-app provenance note, the way the current Lady-class and Spirit-class ships do ("modelled on published particulars; hull form, windage … are estimates").
+Sizes span 31 m to 400 m. Particulars marked *open* come from published benchmark data. The rest are **representative** of real classes and must carry an in-app provenance note, the way the current 278 m and 293 m cruise ships do ("modelled on published particulars; hull form, windage … are estimates").
 
 ### 4.1 Benchmark hulls (credibility first)
 
@@ -194,7 +194,7 @@ Benchmark hulls have published captive-test coefficients and free-running trials
 
 | Ship | Particulars | Propulsion | Training value |
 |---|---|---|---|
-| Spirit / Lady / Bécancour (existing) | 135–293 m | 2 × Azipod | Kept bit-for-bit |
+| 293 m and 278 m cruise ships, Bécancour (existing) | 135–293 m | 2 × Azipod | Kept bit-for-bit |
 | Conventional twin-screw cruise | ≈ 260 m | 2 × CPP, twin rudders, 3 BT + 2 ST | Compare with Azipod on the same berth |
 | Ro-Pax ferry | ≈ 200 × 30.5 × 6.4 m | 2 × CPP, 2 flap rudders, 2 BT + 1 ST | Stern-to linkspan berthing, twisting, PMS limits |
 | Fast ferry catamaran | ≈ 70 m, 36 kn | 4 × waterjet | HSC type rating, closing speeds, heel and comfort |

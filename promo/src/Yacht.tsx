@@ -7,14 +7,14 @@ import { CAP_TOP, Cta, Montage, Phone, SAFE_X } from './Reel';
 import { Mix, Soundtrack } from './audio';
 import timing from '../public/vo/timing.json';
 
-// The yachting cut: a 90 m superyacht stern-to in Split, the Paspaley Pearl at anchor. 30 fps, cuts on the beat of
+// The yachting cut: a 90 m superyacht stern-to in Split, the 53.5 m expedition yacht at anchor. 30 fps, cuts on the beat of
 // public/music-yacht.wav (scripts/music.py yacht); the voice-over slots are in scripts/vo.json.
 export const YACHT_TOTAL = 690;
 const SHOTS = [
   { clip: 'y02-anchor', from: 90, len: 60, kicker: 'MED MOOR', lines: [{ text: 'Both anchors' }, { text: 'down.', accent: 'down.' }] },
   { clip: 'y04-top', from: 150, len: 90, kicker: 'STERN-TO', lines: [{ text: 'Back her' }, { text: 'onto the quay.', accent: 'onto the quay.' }] },
   { clip: 'y06-night', from: 240, len: 60, kicker: 'SPLIT, CROATIA', lines: [{ text: 'Real harbour.' }, { text: 'Day or night.', accent: 'Day or night.' }] },
-  { clip: 'y05-pearl', from: 300, len: 60, kicker: '53.5 M EXPEDITION YACHT', lines: [{ text: 'Paspaley' }, { text: 'Pearl', accent: 'Pearl' }] },
+  { clip: 'y05-pearl', from: 300, len: 60, kicker: '53.5 M · TWIN PODS', lines: [{ text: 'Expedition' }, { text: 'yacht.', accent: 'yacht.' }] },
   { clip: 'y07-pearl-day', from: 360, len: 60, kicker: 'TWIN SCREWS', lines: [{ text: 'Wind on' }, { text: 'the beam.', accent: 'the beam.' }] },
 ];
 const UI_FROM = 420, CTA_FROM = 510;

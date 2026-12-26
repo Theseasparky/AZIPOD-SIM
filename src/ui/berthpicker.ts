@@ -1,4 +1,4 @@
-// Berth picker (menu → Berth): make for any berth of the scenario, either side to, and see what it is fitted
+// Berth picker (menu → Settings → Realism and assists): make for any berth of the scenario, either side to, and see what it is fitted
 // with. The pick holds for the scenario until another is chosen; RESET keeps it.
 import { S } from './state';
 import { SHIP, SHIPS } from '../physics/ship';
@@ -50,8 +50,10 @@ export function renderBerthPicker() {
   if (!bs.length) return;
   const cur = S.berth.pick?.sc === sc.id ? S.berth.pick.id : '';
   const own = sc.berth ? `<option value="">The scenario's berth${S.berth.target && !cur ? ` · ${S.berth.target.name}` : ''}</option>` : '<option value="">None</option>';
+  // a place's own ship may stand further past the ends of its face than the rule for picking a berth allows: she fits there, as the first line of the list
+  const here = SHIP.id === (sc.ship ?? 'becancour') ? refBerth(sc, SHIP) : undefined;
   sel.innerHTML = own + bs.map(b => {
-    const why = berthFits(b, SHIP);
+    const no = berthFits(b, SHIP), why = no && b === here ? 'the scenario’s berth' : no;
     return `<option value="${b.id}"${why ? ' disabled' : ''}${b.id === cur ? ' selected' : ''}>${b.name} · ${b.len.toFixed(0)} m · ${b.depth.toFixed(1)} m${why ? ` · ${why}` : ''}</option>`;
   }).join('');
   sel.value = cur;

@@ -27,6 +27,7 @@ function foamTexture() {
 export class Wake {
   mesh: THREE.InstancedMesh;
   tint = uniform(new THREE.Color(1, 1, 1));
+  readonly foam = foamTexture();
   private max: number;
   private alpha: THREE.InstancedBufferAttribute;
   private P: Float32Array;      // n, e, vn, ve, age, life, s0, s1, a0, rot
@@ -41,7 +42,7 @@ export class Wake {
     this.alpha = new THREE.InstancedBufferAttribute(new Float32Array(max), 1);
     this.alpha.setUsage(THREE.DynamicDrawUsage);
     const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
-    const tex = texture(foamTexture());
+    const tex = texture(this.foam);
     mat.colorNode = this.tint;
     mat.opacityNode = tex.a.mul(instancedBufferAttribute(this.alpha));
     this.mesh = new THREE.InstancedMesh(geo, mat, max);

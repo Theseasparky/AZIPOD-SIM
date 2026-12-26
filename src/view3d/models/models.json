@@ -202,8 +202,8 @@
   "ships": [
    "kvlcc2",
    "kvlcc2-ballast",
-   "cb-baltic",
-   "cb-baltic-ballast"
+   "tanker-38k",
+   "tanker-38k-ballast"
   ],
   "zones": {
    "lifeboat": [
@@ -342,12 +342,12 @@
    "draught": 6.15
   }
  },
- "paspaley": {
+ "expedition": {
   "ships": [
-   "paspaley-pearl"
+   "expedition-yacht"
   ],
   "credit": {
-   "title": "Paspaley Pearl",
+   "title": "Expedition yacht",
    "author": "VOLARtech",
    "license": "supplied",
    "url": ""

@@ -47,7 +47,7 @@ An audit of the simulator's ship physics, every propulsion system, every ship's 
   - Sea trials of the Azipod cruise ship *Elation* gave 2.4 L (TransNav, "Stopping of Ships Equipped with Azipods").
 - **Pivot point in a steady turn:**
   - Published values are 0.12–0.25 L from the bow (closer for full hulls), with about 1/3 L as the seaman's rule of thumb. A full-scale Panamax trial measured 0.17 L.
-  - Most ships here fall at 0.07–0.24 L. The fullest ones (Lady-class, LNG carrier, the VLCC in ballast) sit at or just ahead of the bow end of that range in hard-over turns.
+  - Most ships here fall at 0.07–0.24 L. The fullest ones (the 278 m cruise ship, LNG carrier, the VLCC in ballast) sit at or just ahead of the bow end of that range in hard-over turns.
   - The pivot point is not a setting: it comes out of the dynamics as the point with no sideways velocity, x = −v/r.
 - **Propeller-to-rudder spacing and propeller immersion:** within normal practice for the other ships after the fixes below.
 
@@ -65,61 +65,67 @@ An audit of the simulator's ship physics, every propulsion system, every ship's 
 | Trials: rpm-reversal crash stop | Run for units that cannot reverse, giving a meaningless distance and a "NaN" time | "Not applicable": the units turn to go astern | ASD and rotor tugs, the PSV and Voith Schneider units have no astern rpm. |
 | Trials: turn on the spot | "0°/min" for ships without a bow thruster | A thrust couple from the units themselves | Tugs and the icebreaker turn on their own units. |
 | Trials: IMO grading | Every ship graded | Graded only where MSC.137(76) applies: ships of 100 m and over, plus all gas carriers and chemical tankers. Shorter ships still show the figures, with the limit as a note | Tugs and yachts were shown as "failing" a standard that does not cover them. |
-| Ship sheet | Every Azipod ship described as "7.5°/s, 60 s reversal" | That ship's own azimuth rate and reversal time | Paspaley Pearl's smaller pods slew at 10°/s and reverse in 30 s. |
+| Ship sheet | Every Azipod ship described as "7.5°/s, 60 s reversal" | That ship's own azimuth rate and reversal time | The expedition yacht's smaller pods slew at 10°/s and reverse in 30 s. |
 | 2D chart, waterjets | Jet symbol rotated with the nozzle, so the wash showed on the wrong side | Drawn along the jet's thrust axis | A waterjet pushes against its jet. |
 | 2D chart, Z-drives | Drawn with the propeller ahead, like a pulling Azipod | Propeller behind the leg | Tug Z-drives push. |
 | 3D propellers | Every pod at 140 rpm; spin direction taken from the unit's place in the list | Shaft speed from a typical blade-tip speed (about 130 rpm on a 6 m pod, 420 rpm on a 2 m pod); outward-turning by which side the unit is on | Small pods turn much faster than big ones. The list order happened to give the right directions for today's ships, but a new ship could have got them wrong. |
 
 The regression baseline for the original Azipod ships was re-recorded. The bow-thruster correction is the only change to them: with the old curve put back, all records match exactly. The baseline now also covers every scenario.
 
-### Follow-up: joystick and straight running (Paspaley Pearl)
+### Follow-up: joystick and straight running (expedition yacht)
 
-Reported: on the Paspaley Pearl the joystick seemed to work backwards, and she would not hold a straight course.
+Reported: on the expedition yacht the joystick seemed to work backwards, and she would not hold a straight course.
 
 | What | Was | Now | Why |
 | --- | --- | --- | --- |
 | Joystick sideways under way | Stick to starboard at 4 kn swung the yacht's bow to port at 37°/min, so she seemed to go the wrong way. Every sign in the allocator was right; the big ships swung 0–4°/min | 4°/min or less on every joystick ship, up to 8 kn | Drifting sideways while making way gives a hull turning moment (the Munk moment). Here it was about 390 kN·m, more than the yacht's 45 kN bow thruster can balance at that speed. The allocator commanded thrust as if it could, so the moment won. Two changes, both part of auto heading (HDG HOLD), which is now on whenever the joystick is selected. With it switched off the joystick is a plain force order, as in the manual joystick mode of real systems, and she swings as before. First, with the twist centred the gyro stops any swing, then gently keeps the heading she settled on. The rate gain scales with her length so the slow pods of a big ship don't hunt, and the heading term is kept soft because the bow thruster takes seconds to spin up. Second, the sideways order is cut back until the bow thruster can still balance it, so heading comes before sway. In the PortMiami channel at nearly 5 kn, with 13 kn of wind on the quarter, a full sideways stick now moves her about 1.3° off heading in 30 s (it was 19°/min). Twisting the stick still turns her, and POS HOLD works as before. HDG HOLD was a slow heading controller (0.06 rad/s, with weak rate damping); it is now this auto heading. The gains are chosen and tested here, not taken from any maker. |
 | Pod dials | No centre detent: a pixel off dead ahead was 1° of pod angle, about 9°/min of swing on the yacht against 2°/min on a cruise ship | Snaps to dead ahead within 3° | You could never put the pods back exactly straight. |
-| Paspaley Pearl pod alignment | Starboard pod mis-set by 0.3°, as on the big ships | Zeroed | On a 47 m hull that small error swung her 2.6°/min with the pods centred, which the centre detent would have made impossible to trim out. |
+| Expedition yacht: pod alignment | Starboard pod mis-set by 0.3°, as on the big ships | Zeroed | On a 47 m hull that small error swung her 2.6°/min with the pods centred, which the centre detent would have made impossible to trim out. |
 | Joystick on ships without a bow thruster | Allowed by the physics (the tugs' tray never offers it), and gave NaN | Not offered | The allocator divides by the bow thruster's lever arm. |
 
 ## Fleet trials after the audit
 
-Deep, calm water, from full speed. Turning at hard over (35°; 45° for the Voith tractor), crash stop full astern (pods swung outward on pod ships).
+Deep, calm water, from full speed. Turning at hard over (35°; 45° for the Voith tractor), crash stop full astern (pods swung outward on pod ships). Written by `npm run fleet-table` from the ships and the trials as they are now; `npm test` fails if they no longer agree. The boats of 40 to 90 ft are far outside what the IMO criteria are for: their figures are here so a change in them is seen.
 
+<!-- fleet: npm run fleet-table -->
 | Ship | L (m) | Speed | Advance | Tactical diam. | 10/10 1st overshoot | Crash stop (track reach) | Pivot point (from bow) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| MV Bécancour | 130 | 16.6 kn | 2.85 L | 3.52 L | 1.9° | 2.56 L | 0.11 L |
-| Lady-class 278 m | 250 | 22.4 kn | 2.24 L | 2.22 L | 2.6° | 2.24 L | 0.05 L (pivot) |
-| Spirit-class 293 m | 260.6 | 23.6 kn | 2.63 L | 3.38 L | 1.5° | 2.15 L | 0.12 L |
-| VLCC · KVLCC2 hull | 320 | 15.8 kn | 3.60 L | 3.71 L | 5.8° | 14.37 L | 0.11 L |
-| VLCC · KVLCC2 hull, ballast | 320 | 17.2 kn | 3.81 L | 4.32 L | 2.1° | 13.20 L | −0.03 L |
-| Container 3600 TEU · KCS hull | 230 | 25.0 kn | 3.62 L | 4.07 L | 3.6° | 12.45 L | 0.17 L |
-| Panamax bulk carrier | 222 | 15.7 kn | 4.01 L | 4.47 L | 3.5° | 16.08 L | 0.14 L |
-| Container 24 000 TEU | 383 | 22.8 kn | 3.81 L | 4.37 L | 3.0° | 14.80 L | 0.13 L |
-| LNG carrier 174 000 m³ | 285 | 18.6 kn | 3.27 L | 3.56 L | 2.9° | 14.66 L | 0.07 L |
+| MV Bécancour | 130 | 16.6 kn | 2.86 L | 3.54 L | 1.9° | 2.79 L | 0.11 L |
+| Cruise ship 278 m · twin Azipod | 250 | 22.4 kn | 2.25 L | 2.24 L | 2.6° | 2.44 L | 0.04 L |
+| Cruise ship 293 m · twin Azipod | 260.6 | 23.6 kn | 2.64 L | 3.40 L | 1.5° | 2.35 L | 0.12 L |
+| VLCC · KVLCC2 hull | 320 | 15.4 kn | 3.44 L | 3.56 L | 5.5° | 10.37 L | 0.11 L |
+| VLCC · KVLCC2 hull, ballast | 320 | 17.2 kn | 3.31 L | 3.64 L | 2.4° | 9.90 L | 0.23 L |
+| Container 3600 TEU · KCS hull | 230 | 25.0 kn | 3.62 L | 4.07 L | 3.6° | 9.24 L | 0.17 L |
+| Panamax bulk carrier | 222 | 15.7 kn | 4.01 L | 4.47 L | 3.5° | 11.64 L | 0.14 L |
+| Container 24 000 TEU | 383 | 22.8 kn | 3.81 L | 4.37 L | 3.0° | 11.21 L | 0.13 L |
+| LNG carrier 174 000 m³ · twin skeg | 285 | 18.6 kn | 3.27 L | 3.56 L | 2.9° | 11.21 L | 0.07 L |
 | Ro-Pax ferry · twin CPP | 186 | 23.6 kn | 2.77 L | 3.09 L | 2.8° | 2.89 L | 0.11 L |
 | Cruise ship · twin screw | 233 | 21.5 kn | 3.03 L | 3.36 L | 2.9° | 4.58 L | 0.11 L |
-| ASD tug | 29 | 13.8 kn | 2.33 L | 1.72 L | 6.6° | 1.45 L | 0.10 L |
-| Voith tractor tug | 29.5 | 11.8 kn | 7.67 L | 14.64 L | 0.6° | 1.00 L | 0.93 L |
-| Rotor tug | 30 | 13.4 kn | 2.37 L | 2.29 L | 4.6° | 1.39 L | 0.29 L |
-| Fast ferry (nozzles 30°) | 63 | 36.9 kn | 4.20 L | 5.17 L | 2.4° | 1.89 L | – |
-| Platform supply vessel | 81 | 13.7 kn | 2.48 L | 2.51 L | 5.1° | 2.95 L | 0.21 L |
-| Anchor-handling tug supply | 72 | 16.3 kn | 2.33 L | 2.22 L | 7.1° | 2.54 L | 0.14 L |
-| Icebreaker · 3 Azipods | 96 | 16.7 kn | 2.32 L | 2.42 L | 4.1° | 1.76 L | 0.17 L |
-| Push convoy | 190 | 7.0 kn | 1.49 L | 1.49 L | 2.8° | 1.35 L | 0.69 L (transfer) |
-| Frigate · DTMB 5415 hull | 142 | 28.8 kn | 1.97 L | 2.20 L | 6.0° | 2.28 L | 0.96 L (transfer) |
-| Superyacht | 80 | 20.4 kn | 2.57 L | 2.60 L | 4.7° | 4.29 L | 0.17 L |
-| Bulk carrier · rotor sails | 222 | 15.7 kn | 4.01 L | 4.47 L | 3.5° | 16.08 L | 0.14 L |
-| Paspaley Pearl | 47 | 12.6 kn | 2.41 L | 2.73 L | 2.9° | 1.89 L | 0.18 L |
-| CB Baltic, laden | 177.4 | 13.5 kn | 3.63 L | 3.80 L | 3.4° | 8.84 L | 0.11 L |
-| CB Baltic, ballast | 177.4 | 13.9 kn | 3.51 L | 3.49 L | 3.2° | 5.72 L | 0.08 L |
+| ASD tug 32 m · 80 t | 29 | 13.8 kn | 2.33 L | 1.72 L | 6.6° | 1.45 L | 0.10 L |
+| Voith tractor tug 31 m · 70 t | 29.5 | 11.8 kn | 2.59 L | 3.40 L | 3.5° | 1.00 L | 0.65 L |
+| Rotor tug 32 m · 80 t | 30 | 13.4 kn | 2.37 L | 2.29 L | 4.6° | 1.40 L | 0.29 L |
+| Fast ferry 70 m · 36 kn | 63 | 36.9 kn | 4.20 L | 5.17 L | 2.4° | 1.89 L | – |
+| Platform supply vessel 88 m · DP2 | 81 | 13.7 kn | 2.48 L | 2.51 L | 5.1° | 3.00 L | 0.21 L |
+| Anchor-handling tug supply 80 m · DP2 | 72 | 16.3 kn | 2.33 L | 2.22 L | 7.1° | 2.54 L | 0.14 L |
+| Icebreaker 110 m · 3 Azipods | 96 | 16.7 kn | 2.32 L | 2.42 L | 4.1° | 1.77 L | 0.17 L |
+| Push convoy · 4 barges, 193 m | 190 | 7.0 kn | 2.07 L | 1.49 L | 2.8° | 1.35 L | 0.36 L |
+| Frigate · DTMB 5415 hull | 142 | 28.8 kn | 1.97 L | 2.20 L | 6.0° | 2.28 L | 0.33 L |
+| Superyacht 90 m · twin screw | 80 | 20.4 kn | 2.57 L | 2.60 L | 4.7° | 4.29 L | 0.17 L |
+| Bulk carrier · 4 rotor sails | 222 | 15.7 kn | 4.01 L | 4.47 L | 3.5° | 11.64 L | 0.14 L |
+| Expedition yacht 53.5 m · twin pods | 47 | 12.6 kn | 2.40 L | 2.72 L | 3.1° | 2.41 L | 0.18 L |
+| Tanker 38 000 dwt · CPP | 177.43 | 13.5 kn | 3.63 L | 3.80 L | 3.4° | 8.84 L | 0.11 L |
+| Tanker 38 000 dwt · CPP, ballast | 177.43 | 13.9 kn | 3.51 L | 3.49 L | 3.2° | 5.72 L | 0.08 L |
+| Motor yacht 40 ft · twin shaft | 10.6 | 20.8 kn | 3.71 L | 2.25 L | 24.6° | 6.30 L | 0.14 L |
+| Motor yacht 50 ft · twin shaft | 13.2 | 22.7 kn | 3.53 L | 2.18 L | 21.8° | 6.36 L | 0.15 L |
+| Motor yacht 90 ft · twin shaft | 23.5 | 29.2 kn | 3.32 L | 2.41 L | 17.2° | 6.90 L | 0.18 L |
+| Trawler 42 ft · twin shaft | 11.6 | 18.7 kn | 3.79 L | 2.08 L | 28.9° | 7.25 L | 0.13 L |
+<!-- /fleet -->
 
 IMO MSC.137(76) limits, where they apply: advance < 4.5 L, tactical diameter < 5 L, 10/10 first overshoot 10–20° depending on L/V, crash stop < 15 L.
 
-### CB Baltic against her own papers
+### The 38 000 dwt tanker against the papers she is set up from
 
-She is set up from her pilot card, wheelhouse poster, particulars and loading computer, corrected where her officers say the papers are wrong.
+She is set up from one real ship's pilot card, wheelhouse poster, particulars and loading computer, corrected where that ship's officers say the papers are wrong.
 
 | | Her papers | Her officers | Simulator |
 | --- | --- | --- | --- |
@@ -193,18 +199,18 @@ Fn 0.28 set is used at all speeds, so the frigate at 29 kn has weaker nonlinear 
 tactical diameter 2.20 L (was 2.48), 10/10 zig-zag overshoot 6.0° (was 4.5°), 20/20 first overshoot 20.9°; the 5415's
 published free-running manoeuvres were not available to check against.
 
-**Lady-class (Azipod), fourth ship moved, hull only.** Kim, Yoon, Kim & Son (2013), J. Soc. Nav. Archit. Korea 50(6),
+**278 m cruise ship (Azipod), fourth ship moved, hull only.** Kim, Yoon, Kim & Son (2013), J. Soc. Nav. Archit. Korea 50(6),
 Table 4: captive tests of a 243 × 36 × 8.3 m twin-pod cruise ship (KRISO, 1:52, 8 kn; drift to 20°, circular motion to
 r′ 1.0, pure yaw to r′ 2.2). Read from the page images; the paper non-dimensionalises with ½ρL²U², so the table values
 times L/T give the MMG form. Its hull model has |v|v and |r|r damping in place of cubics (new optional terms in
 `MmgHull`), and its own cross-flow coefficients from crabbing and still-turn tests (C_D0 0.695, C_rY 1.134, C_rN 1.316)
-are used in the unified low-speed hull. The data are applied to the Lady-class hull as a scaled model (L/B 6.6 against
+are used in the unified low-speed hull. The data are applied to the 278 m cruise ship's hull as a scaled model (L/B 6.6 against
 6.75, B/T 4.7 against 4.3). The pod model (thrust, strut force, hull–pod interaction) is still the simulator's own:
 the paper's pod model has its own constants (t, κ, ε, a_H, x_H; K_T with pod angle) that are not yet built in, and
 its Table 2 pod open-water coefficients could not be read from the page. Result in deep water: advance 2.24 L and
 tactical diameter 2.22 L at 35° (were 2.82 and 3.47); the paper's free-running model at 16 kn: 2.25 L and 2.20 L.
 The 10/10 zig-zag overshoot is 2.6°/3.5° against the model's 5.0°/7.25°: the ship checks yaw too readily, probably
-the pod model's. Golden: only the 30 Lady records changed (`npm run golden` was re-recorded once for this).
+the pod model's. Golden: only the 30 records of this ship changed (`npm run golden` was re-recorded once for this).
 
 **Looked for and not usable (so these ships stay estimated).** KCS: the open papers found give only linear derivatives
 from FORCE/SIMMAN 2014 captive tests (Khan et al. 2022, J. Marit. Res. 19(3), Table 5: Y′v, N′v, Y′v̇, N′v̇, N′δ, Y′δ),
@@ -237,6 +243,34 @@ These were looked into but could not be settled from published data. They are li
 
   The physics keeps the type-correct position; better-matched 3D models would close the gap.
 - **No public trial data** was found for most of these specific ship types (Panamax and VLCC crash stops, tug and yacht turning circles). Their values are typical of their classes, not one ship's measured data, as each ship's notes say.
+
+## The forecast against the simulation
+
+The forecast line runs the same model as the simulation, in larger steps. `scripts/forecast.test.ts` holds one against the other for all 29 ships, with the job the app itself sends (`src/forecast.ts`). Four faults it now guards against, each measured before and after:
+
+| Fault | Example | Was out by | Now |
+| --- | --- | --- | --- |
+| The stern thruster's order was left out | Ro-pax, both thrusters full to one side, 60 s | 5.3 m, 8.9° | 0.2 m, 0.2° |
+| Shafts were stepped too coarsely for small craft, and their rpm swung to and fro | Superyacht at a steady 40 % of full speed, 60 s | 228 m (she makes 271 m) | under 0.1 m |
+| Squat was ignored, and one depth used all along the track | Cruise ship 293 m in 1.2 draughts of water, turning for 180 s | 43.9 m, 7.3° | 0.5 m, 0.1° |
+| Boats lying in their berths were not in it | A yacht drifting onto a moored neighbour | no warning | called 16 to 20 s ahead |
+
+What it still does not know: other ships under way (the AIS list warns of those), gusts to come, and what a DP computer or the joystick's heading hold will order next. It holds the levers as they stand.
+
+## Where the figures come from
+
+The ships in the simulator carry plain descriptions, not names: nobody at the lines or yards named here has approved or
+checked them. Three are modelled on the published particulars of a real ship. This is the only place that says which, so
+the figures can be checked.
+
+| In the simulator | Published particulars of | Where (read 2026-12-24) | What it gives |
+| --- | --- | --- | --- |
+| Cruise ship 293 m | Carnival Spirit (2001) | [Skipsrevyen, *M/S Carnival Spirit*](https://batomtaler.skipsrevyen.no/2001-ms-carnival-spirit/m/s-carnival-spirit/1728196) | 292.50 m overall, 260.60 m between perpendiculars, 32.20 m beam, 7.80 m draught, 85,700 GT, 2 × 17.6 MW Azipods, 3 × 1.91 MW bow thrusters, 22 kn service |
+| Cruise ship 278 m | Valiant Lady (2021) | [Ship Technology, *Valiant Lady Cruise Ship*](https://www.ship-technology.com/projects/valiant-lady-cruise-ship/) | 278 m, 38 m wide, 110,000 GT, two Azipod XO units of 32 MW together. The 8.05 m draught was not on that page |
+| Expedition yacht 53.5 m | Paspaley Pearl (2021) | [YachtCharterFleet, *Paspaley Pearl*](https://www.yachtcharterfleet.com/luxury-charter-yacht-57540/paspaley-pearl.htm) | 53.5 m, 11.2 m beam, 3.4 m draught. No source was found for her two pods |
+
+Everything else about them is estimated, and none has been checked against a real pilot card or sea trials. The
+38 000 dwt tanker is set up from one real ship's own papers, which are not published; that ship is not named.
 
 ## Sources
 

@@ -3,7 +3,7 @@
 import type { Card, Content, Exercise, Procedure } from '../types';
 
 /** The twin-pod ships with a bow thruster (the icebreaker has three pods and none). */
-const TWIN = ['becancour', 'lady', 'spirit', 'paspaley-pearl'];
+const TWIN = ['becancour', 'lady', 'spirit', 'expedition-yacht'];
 
 const CARDS: Card[] = [
   {
@@ -31,12 +31,12 @@ const CARDS: Card[] = [
   {
     id: 'pod-reverse-order', track: 'azipod', fam: ['pod'], review: 'draft',
     title: 'Take the rpm off before you order astern',
-    brief: 'A reverse order is ignored above {rev} % rpm. Bring the rpm down first, then order astern.',
-    why: 'Above that speed the controller treats an opposite-direction order as a mistake and leaves the pod as it is.',
+    brief: 'Above {rev} % rpm a reverse order is held off at first. Bring the rpm down yourself, then order astern.',
+    why: 'Above that speed the controller treats an opposite-direction order as a mistake: it leaves the pod as it is for a moment, then takes the rpm off.',
     real: [
       { text: 'When the pod speed is over 50 rpm (of a 180 rpm maximum), an order in the opposite sense is taken by the computer as a mistake and the unit does not change the pod speed or direction of pull. If the order is not changed within a short, adjustable delay, the rpm is set to zero without any alarm. The handler must bring the rpm under 50 before ordering astern.', src: ['striga-impa'], conf: 'published' },
     ],
-    sim: 'Here the pod holds its rpm and the dial reads REV BLOCKED until the rpm is below {rev} %. The model does not go on to set the rpm to zero.',
+    sim: 'Here the pod holds its rpm for {revDelay} s (REV BLOCKED), then the rpm is taken off (TAKING RPM OFF), and below {rev} % she goes astern. The source gives no figure for the delay; {revDelay} s is this simulator\'s choice.',
     tip: { when: 'rev-blocked', hold: 1, cool: 45, prio: 3 },
   },
   {
@@ -96,7 +96,7 @@ const CARDS: Card[] = [
     real: [
       { text: 'The ship\'s electrical power is not sufficient to supply both the pods and the bow thrusters operating all together at full power, so the handler has to remember that the pods\' whole power is not available while the thrusters run at maximum.', src: ['striga-impa'], conf: 'published' },
     ],
-    sim: 'She has {avail} MW on the switchboard for pods and thrusters together. The dials read PWR LIMIT when it runs short.',
+    sim: 'She has {avail} MW on the switchboard for pods and thrusters together. The dials read PWR LIMIT when it runs short, and when a pod reaches its own rated power: at full rpm with little way on, or turned round against the way.',
     tip: { when: 'power-limited', hold: 3, cool: 90, prio: 2 },
   },
   {
@@ -149,15 +149,15 @@ const PROCEDURES: Procedure[] = [
       { text: 'A manual stop wanders: small asymmetries in pod angle or timing give a large deviation from a straight track.', src: ['nowicki-2014'], conf: 'measured' },
     ],
     sim: 'In this model the 180° turn is the shortest of the stops that use the pods\' power, and the pods take {slew180} s to swing round.',
-    proof: 'pod-stop-turn-round',
+    measures: 'stop', proof: 'pod-stop-turn-round',
   },
   {
     id: 'pod-stop-reverse', track: 'azipod', fam: ['pod'], ships: TWIN, review: 'draft', minKn: 4,
     title: 'Crash stop: reverse the propellers',
-    brief: 'Stop by reversing both propellers once the rpm is below {rev} %: above it a reverse order is ignored.',
+    brief: 'Stop by reversing both propellers once the rpm is below {rev} %: above it a reverse order is held off at first.',
     steps: [
       { id: 'note', text: 'Note your heading and check the water ahead. Model tests of a twin-pod ship needed {pub.swing180} to {pub.reverse} ship lengths.', check: 'ack' },
-      { id: 'down', text: 'Bring both rpm down below {rev} %: the controller ignores a reverse order above it.', check: 'rpm-below-limit' },
+      { id: 'down', text: 'Bring both rpm down below {rev} %: the controller holds off a reverse order above it.', check: 'rpm-below-limit' },
       { id: 'astern', text: 'Then order full astern, up to {astern} % of the ahead maximum.', check: 'astern-ordered' },
       { id: 'straight', text: 'Watch your heading and trim the pods to keep her straight until she stops.', check: 'stopped' },
       { id: 'clear', text: 'Stopped: rpm to zero.', check: 'pods-idle' },
@@ -166,8 +166,8 @@ const PROCEDURES: Procedure[] = [
       { text: 'When the pod speed is over 50 rpm (of a 180 rpm maximum), an order in the opposite sense is treated as a mistake and the pod keeps its speed and direction of pull. The handler must bring the rpm under 50 before ordering astern.', src: ['striga-impa'], conf: 'published' },
       { text: 'Reversing the propellers (astern rpm as ahead) took {pub.reverse} L from about 12 kn in the model tests, against {pub.swing180} L for turning the pods round. Reversing the electric drive takes about 60 s.', src: ['nowicki-2014'], conf: 'measured' },
     ],
-    sim: 'Ordered at once from speed, an astern order is ignored here and she runs on. Staged as above she stops, in more ship lengths than by the 180° turn.',
-    proof: 'pod-stop-reverse',
+    sim: 'Ordered at once from speed, an astern order is held off for {revDelay} s here before the rpm comes off, and she runs a little further. Staged as above she stops, in more ship lengths than by the 180° turn.',
+    measures: 'stop', proof: 'pod-stop-reverse',
   },
 ];
 
@@ -175,7 +175,7 @@ const EXERCISES: Exercise[] = [
   {
     id: 'ex-pod-stop', track: 'azipod', fam: ['pod'], review: 'draft',
     title: 'Crash stop from speed',
-    brief: 'Take the way off a Spirit-class ship in open water by any method, and compare it with the model tests.',
+    brief: 'Take the way off a big Azipod cruise ship in open water by any method, and compare it with the model tests.',
     scenario: 'trials', ship: 'spirit', kn: 12, begin: 'order', end: 'stopped', limit: 600,
     objectives: ['Stop her from speed in open water, by any method.', 'Keep her as straight as you can.'],
     metrics: ['reach', 'time', 'heading', 'offtrack'],
@@ -184,7 +184,7 @@ const EXERCISES: Exercise[] = [
   {
     id: 'ex-pod-alongside', track: 'azipod', fam: ['pod'], review: 'draft',
     title: 'Alongside at Quai 27',
-    brief: 'Bring a Spirit-class ship alongside the main quay in the wind, and land her gently.',
+    brief: 'Bring a big Azipod cruise ship alongside the main quay in the wind, and land her gently.',
     scenario: 'quai27', ship: 'spirit', begin: 'start', end: 'landed', limit: 1500,
     objectives: ['Lie her alongside on the berth mark.', 'Keep both ends under the closing-speed guideline.', 'Land gently on the fenders.'],
     metrics: ['landing', 'fender', 'closing', 'time'],

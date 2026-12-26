@@ -2,6 +2,7 @@
 // lights at each end, the levels outside, in the chamber and inside, how long the levelling has to go, the
 // surge on the ship in kN and per mil of her weight (PIANC's 1 ‰), the gates and what the lock master said.
 import { S } from './state';
+import { fmtPct } from './fmt';
 import { SHIP } from '../physics/ship';
 import { perMil, type Phase, type Signal } from '../physics/lock';
 
@@ -11,7 +12,7 @@ const PHASE: Record<Phase, string> = {
   mooring: 'Make fast', closing: 'Closing the gate', levelling: 'Levelling', releasing: 'Opening the far gate', leaving: 'Proceed', done: 'Lockage done',
 };
 const LIGHT: Record<Signal, string> = { red: 'RED', redgreen: 'RED + GREEN', green: 'GREEN' };
-const lamp = (s: Signal) => `<span class="lamps" aria-label="${LIGHT[s]}"><i class="lamp r${s !== 'green' ? ' on' : ''}"></i><i class="lamp g${s !== 'red' ? ' on' : ''}"></i></span>`;
+const lamp = (s: Signal) => `<span class="lamps" role="img" aria-label="${LIGHT[s]}"><i class="lamp r${s !== 'green' ? ' on' : ''}"></i><i class="lamp g${s !== 'red' ? ' on' : ''}"></i></span>`;
 
 /** Show the LOCK button where the scenario has a lock. */
 export function initLockPanel() {
@@ -41,9 +42,9 @@ export function updateLockPanel(force = false) {
     <div class="lk-stat${pm > 1 ? ' hi' : ''}">Surge on the ship ${(Math.abs(F) / 1e3).toFixed(0)} kN · ${pm.toFixed(2)} ‰ of her weight (PIANC ≤ 1 ‰)</div>`;
   ($('lock-call') as HTMLButtonElement).disabled = lock.phase !== 'idle' && lock.phase !== 'done';
   if (lock.said !== logN || force) {
-    logN = lock.said;
-    $('lock-log').innerHTML = lock.log.slice(-6).reverse().map(m => `<div class="lk-msg${m.from === SHIP.name ? ' me' : ''}"><span class="t">${fmt(m.t)}</span> ${m.text}</div>`).join('');
+    logN = lock.said;                       // the latest first; a call and its answer, said at once, in that order
+    $('lock-log').innerHTML = lock.log.slice(-6).sort((a, b) => b.t - a.t).map(m => `<div class="lk-msg${m.from === SHIP.name ? ' me' : ''}"><span class="t">${fmt(m.t)}</span> ${m.text}</div>`).join('');
   }
 }
-const gate = (p: number, blocked: boolean) => blocked ? 'STOPPED' : p >= 1 ? 'open' : p <= 0 ? 'shut' : `${Math.round(p * 100)} %`;
+const gate = (p: number, blocked: boolean) => blocked ? 'STOPPED' : p >= 1 ? 'OPEN' : p <= 0 ? 'SHUT' : `${fmtPct(p)} OPEN`;
 const fmt = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;

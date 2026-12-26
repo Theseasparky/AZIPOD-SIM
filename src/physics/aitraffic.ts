@@ -166,7 +166,7 @@ export const groundVel = (s: { psi: number; u: number; v?: number }, cur: [numbe
   ({ vn: s.u * Math.cos(s.psi) - (s.v ?? 0) * Math.sin(s.psi) + cur[0], ve: s.u * Math.sin(s.psi) + (s.v ?? 0) * Math.cos(s.psi) + cur[1] });
 
 // ---------------------------------------------------------------- the ships
-const NAMES = ['NORDIC STAR', 'BALTIC WIND', 'OCEAN PRIDE', 'SEA HARMONY', 'CAPE AURORA', 'BLUE MARLIN', 'SILVER TIDE', 'ATLANTIC DAWN',
+const NAMES = ['NORDIC STAR', 'BALTIC WIND', 'OCEAN PRIDE', 'SEA HARMONY', 'CAPE AURORA', 'BLUE LANTERN', 'SILVER TIDE', 'ATLANTIC DAWN',
   'CORAL BAY', 'NORTHERN LIGHT', 'POLAR SPIRIT', 'GOLDEN WAVE', 'STELLA MARIS', 'ISLAND TRADER', 'MARE NOSTRUM', 'PACIFIC ARROW',
   'KESTREL', 'ALBATROSS', 'HERON', 'SANDPIPER', 'MISTRAL', 'SIROCCO', 'ZEPHYR', 'CORMORANT', 'SEA FALCON', 'EVENING STAR'];
 /** Names in use in the current set of traffic (cleared each time a set is drawn). */

@@ -3,7 +3,61 @@
 Generated from `src/guide/content` by `npm run guide:dossier`. Do not edit by hand: `npm test` fails when it is out of date.
 The sources are listed in [TRAINING.md](TRAINING.md). Numbers written as `{token}` are filled in from the ship's own particulars or a published figure.
 
-**27 cards · 6 procedures · 7 exercises · 40 draft · 0 reviewed**
+**27 cards · 11 procedures · 11 exercises · 49 draft · 0 reviewed**
+
+## Getting started
+
+### `start-ahead` · Ahead, stop, astern · procedure · draft
+
+Applies to: pod, asd, vsp, rotor, twostroke, cpp, jet, dp · proof `start-ahead`
+
+- **Brief:** Find out how soon she moves, how she runs on, and what brings her back.
+  1. {do.ahead} Watch SOG rise. A big ship takes minutes: 1× at the top runs time faster. (check `making-way`)
+  2. {do.stop} Watch SOG again: she runs on without power. (check `orders-off`)
+  3. {do.astern} Keep it there until SOG is nearly zero. (check `checked-astern`)
+  4. A little longer, and she moves astern. (check `sternway`)
+  5. {do.stop} A touch ahead takes the last of the way off her. (check `still-after-astern`)
+- **Real world:**
+  - `published` For boat crews: a heavy vessel carries her way after the propulsion is stopped and runs on for some distance. Knowing how far she runs from different speeds is very important when manoeuvring. — *uscg-boat-crew*
+- **In SHIPSHAPE:** A minute after the stop order the big cargo and cruise ships in this model still have nine tenths of their speed. The motor yachts have about half of theirs, or less.
+
+### `start-turn` · Turn her, then steady her · procedure · draft
+
+Applies to: pod, asd, vsp, rotor, twostroke, cpp, jet, dp · proof `start-turn`
+
+- **Brief:** Swing her bow to starboard, then stop the swing. It takes an order of its own.
+  1. {do.ahead} Get her moving. (check `making-way`)
+  2. {do.turn} (check `turned`)
+  3. {do.steady} If she goes on swinging, a little the other way stops her. (check `steadied`)
+- **Real world:**
+  - `published` For boat crews: the rudder swings the stern the opposite way to the bow, about the pivot point. Before a turn, make sure that the stern will clear the pier. — *uscg-boat-crew*
+- **In SHIPSHAPE:** In this model the VLCC, the bulk carrier and the biggest container ship go on swinging after the helm is back amidships. They need the helm the other way.
+
+### `start-stop` · Stop her where you mean to · procedure · draft
+
+Applies to: pod, asd, vsp, rotor, twostroke, cpp, jet, dp · proof `start-stop`
+
+- **Brief:** Pick a mark, run up to it and stop her there. How far she runs on tells you when to begin.
+  1. Pick a mark ahead of her, a few of her own lengths off: a buoy, a corner, a bridge. (check `ack`)
+  2. {do.ahead} Head for the mark. (check `making-way`)
+  3. {do.stop} Do it well before the mark, and see how much way she keeps. (check `orders-off`)
+  4. {do.astern} Have the way off her by the mark. (check `checked-astern`)
+  5. {do.stop} Is she short of the mark, or past it? Begin that much later or earlier next time. (check `still-after-check`)
+- **Real world:**
+  - `published` For boat crews: at low speed ahead, astern propulsion is often used both to check her way and to gain sternway. — *uscg-boat-crew*
+
+### `start-alongside` · Come alongside · procedure · draft
+
+Applies to: pod, asd, vsp, rotor, twostroke, cpp, jet, dp · proof `start-alongside` · needs berth
+
+- **Brief:** Slow down early, stop abreast of the berth, then go in sideways and send a line.
+  1. Come toward the berth at a small angle. Be down to a walk when you are a ship's length off. (check `slow-near-berth`)
+  2. Stop her abreast of the berth, parallel to it and a little way off. (check `abreast-berth`)
+  3. Go in sideways, bow and stern together, and slower the nearer you get. (check `on-the-berth`)
+  4. {do.stop} Now open LINES and send one ashore. (check `line-fast`)
+- **Real world:**
+  - `published` For boat crews: control matters when docking, not speed. Keep just enough way on to steer against the wind and the current, and approach into them where possible. — *uscg-boat-crew*
+  - `published` For boat crews: when the wind blows off the dock, approach at a sharp angle, 45° or more. When it blows onto the dock, approach parallel to the berth, and touch with no movement ahead or astern. — *uscg-boat-crew*
 
 ## Azipod ships
 
@@ -33,11 +87,11 @@ Applies to: pod
 
 Applies to: pod · tip when `rev-blocked` (hold 1 s, cool 45 s, priority 3)
 
-- **Brief:** A reverse order is ignored above {rev} % rpm. Bring the rpm down first, then order astern.
-- **Why:** Above that speed the controller treats an opposite-direction order as a mistake and leaves the pod as it is.
+- **Brief:** Above {rev} % rpm a reverse order is held off at first. Bring the rpm down yourself, then order astern.
+- **Why:** Above that speed the controller treats an opposite-direction order as a mistake: it leaves the pod as it is for a moment, then takes the rpm off.
 - **Real world:**
   - `published` When the pod speed is over 50 rpm (of a 180 rpm maximum), an order in the opposite sense is taken by the computer as a mistake and the unit does not change the pod speed or direction of pull. If the order is not changed within a short, adjustable delay, the rpm is set to zero without any alarm. The handler must bring the rpm under 50 before ordering astern. — *striga-impa*
-- **In SHIPSHAPE:** Here the pod holds its rpm and the dial reads REV BLOCKED until the rpm is below {rev} %. The model does not go on to set the rpm to zero.
+- **In SHIPSHAPE:** Here the pod holds its rpm for {revDelay} s (REV BLOCKED), then the rpm is taken off (TAKING RPM OFF), and below {rev} % she goes astern. The source gives no figure for the delay; {revDelay} s is this simulator's choice.
 
 ### `pod-zero-lever` · Lever at zero does not slow her · draft
 
@@ -79,7 +133,7 @@ Applies to: pod · tip when `pods-across-flow` (hold 1.5 s, cool 60 s, priority 
 
 ### `pod-berth-pods` · Alongside: one pod along, one across · draft
 
-Applies to: pod (becancour, lady, spirit, paspaley-pearl)
+Applies to: pod (becancour, lady, spirit, expedition-yacht)
 
 - **Brief:** Near the berth, put the berth-side pod fore-and-aft and the other across the ship, like a stern thruster.
 - **Why:** The shipyards advise it. The control system favours the fore-and-aft pod and cuts the power to the other.
@@ -89,17 +143,17 @@ Applies to: pod (becancour, lady, spirit, paspaley-pearl)
 
 ### `pod-shared-power` · Pods and thrusters share one switchboard · draft
 
-Applies to: pod (becancour, lady, spirit, paspaley-pearl) · tip when `power-limited` (hold 3 s, cool 90 s, priority 2)
+Applies to: pod (becancour, lady, spirit, expedition-yacht) · tip when `power-limited` (hold 3 s, cool 90 s, priority 2)
 
 - **Brief:** Full bow thruster and full pods together exceed the switchboard: expect a power limit on the dials.
 - **Why:** The ship's electrical power is not enough to run the pods and the bow thrusters all at full power together.
 - **Real world:**
   - `published` The ship's electrical power is not sufficient to supply both the pods and the bow thrusters operating all together at full power, so the handler has to remember that the pods' whole power is not available while the thrusters run at maximum. — *striga-impa*
-- **In SHIPSHAPE:** She has {avail} MW on the switchboard for pods and thrusters together. The dials read PWR LIMIT when it runs short.
+- **In SHIPSHAPE:** She has {avail} MW on the switchboard for pods and thrusters together. The dials read PWR LIMIT when it runs short, and when a pod reaches its own rated power: at full rpm with little way on, or turned round against the way.
 
 ### `pod-bow-first` · Set the bow first, then the stern · draft
 
-Applies to: pod (becancour, lady, spirit, paspaley-pearl)
+Applies to: pod (becancour, lady, spirit, expedition-yacht)
 
 - **Brief:** The pods are far stronger than the bow thruster: adjust the bow's position before the stern's.
 - **Why:** The pilots' memento asks the handler to keep the difference in power in mind and to position the bow before the stern.
@@ -109,7 +163,7 @@ Applies to: pod (becancour, lady, spirit, paspaley-pearl)
 
 ### `pod-outlines` · The dashed outlines: what the joystick would do · draft
 
-Applies to: pod (becancour, lady, spirit, paspaley-pearl)
+Applies to: pod (becancour, lady, spirit, expedition-yacht)
 
 - **Brief:** With VECTORS on and INDEP selected, dashed outlines show the pod and thruster settings the joystick would use.
 - **Why:** They aim to close the quay at the guideline speed and hold her parallel. Neutral is both pods pulling inward against each other.
@@ -127,7 +181,7 @@ Applies to: pod · tip when `closing-fast` (hold 2 s, cool 60 s, priority 2)
 
 ### `pod-stop-turn-round` · Crash stop: turn the pods round · procedure · draft
 
-Applies to: pod (becancour, lady, spirit, paspaley-pearl) · proof `pod-stop-turn-round` · needs 4 kn
+Applies to: pod (becancour, lady, spirit, expedition-yacht) · proof `pod-stop-turn-round` · needs 4 kn
 
 - **Brief:** Stop a twin-pod ship by turning both pods round through 180° and giving full rpm.
   1. Note your heading and check the water ahead. Model tests of a twin-pod ship needed {pub.swing180} to {pub.reverse} ship lengths. (check `ack`)
@@ -144,24 +198,24 @@ Applies to: pod (becancour, lady, spirit, paspaley-pearl) · proof `pod-stop-tur
 
 ### `pod-stop-reverse` · Crash stop: reverse the propellers · procedure · draft
 
-Applies to: pod (becancour, lady, spirit, paspaley-pearl) · proof `pod-stop-reverse` · needs 4 kn
+Applies to: pod (becancour, lady, spirit, expedition-yacht) · proof `pod-stop-reverse` · needs 4 kn
 
-- **Brief:** Stop by reversing both propellers once the rpm is below {rev} %: above it a reverse order is ignored.
+- **Brief:** Stop by reversing both propellers once the rpm is below {rev} %: above it a reverse order is held off at first.
   1. Note your heading and check the water ahead. Model tests of a twin-pod ship needed {pub.swing180} to {pub.reverse} ship lengths. (check `ack`)
-  2. Bring both rpm down below {rev} %: the controller ignores a reverse order above it. (check `rpm-below-limit`)
+  2. Bring both rpm down below {rev} %: the controller holds off a reverse order above it. (check `rpm-below-limit`)
   3. Then order full astern, up to {astern} % of the ahead maximum. (check `astern-ordered`)
   4. Watch your heading and trim the pods to keep her straight until she stops. (check `stopped`)
   5. Stopped: rpm to zero. (check `pods-idle`)
 - **Real world:**
   - `published` When the pod speed is over 50 rpm (of a 180 rpm maximum), an order in the opposite sense is treated as a mistake and the pod keeps its speed and direction of pull. The handler must bring the rpm under 50 before ordering astern. — *striga-impa*
   - `measured` Reversing the propellers (astern rpm as ahead) took {pub.reverse} L from about 12 kn in the model tests, against {pub.swing180} L for turning the pods round. Reversing the electric drive takes about 60 s. — *nowicki-2014*
-- **In SHIPSHAPE:** Ordered at once from speed, an astern order is ignored here and she runs on. Staged as above she stops, in more ship lengths than by the 180° turn.
+- **In SHIPSHAPE:** Ordered at once from speed, an astern order is held off for {revDelay} s here before the rpm comes off, and she runs a little further. Staged as above she stops, in more ship lengths than by the 180° turn.
 
 ### `ex-pod-stop` · Crash stop from speed · exercise · draft
 
 spirit in `trials` at 12 kn · measured from the first order until she has stopped, at most 600 s
 
-- **Brief:** Take the way off a Spirit-class ship in open water by any method, and compare it with the model tests.
+- **Brief:** Take the way off a big Azipod cruise ship in open water by any method, and compare it with the model tests.
   - Stop her from speed in open water, by any method.
   - Keep her as straight as you can.
 - **Debrief:** reach, time, heading, offtrack
@@ -172,7 +226,7 @@ spirit in `trials` at 12 kn · measured from the first order until she has stopp
 
 spirit in `quai27` · measured from the start until she has landed, at most 1500 s
 
-- **Brief:** Bring a Spirit-class ship alongside the main quay in the wind, and land her gently.
+- **Brief:** Bring a big Azipod cruise ship alongside the main quay in the wind, and land her gently.
   - Lie her alongside on the berth mark.
   - Keep both ends under the closing-speed guideline.
   - Land gently on the fenders.
@@ -277,7 +331,7 @@ Applies to: vsp
 
 ### `tug-assist` · Work two assist tugs · procedure · draft
 
-Applies to: pod, twostroke, cpp, jet, dp, asd, vsp, rotor · proof `tug-assist`
+Applies to: pod, twostroke, cpp, jet, dp, asd, vsp, rotor · proof `tug-assist` · needs tugs
 
 - **Brief:** Slow her first, order each tug by place, action and power, and bring them back to stop before she lands.
   1. Slow her before you call the tugs: they have little grip on a ship that is still making way. (check `slow-for-tugs`)
@@ -291,7 +345,7 @@ Applies to: pod, twostroke, cpp, jet, dp, asd, vsp, rotor · proof `tug-assist`
 
 ### `tug-release` · Release the line before she girts · procedure · draft
 
-Applies to: asd, vsp, rotor · proof `tug-release`
+Applies to: asd, vsp, rotor · proof `tug-release` · needs tow
 
 - **Brief:** If the line pulls her across and heels her toward the deck edge, release the towline at once.
   1. Watch the heel gauge and the lead of the line: a line pulling across the tug heels it toward the deck edge. (check `ack`)
@@ -320,7 +374,7 @@ asd-tug in `escort` · measured from the start for 420 s
 
 spirit in `quai27` · measured from the start until she has landed, at most 1500 s
 
-- **Brief:** Bring a Spirit-class ship alongside at Quai 27 and work the two tugs: slow her first, then use them.
+- **Brief:** Bring a big Azipod cruise ship alongside at Quai 27 and work the two tugs: slow her first, then use them.
   - Slow her before you call the tugs.
   - Order each tug by place, action and power.
   - Land gently on the fenders.
@@ -332,14 +386,14 @@ spirit in `quai27` · measured from the start until she has landed, at most 1500
 
 ### `thruster-speed` · Thrusters fade as she moves · draft
 
-Applies to: pod, twostroke, cpp, jet, dp (becancour, lady, spirit, kcs, ulcv, lng, ropax, cruise-shaft, hsc-cat, psv, ahts, push-convoy, superyacht, paspaley-pearl, cb-baltic, cb-baltic-ballast, my40, my50, my90, gb42)
+Applies to: pod, twostroke, cpp, jet, dp (becancour, lady, spirit, kcs, ulcv, lng, ropax, cruise-shaft, hsc-cat, psv, ahts, push-convoy, superyacht, expedition-yacht, tanker-38k, tanker-38k-ballast, my40, my50, my90, gb42)
 
-- **Brief:** A bow thruster is for low speed: under way it loses about half its push.
+- **Brief:** A bow thruster is for low speed: by {thrKn} kn it has lost more than half its push.
 - **Why:** The oncoming flow bends the thruster's jet, which changes the side force and the yawing moment on the hull.
 - **Real world:**
   - `measured` Model tests: the effectiveness of a side thruster diminishes with forward speed. Side force fell to about 50 % as speed rose from zero to about 3 or 4 kn, and above that stayed almost constant or improved a little. — *kijima-1975*
   - `measured` The authors name the bending and diffusion of the jet by the oncoming flow as the most important factor, and suggest that a reduced-pressure region between the hull and the jet ceases to exist at about 3 or 4 kn. — *kijima-1975*
-- **In SHIPSHAPE:** At {thrKn} kn the model leaves a tunnel thruster {thrLeft} % of its push, and about half at any higher speed. The joystick and DP allocators plan with the same fall-off.
+- **In SHIPSHAPE:** At {thrKn} kn the model leaves a tunnel thruster {thrLeft} % of its push, falling to {thrFloor} % at sea speed. That is less than these tests found: it is a choice, so that she cannot be steered on the thruster at speed. The joystick and DP allocators plan with the same fall-off.
 
 ### `thruster-stern` · Stern thrusters fade less than bow thrusters · draft
 
@@ -409,7 +463,7 @@ Applies to: twostroke · tip when `astern-waiting` (hold 3 s, cool 120 s, priori
   - `rule` Once the rpm drops below 40 % of MCR, give brake air in the astern direction, a few times in a short time. When the rpm is zero the fuel cam comes round astern; give the start kick with the fuel lever at minimum. — *marinesite-crash*
   - `rule` Putting the telegraph from full ahead to stop does not stop the engine at once: the load programme brings the rpm down over time. — *marinesite-crash*
   - `published` In a full astern crash stop the track reach (measured along the path) should generally not exceed 15 ship lengths. For low-powered large-displacement vessels this may be modified, but in no case should exceed 20 ship lengths, subject to special consideration and approval. — *imo-msc137*
-- **In SHIPSHAPE:** A stop from sea speed stays on fuel while the load-down programme brings her to {loadDownN} % rpm (STOP · LOAD-DOWN), then cuts it; a lower stop or any astern order cuts it at once. Astern waits for {brakeN} % rpm, then starts on air during the {camshaft} s camshaft change.
+- **In SHIPSHAPE:** Here a stop or an astern order cuts the fuel at once from any speed, and the shaft turns on with the water; a real plant may run its load programme first. Between ahead steps that programme is slow above {loadProgN} % rpm unless CANCEL LIMITS is on. Astern waits for {brakeN} % rpm, then starts on air during the {camshaft} s camshaft change.
 
 ### `dp-classes` · DP equipment classes 1, 2 and 3 · draft
 
@@ -490,6 +544,71 @@ psv in `dp` · measured from the start for 600 s
 - **Real world:**
   - `rule` Class 2 has redundancy so that no single fault in an active system will cause the system to fail: loss of position should not occur from a single fault of an active component such as a generator, thruster or switchboard. — *wikipedia-dp*
 
+## Motor yachts in a marina
+
+### `yacht-spin` · Turn on the engines · procedure · draft
+
+Applies to: cpp (my40, my50, my90, gb42) · proof `yacht-spin`
+
+- **Brief:** One engine ahead, the other astern, both just in gear: turn her half round where she lies.
+  1. Take the way off her, then both levers to neutral. (check `still`)
+  2. Tap LINKED so that it reads SPLIT. Starboard lever ahead, port lever astern: her bow goes to port. (check `opposed`)
+  3. Wait until she points the other way. If she creeps ahead, give the astern engine a little more. (check `half-round`)
+  4. Both levers to neutral. A touch with the levers the other way stops the swing. (check `swing-stopped`)
+- **Real world:**
+  - `published` For boat crews: with the engines opposed, a twin-screw boat can turn right round in her own length. Boats work better ahead than astern, so she may gather some headway: a little more astern makes up for it. — *uscg-boat-crew*
+  - `published` For boat crews: learn this first in calm weather, in open water and at low speed. — *uscg-boat-crew*
+- **In SHIPSHAPE:** In a calm, all four boats turn half round in this model within one length of where they began, and creep a little ahead while they do it.
+
+### `ex-yacht-seawall` · Alongside in a canal · exercise · draft
+
+my50 in `ftl-canals` · measured from the start until she has berthed, at most 1500 s
+
+- **Brief:** Take the 50 ft yacht into a narrow canal and lay her port side to the seawall, between two other boats.
+  - Line her up before you go in: there is no room to turn round.
+  - Stop abreast of the gap, parallel to the wall.
+  - Let her go in sideways, and touch gently.
+- **Debrief:** touch, lies, time
+- **Real world:**
+  - `published` For boat crews: when the wind blows onto the dock, approach parallel to the berth with the fenders out, and touch with no movement ahead or astern. — *uscg-boat-crew*
+
+### `ex-yacht-thead` · Onto the T-head, wind off the dock · exercise · draft
+
+my90 in `mbm-thead` · measured from the start until she has berthed, at most 1200 s
+
+- **Brief:** Bring the 90 ft yacht alongside the T-head at Miami Beach Marina while the trade wind blows her off.
+  - Stop abreast of the T-head before you go in.
+  - Walk her sideways: engines opposed, rudders over, bow thruster to match.
+  - Bring bow and stern in together against the wind.
+- **Debrief:** touch, lies, time
+- **Real world:**
+  - `published` For boat crews: when the wind blows off the dock, approach at a sharp angle, 45° or more. — *uscg-boat-crew*
+  - `published` For boat crews: spring lines are very useful when mooring with a wind or current that sets her off the dock. — *uscg-boat-crew*
+
+### `ex-yacht-sternto` · Stern-to between two boats · exercise · draft
+
+my50 in `aci-sternto` · measured from the start until she has berthed, at most 1500 s
+
+- **Brief:** Turn the 50 ft yacht in the fairway at ACI Marina Split and back her into the gap on pontoon D.
+  - Stop abreast of the gap, then turn her on the engines until her stern points at it.
+  - Back in slowly, and hold her straight against the crosswind.
+  - Stop before her stern touches the pontoon.
+- **Debrief:** touch, lies, time
+- **Real world:**
+  - `published` For boat crews: when precise control is needed, keep her heading into the wind or the current, or as near to it as possible. — *uscg-boat-crew*
+
+### `ex-yacht-piles` · Back in between the pilings · exercise · draft
+
+my50 in `dk-pile` · measured from the start until she has berthed, at most 1500 s
+
+- **Brief:** Back the 50 ft yacht into a slip at Dinner Key with the trade wind across its mouth.
+  - Turn her before the slip, not in it.
+  - Point her stern at the gap between the pilings and back in, straight and slow.
+  - Lay her along the finger pier.
+- **Debrief:** touch, lies, time
+- **Real world:**
+  - `published` For boat crews: come to a slip at low speed and square to it, half a boat length to a length off, then back in with the engines in gear and neutral by turns to keep her slow. — *uscg-boat-crew*
+
 ## Sources cited
 
 - `nowicki-2014` Nowicki, J. (2014), Stopping of Ships Equipped with Azipods, TransNav 8(3), doi:10.12716/1001.08.03.07 <https://www.transnav.eu/files/Stopping_of_Ships_Equipped_with_Azipods,519.pdf>
@@ -509,5 +628,6 @@ psv in `dp` · measured from the start for 600 s
 - `kijima-1975` Kijima, K. and Inoue, S. (1975), Influence of forward speed on the manoeuvrability of a ship with a side thruster, West Japan Society of Naval Architects, paper 50 (abstract read) <https://trid.trb.org/View/159173>
 - `fujino-1978` Fujino, M., Saruta, T. and Ida, T. (1978), Experimental studies on the effectiveness of the side thruster, Journal of the Kansai Society of Naval Architects 168, p. 35 (abstract read) <https://trid.trb.org/View/85435>
 - `wikipedia-dp` Dynamic positioning, Wikipedia: its summary of the IMO MSC/Circ.645 equipment classes (the IMO text itself has not been read) <https://en.wikipedia.org/wiki/Dynamic_positioning>
+- `uscg-boat-crew` U.S. Coast Guard (2017), Boat Crew Handbook: Seamanship Fundamentals, BCH 16114.4, chapter 6, Boat handling <https://www.uscga-district-7.org/pdf/operations/seamanship_fundamentals_dec_2017.pdf>
 - `imo-a601` IMO Resolution A.601(15), Provision and display of manoeuvring information on board ships <https://wwwcdn.imo.org/localresources/en/KnowledgeCentre/IndexofIMOResolutions/AssemblyDocuments/A.601(15).pdf>
 - `imo-msc137` IMO MSC.137(76), Standards for ship manoeuvrability, as summarised in the ABS Guide for Vessel Maneuverability <https://ww2.eagle.org/content/dam/eagle/rules-and-guides/current/conventional_ocean_service/145_vesselmaneuverability/Vessel_Maneuverability_Guide_e-Feb17.pdf>

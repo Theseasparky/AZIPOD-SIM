@@ -1,9 +1,10 @@
 # Training guide: sources, rules and open items
 
-The training guide is an optional layer in SHIPSHAPE (Menu → Training guide, off by default). It offers
-tips, step-by-step procedures and suggested vectors for the Azipod ships, the tugs and the specialised
-propulsion (two-stroke telegraph ships, controllable-pitch and electric twin screws, waterjets, Voith
-Schneider, DP and thrusters). This page says how its content is kept honest. What actually ships is
+The training guide is an optional layer in SHIPSHAPE (Menu → Settings → Training & guidance; off by default). It offers
+tips, step-by-step procedures and suggested vectors in five parts: getting started (the first four drills,
+for any ship), the Azipod ships, the tugs, the specialised propulsion (two-stroke telegraph ships,
+controllable-pitch and electric twin screws, waterjets, Voith Schneider, DP and thrusters) and motor yachts
+in a marina. This page says how its content is kept honest. What actually ships is
 listed, claim by claim, in [TRAINING-CLAIMS.md](TRAINING-CLAIMS.md), which is generated from the code.
 
 It is a training aid built on published sources. There is no single global standard for handling
@@ -24,7 +25,9 @@ Like the rest of SHIPSHAPE it is **not for navigation**.
    own particular (for example the reverse-order limit) or a published figure (for example the model-test
    stopping distances in `src/physics/validation.ts`). A loose "30 s" fails the build. The lint cannot
    see a figure written out in words ("about twenty seconds"); each of those in a `sim` note has its own
-   test in `scripts/guide-test.ts` that runs the model and fails if the note stops being true.
+   test in `scripts/guide-test.ts` that runs the model and fails if the note stops being true. A step for
+   every ship words its order as a `{do.ahead}`, `{do.stop}` and so on (`src/guide/controls.ts`), which reads
+   as the orders of her own console.
 5. **`brief` and `why` restate the claims.** Nothing in them asserts a real-world fact that is not in a
    `real` claim below it.
 6. **Sources that disagree are both shown.** The two published Azipod crash-stop variants (pods turned
@@ -32,7 +35,10 @@ Like the rest of SHIPSHAPE it is **not for navigation**.
 7. **Paraphrase, don't copy.** Short facts and figures with a citation; no long quotations.
 8. **Procedures are run.** Every procedure has a scripted headless run in the tests; if the model
    disagrees with the published outcome the card says so instead of passing quietly.
-9. **Draft until reviewed.** Every card starts as `draft` (a small DRAFT chip in the Explain view). Only
+9. **Only what can be done here.** A drill that needs tugs, a line to a ship or a berth to lie along says so
+   (`needs`), and COACH offers it only to ships and in places that have them.
+10. **Draft until reviewed.** Every card starts as `draft`: a small DRAFT chip at both levels of detail, and a
+   line in COACH for as long as nothing has been reviewed. Only
    the author promotes cards to `reviewed`, track by track, after reading the claims register.
 
 ## Confidence levels
@@ -72,6 +78,7 @@ much of it has been read against the claims that cite it; it is updated as the c
 | `fujino-1978` | Fujino, Saruta and Ida (1978), effectiveness of the side thruster | paper | stern thrusters under way | abstract read (Nov 2026) |
 | `wikipedia-dp` | Wikipedia, *Dynamic positioning* | web | the three DP equipment classes (a summary of IMO MSC/Circ.645) | read (Nov 2026); the IMO text is not |
 | `marinesite-crash` | Crash manoeuvring, crash stop of the main engine (marinesite.info) | web | crash astern sequence | full page read (Nov 2026); an informal teaching page, so every claim from it is tagged "rule" |
+| `uscg-boat-crew` | U.S. Coast Guard (2017), *Boat Crew Handbook: Seamanship Fundamentals*, BCH 16114.4 | manual | stopping, turning on two engines, coming alongside and backing into a slip, for small craft | chapter 6 read for stopping, opposed propulsion and manoeuvring to and from a dock (Dec 2026); written for boat crews, so each claim says so |
 | `imo-a601` | IMO A.601(15), manoeuvring information on board | standard | pilot card, wheelhouse poster | annex read: application, pilot card, wheelhouse poster, booklet (Nov 2026) |
 | `imo-msc137` | IMO MSC.137(76), ship manoeuvrability (via the ABS guide) | standard | trial limits such as the crash-stop distance | scope, criteria table and the turning, zig-zag, initial-turning and track-reach sections of the ABS guide read (Nov 2026); the IMO text and its explanatory notes are not |
 
@@ -104,9 +111,11 @@ golden regression fixtures, so each needs its own decision).
 3. **Response times** of the Voith Schneider (2.5 s) and waterjet (2 s) units are unverified.
 4. **Berthing speeds.** The Brolsma curve behind `approachSpeed` dates from the 1970s and later PIANC
    work questions it; the card cites both.
-5. **Stop and astern orders on a direct-reversing engine.** A stop order from above manoeuvring full
-   runs the load-down programme to 80 % of full rpm before the fuel is cut, as a real engine does
-   (marinesite.info); a stop from lower down, or an astern order, cuts the fuel at once. The model
+5. **Stop and astern orders on a direct-reversing engine.** A stop or an astern order cuts the fuel at
+   once from any speed, and the shaft windmills. One source (marinesite.info) says that from full ahead
+   the load programme brings the rpm down over time first; the card quotes it and says the model does
+   not. Between ahead steps the load programme is slow above 80 % of full rpm; CANCEL LIMITS on the
+   telegraph station lifts it. The model
    merges the brake-air kicks and the astern start into one air start once
    the shaft is down to 40 % of full rpm. The card says both.
 6. **Waterjet crash stop.** From 70 % of top speed the fast ferry stops in about a ship length and

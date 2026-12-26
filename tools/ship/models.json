@@ -219,12 +219,12 @@
         "h": 21
       }
     },
-    "paspaley": {
-      "file": "sources/paspaley_pearl.glb",
+    "expedition": {
+      "file": "sources/expedition_yacht.glb",
       "ships": [
-        "paspaley-pearl"
+        "expedition-yacht"
       ],
-      "name": "Paspaley Pearl",
+      "name": "Expedition yacht",
       "author": "VOLARtech",
       "license": "supplied",
       "url": "",

@@ -3,9 +3,11 @@ import type { Content } from '../types';
 import { AZIPOD } from './azipod';
 import { COMMON } from './common';
 import { SPECIAL } from './propulsion';
+import { START } from './start';
 import { TUGS } from './tugs';
+import { YACHT } from './yachts';
 
-const parts: Content[] = [COMMON, AZIPOD, TUGS, SPECIAL];
+const parts: Content[] = [START, COMMON, AZIPOD, TUGS, SPECIAL, YACHT];
 export const CONTENT: Content = {
   cards: parts.flatMap(p => p.cards),
   procedures: parts.flatMap(p => p.procedures),

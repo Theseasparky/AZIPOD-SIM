@@ -66,7 +66,7 @@ function zigzag(s: Stepper, u0: number, a: number) {
     if (side > 0 && hdg >= a) { if (overs.length) overs.push(-a - ext); side = -1; ext = hdg; }
     else if (side < 0 && hdg <= -a) { overs.push(ext - a); side = 1; ext = hdg; }
   }
-  return overs;
+  return [overs[0] ?? NaN, overs[1] ?? NaN];                // NaN: she never got that far
 }
 
 /** Self-propulsion revolutions for speed u in the reference model (bisection). */
@@ -80,6 +80,8 @@ function selfProp(ms: MmgShip, u: number) {
   return (lo + hi) / 2;
 }
 
+/** The reference model has one propeller and one rudder: it can only stand beside a single-screw ship with MMG data. */
+export const mmgComparable = (spec: ShipSpec) => !!spec.mmg && spec.pods.length === 1 && !!spec.pods[0].shaft?.rudder;
 export function runMmgValidation(spec: ShipSpec) {
   const sh = spec.pods[0].shaft!;
   const ms: MmgShip = { L: spec.L, B: spec.B, d: spec.T, vol: spec.Cb * spec.L * spec.B * spec.T, hull: spec.mmg!, prop: sh.prop, rud: sh.rudder! };

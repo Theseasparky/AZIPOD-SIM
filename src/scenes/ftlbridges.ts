@@ -42,5 +42,5 @@ export const FTL_BRIDGES: BridgeDef[] = [
   fixed('icw-lasolas-w', 'East Las Olas Boulevard bridge (west approach)', ft(31), [[1655.2, 1960], [1659.4, 1959.1], [1673.2, 1962.2], [1650.4, 2077.9], [1632.1, 2074.1]]),
   fixed('icw-lasolas-e', 'East Las Olas Boulevard bridge (east approach)', ft(31), [[1623.2, 2117.8], [1612, 2174.3], [1620.8, 2174.3], [1630.4, 2177.5], [1641.3, 2121.4]]),
   // fixed bridges over the residential canals, their clearance as charted
-  ...CANAL_BRIDGES.map(([clr, poly], k) => fixed(`canal-${k + 1}`, `Canal bridge, ${clr.toFixed(1)} m`, clr, poly)),
+  ...CANAL_BRIDGES.map(([clr, poly], k) => ({ ...fixed(`canal-${k + 1}`, `Canal bridge, ${clr.toFixed(1)} m`, clr, poly), side: true })),
 ];

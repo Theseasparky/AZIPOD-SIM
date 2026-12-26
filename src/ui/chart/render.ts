@@ -5,8 +5,9 @@
 // (Douglas–Peucker 0 / 3 / 15 m), so only what is on the screen, at the detail the zoom needs, is drawn.
 import { SHIP } from '../../physics/ship';
 import type { Aid, ChartModel, Ring } from './model';
+import { Room, type Box } from '../labels';
 import { completeAid } from './marks';
-import { drawAid, type SymbolPalette } from './symbols';
+import { aidText, drawAid, type AidText, type SymbolPalette } from './symbols';
 
 const TILE = 1000, TOL = [0, 3, 15];
 type Cls = 'it' | 'vs' | 'ms' | 'md' | 'dw';
@@ -157,7 +158,8 @@ function get(model: ChartModel) {
 }
 
 export interface ChartView { ctx: CanvasRenderingContext2D; px: (p: number) => number; scale: number; C: Record<string, string>;
-  bounds: [number, number, number, number]; toScr: (n: number, e: number) => [number, number]; rot?: number }
+  bounds: [number, number, number, number]; toScr: (n: number, e: number) => [number, number]; rot?: number;
+  /** Size of the text, 1 = 11 px. */ text?: number }
 
 /** Depth shades, contours, land and structures (under the ship and the traffic). World coordinates. */
 export function drawChartBase(model: ChartModel, v: ChartView) {
@@ -175,22 +177,6 @@ export function drawChartBase(model: ChartModel, v: ChartView) {
   ctx.setLineDash([px(3), px(3)]); ctx.lineWidth = px(1); ctx.strokeStyle = C.ink; for (const t of ts) ctx.stroke(t.bridges); ctx.setLineDash([]);
 }
 
-/** Screen boxes already written on, hashed in 48 px cells: nothing is drawn over a name, a light's
- *  characteristic or a sounding already placed. */
-class Room {
-  private g = new Map<number, [number, number, number, number][]>();
-  private cells(b: [number, number, number, number], f: (k: number) => boolean | void) {
-    for (let i = Math.floor(b[0] / 48); i <= Math.floor(b[2] / 48); i++) for (let j = Math.floor(b[1] / 48); j <= Math.floor(b[3] / 48); j++) if (f(i * 131071 + j)) return true;
-    return false;
-  }
-  /** Take the box if it is free; false if something is already there. */
-  take(b: [number, number, number, number]) {
-    const hit = this.cells(b, k => (this.g.get(k) ?? []).some(o => o[0] < b[2] && o[2] > b[0] && o[1] < b[3] && o[3] > b[1]));
-    if (hit) return false;
-    this.cells(b, k => { let a = this.g.get(k); if (!a) this.g.set(k, a = []); a.push(b); });
-    return true;
-  }
-}
 // names from the inland ENC come as "Ligplaats <harbour> <quay> <town>": the berth, without the boilerplate
 const TOWN = /\s+(IJmuiden|Velsen-Noord|Velsen-Zuid|Velsen|Amsterdam|Zaandam|Spaarndam|Beverwijk|Assendelft|Haarlem|Halfweg|Zaanstad|Westzaan|Oostzaan|Wijk aan Zee)$/;
 export function labelText(t: string) {
@@ -201,29 +187,40 @@ export function labelText(t: string) {
 // which names go first where they compete: locks and harbours, then fairways and terminals, then berths
 const RANK: Record<string, number> = { LOKBSN: 0, HRBARE: 1, FAIRWY: 2, WTWAXS: 2, TERMNL: 3, BERTHS: 4 };
 
-/** Soundings, aids to navigation and names. Screen space: call with the context at device-pixel scale. */
-export function drawChartMarks(model: ChartModel, v: ChartView) {
+/** What stands on the chart beside its lines: the aids to navigation, names and soundings there is room for beside each
+ *  other. (x, y): on the screen this frame; `on`: whether it is written there, or gives way to a live label. */
+export interface Marks {
+  aids: { a: Aid; text: AidText | null; x: number; y: number; on: boolean }[];
+  names: { n: number; e: number; t: string; half: number; berth: boolean; x: number; y: number; on: boolean }[];
+  /** Whole metres, shifted `left`, and the decimetres as a lowered digit to the `right`; `shoal`: less than her safety depth. */
+  soundings: { n: number; e: number; whole: string; left: number; dec: string; right: number; half: number; shoal: boolean; x: number; y: number; on: boolean }[];
+}
+const palette = ({ C, text: k = 1 }: ChartView): SymbolPalette => ({ ink: C.ink, port: C.port, stbd: C.stbd, light: C['aid-light'], muted: C.muted, fontNum: C.fontNum, panel: C['panel-solid'], white: C['mark-white'], yellow: C['mark-yellow'], text: k });
+const nameFont = ({ C, text: k = 1 }: ChartView) => `italic 500 ${11 * k}px ${C.fontLabel}`;
+
+/** Give them their places: upright, none over another, in the view `v`. */
+export function placeMarks(model: ChartModel, v: ChartView): Marks {
   const b = get(model);
-  const { ctx, scale, C, bounds: [n0, e0, n1, e1], toScr } = v;
-  const room = new Room();
+  const { ctx, scale, bounds: [n0, e0, n1, e1], toScr, text: k = 1 } = v;
+  const room = new Room(), out: Marks = { aids: [], names: [], soundings: [] };
   // aids to navigation first (their names and light characteristics only where there is room for them)
-  const P: SymbolPalette = { ink: C.ink, port: C.port, stbd: C.stbd, light: C['aid-light'], muted: C.muted, fontNum: C.fontNum, panel: C['panel-solid'] };
-  const m = 60 / Math.max(scale, 1e-3);
+  const P = palette(v), m = 60 / Math.max(scale, 1e-3);
   const inView = b.aids.filter(a => !(a.n < n0 - m || a.n > n1 + m || a.e < e0 - m || a.e > e1 + m));
   for (const a of inView) { const [x, y] = toScr(a.n, a.e); room.take([x - 7, y - 16, x + 7, y + 5]); }
-  for (const a of inView) { const [x, y] = toScr(a.n, a.e); drawAid(ctx, a, x, y, P, scale, v.rot ?? 0, bx => room.take(bx)); }
+  for (const a of inView) { const [x, y] = toScr(a.n, a.e); out.aids.push({ a, text: aidText(ctx, a, x, y, P, scale, room), x, y, on: true }); }
   // names, the important ones first, each only where it does not run into another
   if (scale > 0.25) {
-    ctx.font = `italic 500 11px ${C.fontLabel}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = C.muted;
+    ctx.font = nameFont(v);
     const ls = b.model.labels.filter(l => l.n >= n0 && l.n <= n1 && l.e >= e0 && l.e <= e1 && (scale > 0.5 || (RANK[l.k] ?? 4) < 4))
-      .map(l => ({ l, t: labelText(l.t), r: RANK[l.k] ?? 4 })).sort((x, y) => x.r - y.r || x.t.length - y.t.length);
+      .map(l => ({ l, t: labelText(l.t), r: RANK[l.k] ?? 4, far: Math.hypot(l.n - (n0 + n1) / 2, l.e - (e0 + e1) / 2) }))
+      .sort((x, y) => x.r - y.r || x.t.length - y.t.length || x.far - y.far);          // of a name charted twice, the one nearer the middle
     const seen = new Set<string>();
     for (const { l, t } of ls) {
       if (!t || seen.has(t)) continue;
       const [x, y] = toScr(l.n, l.e), w = ctx.measureText(t).width;
-      if (!room.take([x - w / 2 - 3, y - 8, x + w / 2 + 3, y + 8])) continue;
+      if (!room.take([x - w / 2 - 3, y - 8 * k, x + w / 2 + 3, y + 8 * k])) continue;
       seen.add(t);
-      ctx.fillText(t, x, y);
+      out.names.push({ n: l.n, e: l.e, t, half: w / 2, berth: l.k === 'BERTHS', x, y, on: true });
     }
   }
   // spot soundings once there is room for them (≈ 1:6 000 and closer): the shoalest first, as on a paper
@@ -234,21 +231,46 @@ export function drawChartMarks(model: ChartModel, v: ChartView) {
       for (const s of b.soundGrid.get(tkey(i, j)) ?? []) if (s[0] >= n0 && s[0] <= n1 && s[1] >= e0 && s[1] <= e1) cand.push(s);
     cand.sort((x, y) => x[2] - y[2]);
     const padX = big ? 5 : 9, padY = big ? 3 : 6;
-    const whole: [number, number, string, boolean][] = [], decs: [number, number, string, boolean][] = [];
     for (const [n, e, d] of cand) {
       const [x, y] = toScr(n, e);
-      const w = Math.floor(d), dec = Math.round((d - w) * 10), wd = (w >= 10 ? 13 : 7) + (dec ? 5 : 0);
-      if (!room.take([x - wd / 2 - padX, y - 6 - padY, x + wd / 2 + padX, y + 7 + padY])) continue;
-      const shallow = d < b.safetyDepth;
+      const w = Math.floor(d), dec = Math.round((d - w) * 10), wd = ((w >= 10 ? 13 : 7) + (dec ? 6 : 0)) * k;
+      if (!room.take([x - wd / 2 - padX, y - 6 * k - padY, x + wd / 2 + padX, y + 8 * k + padY])) continue;
       // chart style: whole metres with the decimetres as a lowered digit
-      whole.push([x - (dec ? 3 : 0), y, String(w), shallow]);
-      if (dec && w < 21) decs.push([x + (w >= 10 ? 9 : 5), y + 4, String(dec), shallow]);
+      out.soundings.push({ n, e, whole: String(w), left: dec ? 3 * k : 0, dec: dec && w < 21 ? String(dec) : '', right: (w >= 10 ? 9 : 5) * k, half: wd / 2, shoal: d < b.safetyDepth, x, y, on: true });
     }
-    // two passes, one font each: switching fonts per sounding is what made this slow
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const text = (list: typeof whole) => { for (const [x, y, t, sh] of list) { ctx.fillStyle = sh ? C['sound-sh'] : C.sound; ctx.fillText(t, x, y); } };
-    ctx.font = `500 ${big ? 11 : 10}px ${C.fontNum}`; text(whole);
-    ctx.font = `500 ${big ? 8 : 7}px ${C.fontNum}`; text(decs);
+  }
+  return out;
+}
+
+type ToScr = ChartView['toScr'];
+const AID: Box = [-7, -16, 7, 5];
+const off = (b: Box, x: number, y: number): Box => [x + b[0], y + b[1], x + b[2], y + b[3]];
+/** This frame's places. The aids stand where they are, and only what is written beside them gives way. */
+export function settleAids(m: Marks, toScr: ToScr, room: Room) {
+  for (const o of m.aids) { [o.x, o.y] = toScr(o.a.n, o.a.e); room.hold(off(AID, o.x, o.y)); }
+  for (const o of m.aids) o.on = !!o.text && room.take(off(o.text.box, o.x, o.y));
+}
+/** The names of berths, or all the others. */
+export function settleNames(m: Marks, toScr: ToScr, room: Room, berths: boolean, k = 1) {
+  for (const o of m.names) if (o.berth === berths) { [o.x, o.y] = toScr(o.n, o.e); o.on = room.take([o.x - o.half, o.y - 7 * k, o.x + o.half, o.y + 7 * k]); }
+}
+export function settleSoundings(m: Marks, toScr: ToScr, room: Room, k = 1) {
+  for (const o of m.soundings) { [o.x, o.y] = toScr(o.n, o.e); o.on = room.free([o.x - o.half, o.y - 6 * k, o.x + o.half, o.y + 8 * k]); }
+}
+
+/** Draw them. Screen space: call with the context at device-pixel scale. */
+export function drawMarks(marks: Marks, v: ChartView) {
+  const { ctx, scale, C, text: k = 1 } = v, P = palette(v);
+  for (const { a, text, x, y, on } of marks.aids) drawAid(ctx, a, x, y, P, scale, v.rot ?? 0, on ? text : null);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if (marks.names.length) { ctx.font = nameFont(v); ctx.fillStyle = C.muted; for (const o of marks.names) if (o.on) ctx.fillText(o.t, o.x, o.y); }
+  if (!marks.soundings.length) return;
+  // one pass for each font: switching fonts per sounding is slow. Shoaler than her safety depth: heavier too
+  for (const shoal of [false, true]) for (const size of [11, 9]) {
+    ctx.fillStyle = shoal ? C['sound-sh'] : C.sound; ctx.font = `${shoal ? 600 : 500} ${size * k}px ${C.fontNum}`;
+    for (const o of marks.soundings) if (o.on && o.shoal === shoal) {
+      if (size === 11) ctx.fillText(o.whole, o.x - o.left, o.y); else if (o.dec) ctx.fillText(o.dec, o.x + o.right, o.y + 4 * k);
+    }
   }
 }
 

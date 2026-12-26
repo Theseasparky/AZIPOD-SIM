@@ -4,11 +4,12 @@
 import type { Aid } from './model';
 import { TOP } from './marks';
 import { lightText } from './lights';
+import { shorten, type Box, type Room } from '../labels';
 
 type Ctx = CanvasRenderingContext2D;
-export interface SymbolPalette { ink: string; port: string; stbd: string; light: string; muted: string; fontNum: string; panel: string }
-const HUE: Record<string, string> = { red: '#d6312b', green: '#2e9e4f', yellow: '#f0c419', black: '#1a1a1a', white: '#ffffff', orange: '#f08a24', blue: '#2f6fd6', grey: '#8a8f93', brown: '#7a5233', amber: '#f2a33a', violet: '#7d4bb3', magenta: '#c0399b', pink: '#ef8fb4' };
-export const hue = (c: string, P: SymbolPalette) => (c === 'red' ? P.port : c === 'green' ? P.stbd : HUE[c] ?? P.ink);
+export interface SymbolPalette { ink: string; port: string; stbd: string; light: string; muted: string; fontNum: string; panel: string; white: string; yellow: string; text: number }
+const HUE: Record<string, string> = { red: '#d6312b', green: '#2e9e4f', black: '#1a1a1a', orange: '#f08a24', blue: '#2f6fd6', grey: '#8a8f93', brown: '#7a5233', amber: '#f2a33a', violet: '#7d4bb3', magenta: '#c0399b', pink: '#ef8fb4' };
+export const hue = (c: string, P: SymbolPalette) => (c === 'red' ? P.port : c === 'green' ? P.stbd : c === 'white' ? P.white : c === 'yellow' ? P.yellow : HUE[c] ?? P.ink);
 
 /** Fill the current path's box [x0, y0, w, h] with the mark's colours: bands (top down) or stripes. */
 function paint(ctx: Ctx, cols: string[], pat: number | undefined, x0: number, y0: number, w: number, h: number, P: SymbolPalette) {
@@ -81,7 +82,7 @@ function body(ctx: Ctx, a: Aid, x: number, y: number, P: SymbolPalette) {
 function flare(ctx: Ctx, a: Aid, x: number, y: number, P: SymbolPalette) {
   const l = a.light!, c = l.sectors?.length ? 'white' : l.col[0] ?? 'white';
   ctx.save(); ctx.translate(x, y); ctx.rotate(Math.PI * 0.75);
-  ctx.fillStyle = c === 'red' ? P.port : c === 'green' ? P.stbd : c === 'yellow' ? HUE.yellow : P.light; ctx.globalAlpha = 0.85;
+  ctx.fillStyle = c === 'red' ? P.port : c === 'green' ? P.stbd : c === 'yellow' ? P.yellow : P.light; ctx.globalAlpha = 0.85;
   ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(4, 7, 0, 15); ctx.quadraticCurveTo(-4, 7, 0, 0); ctx.fill();
   ctx.restore(); ctx.globalAlpha = 1;
 }
@@ -98,9 +99,24 @@ function sectors(ctx: Ctx, a: Aid, x: number, y: number, r: number, P: SymbolPal
   }
 }
 
-/** One aid: body, topmark, light flare; with its light's characteristic and name once zoomed in. `rot`: the
- *  chart's rotation (head-up), so sectors keep their true bearings. */
-export function drawAid(ctx: Ctx, a: Aid, x: number, y: number, P: SymbolPalette, zoom: number, rot = 0, room?: (box: [number, number, number, number]) => boolean) {
+/** What is written beside an aid: a line each, [text, its middle above or below the mark, muted], and the box it takes, from the mark. */
+export interface AidText { lines: [string, number, boolean][]; box: Box }
+/** Its light's characteristic and its name, once zoomed in: where names crowd, the characteristic is kept and the name
+ *  dropped, and nothing written over another. */
+export function aidText(ctx: Ctx, a: Aid, x: number, y: number, P: SymbolPalette, zoom: number, room: Room): AidText | null {
+  if (zoom <= 0.3 || a.k === 'MORFAC') return null;
+  const t = [a.light ? lightText(a.light) : '', a.fog ? 'Horn' : ''].filter(Boolean).join(' · ');
+  const nm = shorten(a.name?.replace(/^(Miami (Harbor|Main Channel)|Port of [A-Z][a-z]+) /, '') ?? '', 26), k = P.text;
+  ctx.font = aidFont(P); const w = (s: string) => (s ? ctx.measureText(s).width : 0);
+  const write = (lines: AidText['lines'], y0: number, y1: number): AidText | null => { const box: Box = [8, y0, 10 + Math.max(...lines.map(l => w(l[0]))), y1]; return room.take([x + box[0], y + box[1], x + box[2], y + box[3]]) ? { lines, box } : null; };
+  return (nm && t && write([[nm, -6.5 * k, false], [t, 5.5 * k, true]], -12.5 * k, 12 * k))
+    || (t ? write([[t, -4, true]], -4 - 6.5 * k, -4 + 6.5 * k) : nm ? write([[nm, -6, false]], -6 - 6.5 * k, -6 + 6.5 * k) : null);
+}
+const aidFont = (P: SymbolPalette) => `italic 500 ${11 * P.text}px ${P.fontNum}`;
+
+/** One aid: body, topmark, light flare, and what is written beside it. `rot`: the chart's rotation (head-up), so sectors
+ *  keep their true bearings. */
+export function drawAid(ctx: Ctx, a: Aid, x: number, y: number, P: SymbolPalette, zoom: number, rot: number, text: AidText | null) {
   if (a.k === 'MORFAC') { ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.strokeStyle = P.ink; ctx.lineWidth = 1; ctx.stroke(); return; }
   if (a.light?.sectors?.length && zoom > 0.12) { ctx.save(); ctx.translate(x, y); ctx.rotate(-rot); sectors(ctx, a, 0, 0, 34, P); ctx.restore(); }
   if (a.light) flare(ctx, a, x, y, P);
@@ -111,15 +127,7 @@ export function drawAid(ctx: Ctx, a: Aid, x: number, y: number, P: SymbolPalette
     const h = body(ctx, a, x, y, P);
     topmark(ctx, a, x, y - h, P);
   }
-  if (zoom > 0.3) {
-    const t = [a.light ? lightText(a.light) : '', a.fog ? 'Horn' : ''].filter(Boolean).join(' · ');
-    const nm = a.name?.replace(/^(Miami (Harbor|Main Channel)|Port of [A-Z][a-z]+) /, '').slice(0, 26);
-    ctx.font = `italic 500 10px ${P.fontNum}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = P.ink;
-    // where names crowd, the characteristic is kept and the name dropped, and nothing written over another
-    const w = Math.max(nm ? ctx.measureText(nm).width : 0, t ? ctx.measureText(t).width : 0);
-    const both = !!nm && !!t && (!room || room([x + 8, y - 12, x + 10 + w, y + 11]));
-    if (both) { ctx.fillText(nm!, x + 9, y - 6); ctx.fillStyle = P.muted; ctx.fillText(t, x + 9, y + 5); }
-    else if (t && (!room || room([x + 8, y - 10, x + 10 + ctx.measureText(t).width, y + 2]))) { ctx.fillStyle = P.muted; ctx.fillText(t, x + 9, y - 4); }
-    else if (nm && !t && (!room || room([x + 8, y - 12, x + 10 + w, y]))) ctx.fillText(nm, x + 9, y - 6);
-  }
+  if (!text) return;
+  ctx.font = aidFont(P); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  for (const [t, dy, muted] of text.lines) { ctx.fillStyle = muted ? P.muted : P.ink; ctx.fillText(t, x + 9, y + dy); }
 }

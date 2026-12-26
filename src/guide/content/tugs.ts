@@ -9,7 +9,7 @@ const ALL: Fam[] = ['pod', 'twostroke', 'cpp', 'jet', 'dp', ...OWN];
 
 const CARDS: Card[] = [
   {
-    id: 'tug-orders', track: 'tugs', fam: ALL, review: 'draft',
+    id: 'tug-orders', track: 'tugs', fam: ALL, needs: ['tugs'], review: 'draft',
     title: 'Order a tug: place, action, power',
     brief: 'Give each order as the tug\'s place, then push or pull, then power: "Tug forward, push, half."',
     why: 'Standard orders name the tug\'s position first (numbered from forward to aft once there are three or more), then the action and the power.',
@@ -23,7 +23,7 @@ const CARDS: Card[] = [
     sim: 'In the TUGS panel each tug (TUG FWD and TUG AFT) has a slider from full pull through STOP to full push in quarters, the standard powers.',
   },
   {
-    id: 'tug-delay', track: 'tugs', fam: ALL, review: 'draft',
+    id: 'tug-delay', track: 'tugs', fam: ALL, needs: ['tugs'], review: 'draft',
     title: 'Order early: tugs need time to change position',
     brief: 'Order a tug before you need it: changing position takes seconds, and longer from push to pull.',
     why: 'The delay grows when the tug changes drastically, when its line is long and when the ship is moving, even slowly.',
@@ -33,7 +33,7 @@ const CARDS: Card[] = [
     sim: 'Here a tug takes about twenty seconds to build up its pull and over a minute to swap from pushing to pulling: slower than the real ones, so order even earlier.',
   },
   {
-    id: 'tug-speed', track: 'tugs', fam: ALL, review: 'draft',
+    id: 'tug-speed', track: 'tugs', fam: ALL, needs: ['tugs'], review: 'draft',
     title: 'Tugs work best when she is slow',
     brief: 'Slow her before you ask for the tugs: speed through the water decides whether they can work.',
     why: 'Interaction grows with speed, and alongside the tugs are most effective at minimal speed.',
@@ -45,7 +45,7 @@ const CARDS: Card[] = [
     tip: { when: 'tugs-too-fast', hold: 2, cool: 60, prio: 2 },
   },
   {
-    id: 'tug-coanda', track: 'tugs', fam: ALL, review: 'draft',
+    id: 'tug-coanda', track: 'tugs', fam: ALL, needs: ['tugs'], review: 'draft',
     title: 'Short line, little water: the wash cancels it',
     brief: 'On a short line against a blunt side with little water under her, the tug\'s own wash can cancel its pull.',
     why: 'The wash has little room to escape under the hull, hits the ship\'s side and almost cancels the pull. More line gives it room to die away.',
@@ -107,7 +107,7 @@ const CARDS: Card[] = [
 
 const PROCEDURES: Procedure[] = [
   {
-    id: 'tug-assist', track: 'tugs', fam: ALL, review: 'draft',
+    id: 'tug-assist', track: 'tugs', fam: ALL, needs: ['tugs'], review: 'draft',
     title: 'Work two assist tugs',
     brief: 'Slow her first, order each tug by place, action and power, and bring them back to stop before she lands.',
     steps: [
@@ -124,7 +124,7 @@ const PROCEDURES: Procedure[] = [
     proof: 'tug-assist',
   },
   {
-    id: 'tug-release', track: 'tugs', fam: OWN, review: 'draft',
+    id: 'tug-release', track: 'tugs', fam: OWN, needs: ['tow'], review: 'draft',
     title: 'Release the line before she girts',
     brief: 'If the line pulls her across and heels her toward the deck edge, release the towline at once.',
     steps: [
@@ -155,9 +155,9 @@ const EXERCISES: Exercise[] = [
     ],
   },
   {
-    id: 'ex-tug-assist', track: 'tugs', fam: ALL, review: 'draft',
+    id: 'ex-tug-assist', track: 'tugs', fam: ALL, needs: ['tugs'], review: 'draft',
     title: 'Alongside with the tugs',
-    brief: 'Bring a Spirit-class ship alongside at Quai 27 and work the two tugs: slow her first, then use them.',
+    brief: 'Bring a big Azipod cruise ship alongside at Quai 27 and work the two tugs: slow her first, then use them.',
     scenario: 'quai27', ship: 'spirit', begin: 'start', end: 'landed', limit: 1500,
     objectives: ['Slow her before you call the tugs.', 'Order each tug by place, action and power.', 'Land gently on the fenders.'],
     metrics: ['tugspeed', 'landing', 'closing', 'time'],

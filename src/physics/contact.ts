@@ -160,7 +160,11 @@ export function hullWorld(st: ShipState): Pt[] {
   return HULL.map(([x, y]) => [st.n + x * c - y * s, st.e + x * s + y * c]);
 }
 
-export function contactForces(st: ShipState, obs: Obstacle[], fenders: Fender[] | null, ci?: ContactInfo, idx?: HarbourIndex, shipF?: ShipFender[]) {
+/** How hard a wall is to a small craft, against a ship. The walls' stiffness and damping are set for ships; on a hull
+ *  under 500 t they were stronger than the 0.05 s step can follow, and a 25 t yacht that touched a quay at 0.1 m/s was
+ *  thrown off at 1 m/s. In proportion to her weight she yields and stops as a 500 t ship does. */
+export const contactSoft = (m: number) => Math.min(1, m / 500e3);
+export function contactForces(st: ShipState, obs: Obstacle[], fenders: Fender[] | null, ci?: ContactInfo, idx?: HarbourIndex, shipF?: ShipFender[], soft = 1) {
   const c = Math.cos(st.psi), s = Math.sin(st.psi);
   let X = 0, Y = 0, N = 0;
   if (ci) { ci.active = false; ci.points.length = 0; ci.fenders.length = 0; if (ci.shipFenders) ci.shipFenders.length = 0; }
@@ -185,7 +189,7 @@ export function contactForces(st: ShipState, obs: Obstacle[], fenders: Fender[] 
     // loading (vn<0): full stiffness; unloading: reduced → energy lost (crushing, rubber hysteresis)
     const load = 1 / (1 + Math.exp(vn / 0.01));
     const kEff = o.k * (o.unload + (1 - o.unload) * load);
-    const Fn = Math.max(0, kEff * d - o.c * vn);
+    const Fn = Math.max(0, kEff * d - o.c * vn) * soft;
     if (Fn <= 0) return;
     const tN = vN - vn * nN, tE = vE - vn * nE, tm = Math.hypot(tN, tE);
     const fr = o.mu * Fn / (tm + 0.03);
