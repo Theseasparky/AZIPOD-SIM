@@ -19,7 +19,7 @@ export function askPlace(sp: ShipSpec, here: Scenario, there: Scenario): Promise
     const answer = (w: typeof way) => () => { way = w; d.close(); };
     $('suit-go').onclick = answer('go'); $('suit-stay').onclick = answer('stay');
     d.onclick = e => { if (e.target === d) d.close(); };
-    d.onclose = () => done(way);
+    d.onclose = () => { if (!d.open) done(way); };           // not the end of the question before
     d.showModal();
   });
 }

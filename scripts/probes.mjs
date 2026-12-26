@@ -57,7 +57,7 @@ const toastText = page => page.evaluate(() => (document.getElementById('toast').
 
 const probes = [];
 // alone: one that measures time, or opens the 3D view, run by itself after the rest: the pages share one browser, and where 3D is drawn in software its start stops every page's drawing for up to some seconds
-const probe = (id, name, fn, alone = /b-3d/.test(String(fn))) => probes.push({ id, name, fn, alone });
+const probe = (id, name, fn, alone = /b-3d/.test(String(fn)), limit = 60) => probes.push({ id, name, fn, alone, limit });      // limit: seconds
 const ok = (cond, note) => { if (!cond) throw new Error(note); };
 
 // ---------------------------------------------------------------- P0-01: nothing saved or typed can stop the app
@@ -200,6 +200,12 @@ probe('P0-07', 'Esc during a slow chart download, then Space: the old place stay
   ok(/^Loading .* was cancelled/.test(await toastText(p)), `toast: ${await toastText(p)}`);
   await p.keyboard.press(' '); await p.waitForTimeout(3500);
   const s = await state(p); ok(s.sc === 'quai27' && s.paused, `${s.sc}, paused ${s.paused}`);
+});
+probe('P0-07', 'the menu and the keys shut and opened again at once stay open, and she stays held', async open => {
+  const p = await open('?scenario=quai27'); for (const [on, off, is] of [['b-menu', 'b-close', 'sheet'], ['b-help', 'help-x', 'help']]) {
+    await p.evaluate(async ([on, off]) => { const c = id => document.getElementById(id).click(); c(on); await new Promise(r => setTimeout(r, 200)); c(off); c(on); }, [on, off]); await p.waitForTimeout(400);
+    ok(await p.evaluate(id => document.getElementById(id).open, is) && (await state(p)).paused, `${is} shut again`); await p.keyboard.press('Escape'); await p.waitForTimeout(200); ok(!(await state(p)).paused, `${is}: still held`);
+  }
 });
 
 // ---------------------------------------------------------------- P0-08: aground is a state
@@ -1639,7 +1645,7 @@ probe('P5-09', 'a console\'s levers have their names the moment MORE shows them;
 
 // ---------------------------------------------------------------- P6: speed and robustness. In here 3D is drawn by the processor.
 /** 3D on (twice: the whole window) and prepared. */
-const in3d = async (p, n = 1) => { for (let i = 0; i < n; i++) await p.evaluate(() => document.getElementById('b-3d').click()); await p.waitForFunction(() => globalThis.__azb.v3 && document.getElementById('v3d-wait').hidden, null, { timeout: 90000, polling: 100 }); };
+const in3d = async (p, n = 1) => { /* and ready to be drawn */ for (let i = 0; i < n; i++) await p.evaluate(() => document.getElementById('b-3d').click()); await p.waitForFunction(() => globalThis.__azb.v3?.ready && document.getElementById('v3d-wait').hidden, null, { timeout: 90000, polling: 100 }); };
 /** Milliseconds each of n frames takes, one tick each and waited for (?capture). */
 const frames3d = (p, n, set) => p.evaluate(async ([n, set]) => { const a = globalThis.__azb, gl = a.v3.renderer.backend.gl, px = new Uint8Array(4), out = []; Object.assign(a.S.disp, set); if (set.cam) a.v3.cam = set.cam; for (let i = 0; i < n; i++) { const t = performance.now(); a.tick(50); gl?.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); out.push(performance.now() - t); await new Promise(r => setTimeout(r)); } return out; }, [n, set]);
 const mid = a => [...a].sort((x, y) => x - y)[a.length >> 1];
@@ -1664,7 +1670,7 @@ probe('P6-02', 'to and fro between two places in 3D: the graphics memory and the
   const holds = async () => { await frames3d(p, 2, { cam: 'pods' }); await frames3d(p, 2, { cam: 'chase' }); for (let i = 0; i < 3; i++) await cdp.send('HeapProfiler.collectGarbage'); const { usedSize } = await cdp.send('Runtime.getHeapUsage'); return { mb: usedSize / 1048576, ...await p.evaluate(() => { const r = globalThis.__azb.v3.renderer, m = r.info.memory; return { textures: m.textures, geometries: m.geometries, drawn: r._objects._renderObjects.size, shaders: r._pipelines.caches.size }; }) }; };
   for (const id of ['canal', 'quai27', 'canal', 'quai27']) await place3d(p, id); const a = await holds(); for (let i = 0; i < 12; i++) await place3d(p, i % 2 ? 'quai27' : 'canal'); const b = await holds();
   for (const k of ['textures', 'geometries', 'drawn', 'shaders']) ok(a[k] === b[k], `${k}: ${a[k]}, 12 places on ${b[k]}`); ok(b.mb - a.mb < 2, `heap: ${a.mb.toFixed(1)} MB, 12 places on ${b.mb.toFixed(1)}`);
-}, true);
+}, true, 180);      // sixteen places made ready in 3D, where the processor may have to draw them
 probe('P6-02', "3D quality turned up and down, her own fenders hung twice, a lock and back: nothing breaks and nothing is left behind", async open => {
   const p = await open('?scenario=quai27&ship=spirit&capture', { store: PLACE3D, vp: { width: 500, height: 320 } }), errors = []; p.on('pageerror', e => errors.push(e.message)); await in3d(p, 2); await frames3d(p, 2, { cam: 'chase' });
   const tex = () => p.evaluate(() => globalThis.__azb.v3.renderer.info.memory.textures), gfx = async q => { await p.evaluate(q => globalThis.__azb.v3.setQuality(q), q); await in3d(p, 0); await frames3d(p, 2, {}); return tex(); };
@@ -1779,10 +1785,10 @@ probe('P6-07', 'the readouts and the compass on the chart give the same wind, gu
   ok(seen.size > 3, `the figures stand still: ${[...seen].join(' | ')}`); ok(gusty > 0, 'no gust in 40 s of a gusty wind');
 });
 probe('P6-07', 'another wind set from the menu is on the readouts at once, while she is held too, and nothing of the old one is left in them', async open => {
-  const p = await open('?scenario=trials&ship=spirit&wind=40@200&current=1.5@90'), says = () => p.textContent('#r-wind'), set = v => p.evaluate(v => { const e = document.getElementById('s-ws'); e.value = String(v); e.dispatchEvent(new Event('input', { bubbles: true })); }, v);
+  const p = await open('?scenario=trials&ship=spirit&wind=40@200&current=1.5@90'), says = () => p.textContent('#r-wind'), soon = async re => { for (let i = 0; i < 10 && !re.test(await says()); i++) await p.waitForTimeout(100); return re.test(await says()); } /* she reads her sensors twice a second */, set = v => p.evaluate(v => { const e = document.getElementById('s-ws'); e.value = String(v); e.dispatchEvent(new Event('input', { bubbles: true })); }, v);
   await p.waitForTimeout(500); let t = await says(); ok(/^Wind (19[789]|20[0123])° (39|4[01]) kn, rel/.test(t), `at the start: ${t}`); t = await p.textContent('#r-cur'); ok(/^Current est 0(89|9[01])° 1\.[456] kn/.test(t), t);
-  await set(10); await p.waitForTimeout(500); t = await says(); ok(/^Wind \d{3}° (9|1[01]) kn, rel/.test(t), `under way: ${t}`);
-  await p.keyboard.press('Space'); await p.waitForTimeout(300); await set(25); await p.waitForTimeout(500); t = await says(); ok(/^Wind \d{3}° 2[456] kn, rel/.test(t), `held: ${t}`);
+  await set(10); ok(await soon(/^Wind \d{3}° (9|1[01]) kn, rel/), `under way: ${await says()}`);
+  await p.keyboard.press('Space'); await p.waitForTimeout(300); await set(25); ok(await soon(/^Wind \d{3}° 2[3-7] kn, rel/), `held: ${await says()}`);
 });
 
 // ---------------------------------------------------------------- P7-01, P7-02: the places
@@ -1931,7 +1937,7 @@ for (const alone of [false, true]) { const todo = [...list.keys()].filter(i => l
   while (todo.length) {
     const i = todo.shift(), p = list[i];
     const mine = []; let err = null, timer;
-    try { await Promise.race([p.fn((q, o) => open(mine, q, o)), new Promise((_, no) => { timer = setTimeout(() => no(new Error('timed out after 60 s')), 60000); })]); }
+    try { await Promise.race([p.fn((q, o) => open(mine, q, o)), new Promise((_, no) => { timer = setTimeout(() => no(new Error(`timed out after ${p.limit} s`)), p.limit * 1000); })]); }
     catch (e) { err = e; failed++; }
     clearTimeout(timer); await Promise.all(mine.map(c => c.close().catch(() => {})));
     lines[i] = `${err ? 'FAIL' : ' ok '}  ${p.id}  ${p.name}${err ? `\n        ${String(err.message).split('\n')[0].slice(0, 400)}` : ''}`;

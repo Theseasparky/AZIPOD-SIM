@@ -171,7 +171,7 @@ export function tickHints(busy: boolean) {
 export function initHelp(h: { rows(): readonly KeyRow[]; changed(): void }) {
   rows = h.rows; hinted = Number(store.get(HINTS)) || 0;
   $('b-help').onclick = openHelp; $('help-x').onclick = () => sheet().close();
-  sheet().onclose = () => { pause.drop('help'); h.changed(); };
+  sheet().onclose = () => { if (sheet().open) return; pause.drop('help'); h.changed(); };      // told a little later: it can be open again by then
   sheet().onclick = e => { if (e.target === sheet()) sheet().close(); };                  // beside it
   initGloss();
 }

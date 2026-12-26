@@ -1338,7 +1338,7 @@ function closeSheet(byHand = false) {
 const dismissSheet = () => { cancelLoad(); closeSheet(true); };
 $('b-close').onclick = dismissSheet;
 sheet.oncancel = e => { if (e.target === sheet) { e.preventDefault(); dismissSheet(); } };      // Back on a phone
-sheet.onclose = e => { if (e.target === sheet) dismissSheet(); };                               // the browser shut it
+sheet.onclose = e => { if (e.target === sheet && !sheet.open) dismissSheet(); };                // the browser shut it (told a little later: it can be open again by then)
 
 const keys = new Set<string>();
 /** What the focused element does with keys itself. A click leaves the focus on a button, so letters must still work there. */
