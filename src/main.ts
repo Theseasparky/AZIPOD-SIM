@@ -150,7 +150,7 @@ function loadScenario(sc: Scenario, at?: { n: number; e: number; psi: number; kn
   applyEnv();
   S.view.follow = true; S.view.at = [0, 0]; S.view.cN = st.n; S.view.cE = st.e;
   S.view.scale = (Math.min(innerWidth, Math.max(300, innerHeight - 380)) / 520) * sc.zoom;
-  S.pred.tracks = [];
+  S.pred.tracks = []; S.pred.margin = []; marginAt = -Infinity;
   S.quay.forEach(q => { q.d = Infinity; q.rate = 0; });
   $('b-lines').hidden = !S.rt.lines.length; $('b-tugs').hidden = !S.rt.tugs.length;     // a tug as own ship does not call tugs
   openPanel(null);
