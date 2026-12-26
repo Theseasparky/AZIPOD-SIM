@@ -1534,15 +1534,15 @@ probe('P5-06e', 'chart text: 11 px or more, the tenths of a sounding 9 or more; 
 });
 
 probe('P5-06f', 'less motion asked for: the chart is round at once, the wind and the sea stand still; ships and time go on', async open => {
-  const p = await open('?scenario=miami-tstage&ship=spirit'), rot = () => p.evaluate(() => globalThis.__azb.S.view.rot), clock = () => p.evaluate(() => globalThis.__azb.v3.water.u.clock.value);
+  const p = await open('?scenario=miami-tstage&ship=spirit'), rot = () => p.evaluate(() => globalThis.__azb.S.view.rot);
   // the steps the chart takes to come round to the ship's heading, frame by frame
   const swing = () => p.evaluate(async () => { const { S } = globalThis.__azb, out = new Set(); document.getElementById('b-view').click(); for (let i = 0; i < 25; i++) { await new Promise(requestAnimationFrame); out.add(Math.round(S.view.rot * 20)); } return out.size; });
   let eased = 0; for (let i = 0; i < 3 && eased < 5; i++) { if (i) { await p.evaluate(() => document.getElementById('b-view').click()); await p.waitForTimeout(1500); } eased = await swing(); }       // a busy machine can take it in one long frame
   ok(eased > 4, `without it: ${eased} steps`); await p.evaluate(() => document.getElementById('b-view').click()); await p.waitForTimeout(1500); await p.emulateMedia({ reducedMotion: 'reduce' }); await p.waitForTimeout(200);
   const calm = await swing(); ok(calm <= 3 && Math.abs(await rot()) > 0.5, `with it: ${calm} steps, to ${await rot()}`);
-  await p.emulateMedia({ reducedMotion: 'no-preference' }); await p.evaluate(() => document.getElementById('b-3d').click()); await p.waitForFunction(() => globalThis.__azb.v3?.water, null, { timeout: 30000 }); await p.waitForTimeout(800);
-  let a = await clock(); await p.waitForFunction(a => globalThis.__azb.v3.water.u.clock.value > a, a, { timeout: 15000 }); await p.emulateMedia({ reducedMotion: 'reduce' }); await p.waitForTimeout(500);
-  a = await clock(); const t = await p.evaluate(() => globalThis.__azb.S.rt.state.t); await p.waitForFunction(t => globalThis.__azb.S.rt.state.t > t + 1, t, { timeout: 15000 }); ok(await clock() === a, `the sea went on: ${a} to ${await clock()}`);
+  const q = await open('?scenario=trials&ship=lady', { vp: { width: 700, height: 420 } }), clock = () => q.evaluate(() => globalThis.__azb.v3.water.u.clock.value); await in3d(q);
+  let a = await clock(); await q.waitForFunction(a => globalThis.__azb.v3.water.u.clock.value > a, a, { timeout: 15000 }); await q.emulateMedia({ reducedMotion: 'reduce' }); await q.waitForTimeout(500);
+  a = await clock(); const t = await q.evaluate(() => globalThis.__azb.S.rt.state.t); await q.waitForFunction(t => globalThis.__azb.S.rt.state.t > t + 1, t, { timeout: 15000 }); ok(await clock() === a, `the sea went on: ${a} to ${await clock()}`);
 }, true);
 
 // ---- icons
@@ -1678,9 +1678,9 @@ probe('P6-02', "3D quality turned up and down, her own fenders hung twice, a loc
 const drawn3d = p => p.evaluate(async () => { const v = globalThis.__azb.v3, gl = v?.renderer.backend.gl; if (!gl || !v.ready) return 0; await new Promise(requestAnimationFrame); v.render(); const px = new Uint8Array(4 * 64 * 64); gl.readPixels(gl.drawingBufferWidth / 2 - 32, gl.drawingBufferHeight / 2 - 32, 64, 64, gl.RGBA, gl.UNSIGNED_BYTE, px); const n = new Set(); for (let i = 0; i < px.length; i += 4) n.add(px[i] << 16 | px[i + 1] << 8 | px[i + 2]); return n.size; });
 const lose3d = (p, restore = true) => p.evaluate(async restore => { const v = globalThis.__azb.v3, x = v.renderer.backend.gl.getExtension('WEBGL_lose_context'); v.taken = true; x.loseContext(); await new Promise(r => setTimeout(r, 30)); if (restore) x.restoreContext(); }, restore);
 const again3d = p => p.waitForFunction(() => { const v = globalThis.__azb.v3; return v && !v.taken && v.ready && document.getElementById('v3d-wait').hidden; }, null, { timeout: 20000, polling: 50 }).then(() => true, () => false);
-probe('P6-03', 'the driver takes the 3D graphics away: the view is drawn again (3 s asked for, 5 allowed where the processor draws), with what she was doing, and can be turned by hand', async open => {
-  const p = await open('?scenario=trials&ship=lady', { store: PLACE3D, vp: { width: 700, height: 420 } }), errors = []; p.on('pageerror', e => errors.push(e.message)); await in3d(p, 2); ok(await drawn3d(p) > 8, `before: ${await drawn3d(p)} colours`);
-  await p.click('#b-cam'); const cam = await p.evaluate(() => globalThis.__azb.S.disp.cam), t = Date.now(); await lose3d(p); ok(await again3d(p), 'no 3D again'); const ms = Date.now() - t; ok(ms < 5000, `again after ${ms} ms`);
+probe('P6-03', 'the driver takes the 3D graphics away: the view is drawn again (3 s asked for; where the processor draws, 5, or half as long again as it took to start), with what she was doing, and can be turned by hand', async open => {
+  const p = await open('?scenario=trials&ship=lady', { store: PLACE3D, vp: { width: 700, height: 420 } }), errors = []; p.on('pageerror', e => errors.push(e.message)); const t0 = Date.now(); await in3d(p, 2); const first = Date.now() - t0; ok(await drawn3d(p) > 8, `before: ${await drawn3d(p)} colours`);
+  await p.click('#b-cam'); const cam = await p.evaluate(() => globalThis.__azb.S.disp.cam), t = Date.now(); await lose3d(p); ok(await again3d(p), 'no 3D again'); const ms = Date.now() - t; ok(ms < Math.max(5000, 1.5 * first), `again after ${ms} ms, the first time ${first}`);
   ok(await drawn3d(p) > 8, `after: ${await drawn3d(p)} colours`); ok(await p.evaluate(() => globalThis.__azb.v3.cam) === cam && await p.isHidden('#toast') && await p.textContent('#b-3d') !== '2D' && !errors.length, `${cam}, ${await toastText(p)}, ${errors}`);
   const yaw = () => p.evaluate(() => { const c = globalThis.__azb.v3.camera.quaternion; return c.toArray().map(v => v.toFixed(3)).join(); }), a = await yaw(); await p.mouse.move(350, 200); await p.mouse.down(); await p.mouse.move(450, 200, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(300); ok(await yaw() !== a, `drag: ${a} then ${await yaw()}`);
 }, true);

@@ -333,13 +333,22 @@ function gfxQuality(backend: string): 'low' | 'high' {
   if (S.disp.gfx !== 'auto') return S.disp.gfx;
   return matchMedia('(pointer: coarse)').matches || !backend ? 'low' : 'high';
 }
+/** Some browsers remember that a script did not come and fail it again without asking: from the second try on it is then
+ *  asked for at an address of its own. */
+let tries3d = 0;
+async function load3d() {
+  try { return await import('./view3d/view'); } catch (err) {
+    const url = tries3d++ ? /https?:\S+/.exec((err as Error).message)?.[0] : null; if (!url) throw err;
+    return await import(/* @vite-ignore */ `${url}?try=${tries3d}`) as typeof import('./view3d/view');
+  }
+}
 /** `reset`: made anew after the driver took it away; false when it would not start. */
 async function ensure3d(reset = false): Promise<boolean> {
   if (v3 || v3Loading) return !!v3;
   v3Loading = true; const wait = (on: boolean) => { $('v3d-wait').hidden = !on; }; wait(true);
   let got = false;
   try {
-    const m = await import('./view3d/view'); got = true;
+    const m = await load3d(); got = true;
     const v = await m.createView($<HTMLCanvasElement>('c3d'));
     v.cam = S.disp.cam;
     v.setQuality(gfxQuality(v.backend));
