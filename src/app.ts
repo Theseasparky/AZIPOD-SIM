@@ -57,18 +57,38 @@ export const answered = () => { clearTimeout(sayTimer); $('menu-say').textConten
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
 
+/** Whether the site has a newer version than this page: the parts of this one that were not loaded yet are then gone from it. */
+export async function outdated(): Promise<boolean> {
+  const own = document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.src.split('/').pop();
+  if (!own || !navigator.onLine) return false;
+  try { const r = await fetch(location.pathname, { cache: 'no-store' }); return r.ok && !(await r.text()).includes(own); } catch { return false; }
+}
+/** Part of the app did not come: say so, or offer the new version where that is why. */
+export async function notLoaded(text: string) {
+  if (await outdated()) toast('SHIPSHAPE has been updated since this page was opened. Reload to go on with the new version.', { label: 'Reload', run: () => location.reload() }, 0);
+  else toast(text);
+}
+/** On the first visit the chart and the models come before the service worker is there to keep them. Passed through it
+ *  once more (out of the browser's own cache) they open without a connection the next time. */
+function keepWhatCame() {
+  const seen = new Set<string>();
+  new PerformanceObserver(async l => {
+    for (const { name } of l.getEntries()) {
+      if (!/\.(azp|azc|scn|glb)$/.test(name) || seen.has(name)) continue;
+      seen.add(name);
+      try { if (!await caches.match(name)) await (await fetch(name)).arrayBuffer(); } catch { /* kept when it is next opened */ }
+    }
+  }).observe({ type: 'resource', buffered: true });
+}
+
 export function initApp() {
 
   if (__PWA__ && 'serviceWorker' in navigator && location.protocol !== 'file:') {
-    const update = registerSW({
-      onNeedRefresh() { toast('A new version is ready.', { label: 'Reload', run: () => update(true) }, 0); },
-      onOfflineReady() { toast('Saved for offline use. It now works without internet.'); },
-    });
     // a new version takes over by itself (skipWaiting); say so, and reload only when the player chooses
-    const hadController = !!navigator.serviceWorker.controller;
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (hadController) toast('SHIPSHAPE has been updated.', { label: 'Reload', run: () => location.reload() }, 0);
-    });
+    const updated = () => toast('SHIPSHAPE has been updated.', { label: 'Reload', run: () => location.reload() }, 0);
+    registerSW({ onNeedRefresh: updated, onNeedReload: updated, onOfflineReady() { toast('Saved for offline use. It now works without internet.'); } });
+    let had = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) updated(); else { had = true; keepWhatCame(); } });
   }
 
   // Chrome / Edge / Android: real install button
@@ -137,8 +157,11 @@ function renderAbout() {
   };
 }
 
+/** Nothing is saved any more: the page is about to be loaded again. */
+let forgotten = false;
 /** Forget everything kept on this device (settings, own starts, berth edits, ship fenders, tips seen), except that the first-run card was read. */
 export function forgetAll() {
+  forgotten = true;
   try {
     for (const k of Object.keys(localStorage)) if (k.startsWith('azb-') && k !== 'azb-gate' && k !== 'azb-met') localStorage.removeItem(k);
   } catch { /* storage blocked: nothing is kept anyway */ }
@@ -154,5 +177,7 @@ export function persist(key: string, snapshot: () => object, apply: (v: Record<s
     catch (err) { console.warn(`${key} could not be read:`, err); }
   }
   let last = '';
-  setInterval(() => { const s = JSON.stringify(snapshot()); if (s !== last) { last = s; store.set(key, s); } }, 2000);
+  const save = () => { if (forgotten) return; const s = JSON.stringify(snapshot()); if (s !== last) { last = s; store.set(key, s); } };
+  setInterval(save, 2000);
+  addEventListener('pagehide', save); document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });   // and what was changed just before leaving
 }

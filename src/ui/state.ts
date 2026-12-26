@@ -30,7 +30,7 @@ const HUD_PRESET = 'standard';
 export const GHOSTS_AT = [30, 60, 120, 180];
 const GHOST_STEPS = 'fixed';
 /** What the LAYERS strip puts on the chart, as the app comes (ui/layers.ts). */
-const LAYERS = { ghosts: true, swept: false, pivot: false, forces: false, closing: true };
+const LAYERS = { ghosts: true, margin: false, swept: false, pivot: false, forces: false, closing: true };
 
 export const S = {
   sc: null as unknown as Scenario,
@@ -51,7 +51,7 @@ export const S = {
     alts: new Set<Alt>(['port', 'stbd', 'crash', 'coast']),
     source: 'onboard' as 'ideal' | 'onboard',
     staticArc: false,
-    tracks: [] as Track[], jobId: 0, pending: false, lastSend: 0,
+    tracks: [] as Track[], margin: [] as number[], jobId: 0, pending: false, lastSend: 0,
     interval: 30, horizon: 150,
   },
   disp: { vecMin: 1, unit: 'ms' as Unit, palette: 'auto' as Palette, bright: 1, dayConsole: DAY_CONSOLE as 'dark' | 'light', text: 'm' as 's' | 'm' | 'l', truth: false, detail: 'clean' as 'clean' | 'full', view: '2d' as '2d' | 'split' | '3d', sound: true, vol: 0.6, haptics: true, gfx: 'auto' as 'auto' | 'low' | 'high', cam: 'bridge' as 'bridge' | 'port' | 'stbd' | 'chase' | 'pods', damage: 'on' as 'on' | 'off', latSpd: false, azLimit: AZ_LIMIT_DEFAULT, keys: true, hud: HUD_PRESET as 'trainee' | 'standard' | 'pro', hudOpen: false },

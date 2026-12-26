@@ -1,4 +1,4 @@
-import { DEG, KN, ShipSpec, wrapAngle } from './ship';
+import { KN, ShipSpec } from './ship';
 import {
   ActStatus, Command, Env, Gust, Model, ShipState, World, Breakdown, emptyBreakdown, emptyStatus, rk4, updateActuators, thrusterEff,
 } from './sim';
@@ -8,7 +8,8 @@ import { Damage, Hit } from './damage';
 import type { WinchMode } from './mooring';
 import { MooringLine, Tug, LINE, byHand, lineMBL, linePull, lineSide, makeLines, makeTugs, offBollards, passLine, tugEngaged, tugForces, updateTugs, updateWinches } from './mooring';
 import { type Anchor, type Seabed, type WindlassMode, anchorGear, orderAnchor, stepAnchor } from './anchor';
-import { DPState, Est, JOY_RATE_DEAD, JoyInput, allocate, calmEst, deadzone, dpForces, joyFilterT, joyLimits, steadyOrders } from './allocation';
+import type { DPState, JoyInput } from './allocation';
+import { type JoyMem, joyOrders } from './joystick';
 import { Sensors } from './sensors';
 import { isPod } from './units/kinds';
 import { Escort, EscortSetup } from './escort';
@@ -24,11 +25,6 @@ import { vhfAlert, type LockSim } from './lock';
 import { BridgeSim, airDraftOf, type BridgeDef } from './bridges';
 
 export const DT = 0.05;
-/** Joystick auto heading (HDG HOLD), rate gain × ship length in m/s: 1.7 /s on the 47 m yacht, 0.32 /s on a
- *  250 m cruise ship, whose slower pods and thruster would otherwise chase the swing round and round. */
-export const JOY_RATE_GAIN = 80;
-/** …and its heading stiffness, rad/s: soft, as the bow thruster takes seconds to spin up. */
-export const JOY_HDG_W = 0.12;
 
 export interface ContactEvent {
   t: number; vn: number; F: number;
@@ -76,8 +72,7 @@ export class Runtime {
   tugs: Tug[] = [];
   lever: LeverMode = 'twin';
   joy: JoyInput = { x: 0, y: 0, r: 0 };
-  private hdgLatched = false;                     // auto heading: the heading to keep has been taken
-  private joyEst: Est | null = null;              // the state estimate the joystick's loops work on, filtered
+  joyMem: JoyMem = { latched: false, est: null };   // what the joystick's loops remember
   dp: DPState = { hdgHold: false, posHold: false, psiRef: 0, nRef: 0, eRef: 0 };
   bank = { X: 0, Y: 0, N: 0, side: 0, clear: Infinity };
   wash: ReturnType<typeof washReflection> = { X: 0, Y: 0, N: 0, hits: [] };
@@ -175,7 +170,7 @@ export class Runtime {
    *  filters begin from there. */
   look() { const st = this.state; if (!st.t) this.sensors.reset(); this.sensors.step(st, 0, this.env.current(st.n, st.e), this.wind()); }
   /** Auto heading: stops any swing, then keeps the heading she settles on (the twist still turns her). */
-  setHdgHold(on: boolean) { this.dp.hdgHold = on; this.dp.psiRef = this.sensors.out.est.psi; this.hdgLatched = false; }
+  setHdgHold(on: boolean) { this.dp.hdgHold = on; this.dp.psiRef = this.sensors.out.est.psi; this.joyMem.latched = false; }
   setPosHold(on: boolean) { const e = this.sensors.out.est; this.dp.posHold = on; this.dp.nRef = e.n; this.dp.eRef = e.e; }
 
   /** Rebuild the spatial index over the harbour's obstacles, fenders and bollards (after a berth edit). */
@@ -354,35 +349,10 @@ export class Runtime {
 
     // joystick / DP → lever orders (on sensor estimates, like the real system)
     if (this.lever === 'joy' && this.canJoy) {
-      const uc = Math.cos(st.psi) * cur[0] + Math.sin(st.psi) * cur[1];
-      const btEff = thrusterEff(st.u - uc, spec);
-      const lim = joyLimits(spec, btEff);
-      // sensor noise is filtered out of the loops and out of the orders; ideal sensors have none
-      const noisy = this.sensors.mode !== 'ideal';
-      const est = this.joyEst = noisy ? calmEst(this.joyEst, this.sensors.out.est, dt, joyFilterT(spec.L)) : this.sensors.out.est;
-      const was: Command | null = noisy ? { pods: this.cmd.pods.map(p => ({ alpha: p.alpha, rpm: p.rpm })), bt: this.cmd.bt } : null;
-      const d = dpForces(spec, this.model.h.M[0], this.model.h.M[8], est, { ...this.dp, hdgHold: false }, lim);   // position; heading below
-      const j = this.joy;
-      // touching the stick moves the DP reference: the operator is in charge
-      if (this.dp.posHold && (Math.abs(j.x) > 0.05 || Math.abs(j.y) > 0.05)) this.setPosHold(true);
-      const c = (a: number) => Math.max(-1, Math.min(1, a));
-      // auto heading (HDG HOLD): with the twist centred the gyro stops any swing the stick or the hull causes
-      // (pushing sideways under way turns the bow against the push), then keeps the heading she settles on.
-      // Off, the stick is a plain force order and she swings as the hull and thrusters dictate.
-      let yaw = j.r;
-      if (this.dp.hdgHold) {
-        if (Math.abs(j.r) > 0.05) this.hdgLatched = false;
-        else {
-          if (!this.hdgLatched && Math.abs(est.r) < 0.2 * DEG) { this.dp.psiRef = est.psi; this.hdgLatched = true; }
-          const k = JOY_RATE_GAIN / spec.L, dPsi = this.hdgLatched ? wrapAngle(est.psi - this.dp.psiRef) : 0;
-          yaw = -this.model.h.M[8] * (k * (noisy ? deadzone(est.r, JOY_RATE_DEAD) : est.r) + JOY_HDG_W * JOY_HDG_W * dPsi) / lim.N;
-        }
-      }
-      // in auto heading, heading comes before sway: the sideways push gives way when the bow thruster cannot balance it
-      allocate(spec, st, { x: c(j.x + d.Y), y: c(j.y + d.X), r: c(yaw) }, btEff, this.cmd, this.dp.hdgHold);
-      if (was) steadyOrders(was, this.cmd, dt);
+      const uc = Math.cos(st.psi) * cur[0] + Math.sin(st.psi) * cur[1], M = this.model.h.M;
+      joyOrders(spec, { m: M[0], Iz: M[8] }, st, this.sensors.out.est, this.joy, this.dp, this.joyMem, this.sensors.mode !== 'ideal', thrusterEff(st.u - uc, spec), this.cmd, dt);
       this.cmd.mode = 'twin';
-    } else { this.joyEst = null; this.cmd.mode = this.lever === 'joy' ? 'twin' : this.lever; }
+    } else { this.joyMem.est = null; this.cmd.mode = this.lever === 'joy' ? 'twin' : this.lever; }
     if (this.dps) {
       const uc = Math.cos(st.psi) * cur[0] + Math.sin(st.psi) * cur[1];
       const btEff = thrusterEff(st.u - uc, spec);
@@ -396,9 +366,7 @@ export class Runtime {
       d.update(st, this.sensors.out.est, { V: this.env.windSpeed, from: this.env.windFrom }, this.cmd, btEff, dt);
       for (const m of d.msgs) this.alert(m, 'heavy');
       d.msgs.length = 0;
-      // a tripped unit, or every unit in a blackout, spins down at once rather than at its ramp rate
-      const av = d.avail(), k = Math.exp(-dt / 1.2);
-      d.acts.forEach((a, j) => { if (av[j]) return; if (a.unit >= 0) { st.pods[a.unit].rpm *= k; if (st.pods[a.unit].pitch !== undefined) st.pods[a.unit].pitch! *= k; } else if (a.unit === -1) st.bt *= k; else if (st.sbt) st.sbt *= k; });
+      d.spinDown(st, dt);
     }
 
     updateActuators(spec, st, this.cmd, dt, this.status, cur);

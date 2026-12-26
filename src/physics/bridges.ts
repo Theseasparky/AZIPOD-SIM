@@ -71,7 +71,7 @@ export class BridgeSim {
     if (this.state === 'called') return `${d.name}: the opening is coming, stand by.`;
     if (d.schedule) {
       const next = nextScheduled(d.schedule, t);
-      if (next - t > 30) { this.pendingAt = next; return `${d.name}: the next opening is in ${Math.round((next - t) / 60)} min, ${clock(next)}.`; }
+      if (next - t > 30) { this.pendingAt = next; return `${d.name}: the next opening is in ${Math.round((next - t) / 60)} min.`; }
     }
     this.call(); return `${d.name}: opening for you${d.callSec && d.callSec > 90 ? `, the tender is on the way (about ${Math.round(d.callSec / 60)} min)` : ''}.`;
   }

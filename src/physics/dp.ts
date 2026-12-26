@@ -162,6 +162,8 @@ export interface Ref { name: RefName; on: boolean; off: [number, number]; drift:
 export type DpMode = 'joy' | 'hdg' | 'auto';
 export interface DpFaults { units: boolean[]; blackout: number; restart: number[] }
 
+export interface DpSnap { m: [number, number, number]; mode: DpMode; sp: DpSystem['sp']; joy: DpSystem['joy']; integ: number[]; lim: [number, number, number]; off: [number, number]; faults: DpFaults }
+
 /** The DP system: references, controller, allocator, consequence analysis. */
 export class DpSystem {
   acts: Actuator[];
@@ -178,10 +180,10 @@ export class DpSystem {
   private lim: [number, number, number];
   private conT = 0;
   msgs: string[] = [];
-  constructor(public spec: ShipSpec, private m: [number, number, number]) {
+  constructor(public spec: ShipSpec, private m: [number, number, number], lim?: [number, number, number]) {
     this.acts = actuators(spec);
     this.faults = { units: this.acts.map(() => false), blackout: 0, restart: [] };
-    this.lim = axisLimits(this.acts);
+    this.lim = lim ?? axisLimits(this.acts);
   }
   // ---- faults (instructor, scenario script)
   fail(k: number) { this.faults.units[k] = true; this.msgs.push(`${this.acts[k].label} TRIPPED`); }
@@ -194,6 +196,25 @@ export class DpSystem {
   clearFaults() {
     this.faults.units = this.acts.map(() => false); this.faults.blackout = 0; this.faults.restart = [];
     for (const r of this.refs) { r.off = [0, 0]; r.drift = [0, 0]; r.rejected = false; }
+  }
+  /** A tripped unit, or every unit in a blackout, spins down at once rather than at its ramp rate. */
+  spinDown(st: ShipState, dt: number) {
+    const av = this.avail(), k = Math.exp(-dt / 1.2);
+    this.acts.forEach((a, j) => { if (av[j]) return; if (a.unit >= 0) { st.pods[a.unit].rpm *= k; if (st.pods[a.unit].pitch !== undefined) st.pods[a.unit].pitch! *= k; } else if (a.unit === -1) st.bt *= k; else if (st.sbt) st.sbt *= k; });
+  }
+  /** What a forecast needs to go on holding her as this does. Where the references put her against `est` stays as it
+   *  is: that one of them is drifting off is not known. */
+  snap(est: Est): DpSnap {
+    return { m: [...this.m], mode: this.mode, sp: { ...this.sp }, joy: { ...this.joy }, integ: [...this.integ], lim: [...this.lim], off: [this.pos.n - est.n, this.pos.e - est.e],
+      faults: { units: [...this.faults.units], blackout: this.faults.blackout, restart: [...this.faults.restart] } };
+  }
+  static from(spec: ShipSpec, s: DpSnap) {
+    const d = new DpSystem(spec, s.m, s.lim);
+    d.mode = s.mode; d.sp = { ...s.sp }; d.joy = { ...s.joy }; d.integ = [...s.integ];
+    d.faults = { units: [...s.faults.units], blackout: s.faults.blackout, restart: [...s.faults.restart] };
+    d.refs = [{ name: 'DGNSS 1', on: true, off: [...s.off], drift: [0, 0], rejected: false }];
+    d.conT = Infinity;                          // nobody asks a forecast what the loss of a unit would mean
+    return d;
   }
   avail() { return this.acts.map((_, k) => !this.faults.units[k] && this.faults.blackout <= 0 && !(this.faults.restart[k] > 0)); }
   hold(est: Est) { this.pos = { n: est.n, e: est.e }; this.sp = { n: est.n, e: est.e, psi: est.psi }; this.integ = [0, 0, 0]; }

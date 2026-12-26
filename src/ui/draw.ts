@@ -73,9 +73,10 @@ export function resizeCanvas() {
   W = cv.clientWidth; H = cv.clientHeight;
   cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
 }
+/** `panelTop`, `panelLeft`: where a panel across the whole width, or over the right half, begins (0: none is up): the chart keeps to what it leaves. */
 /** Layout read once per resize (not per frame): reading layout every frame stalls phones. */
 /** `alertsBottom`: how far down the alerts under the chips reach (the chips' own lower edge when there are none). */
-export const LAY = { hudBottom: 0, chipsBottom: 0, alertsBottom: 0, trayTop: 0, padL: 16, padR: 16, overlayTray: false, split: null as null | 'top' | 'left', splitAt: 0 };
+export const LAY = { hudBottom: 0, chipsBottom: 0, alertsBottom: 0, trayTop: 0, padL: 16, padR: 16, overlayTray: false, split: null as null | 'top' | 'left', splitAt: 0, panelTop: 0, panelLeft: 0 };
 export function refreshLayout() {
   const hud = document.getElementById('hud')!, tray = document.querySelector('.tray') as HTMLElement;
   const chips = document.querySelector('.mapbtns') as HTMLElement;
@@ -101,10 +102,10 @@ export function refreshLayout() {
  *  hide what is under them. All of it when the console is hidden. */
 const chartBottom = () => (LAY.trayTop > H * 0.3 ? LAY.trayTop : H);
 export function chartCentre() {
-  const bot = chartBottom();
+  const top = LAY.split === 'top' ? LAY.splitAt : LAY.chipsBottom, bot = LAY.panelTop - top >= 90 ? Math.min(chartBottom(), LAY.panelTop) : chartBottom();
   if (LAY.split === 'top') return [W / 2, (LAY.splitAt + bot) / 2] as const;
   if (LAY.split === 'left') return [(LAY.splitAt + W) / 2, (LAY.chipsBottom + bot) / 2] as const;
-  return [W / 2, (LAY.chipsBottom + bot) / 2] as const;
+  return [(LAY.panelLeft || W) / 2, (LAY.chipsBottom + bot) / 2] as const;
 }
 let M: Mat = [1, 0, 0, 1, 0, 0];
 export function setWorld() {
@@ -550,6 +551,7 @@ export function drawPredictions() {
     }
   }
   if (!cur || cur.poses.length < 2) return;
+  if (S.layers.margin) drawMargin(cur);
   if (S.layers.swept) { ctx.fillStyle = C.predict; ctx.globalAlpha = 0.14; ctx.fill(sweptPath(cur)); ctx.globalAlpha = 1; }
   // current settings: tracks from bow, stern and both shoulders
   ctx.strokeStyle = C.predict;
@@ -569,6 +571,25 @@ export function drawPredictions() {
   ctx.globalAlpha = 1;
   const stop = stopOf(cur);
   if (stop) { ctx.save(); bodyTransform(stop.at); hullPath(); ctx.strokeStyle = stop.col; ctx.lineWidth = px(2); ctx.setLineDash([px(5), px(3)]); ctx.stroke(); ctx.restore(); }
+}
+/** Round each ghost hull, or the last of them if they are off, as far out as she may be from there. */
+function drawMargin(cur: Track) {
+  const m = S.pred.margin, times = ghostTimes().filter(t => t < cur.poses.length && t < m.length);
+  if (!times.length) return;
+  ctx.save(); ctx.fillStyle = ctx.strokeStyle = C.predict; ctx.lineWidth = px(1); ctx.lineJoin = 'round';
+  for (const t of S.layers.ghosts ? times : times.slice(-1)) {
+    const path = wider(m[t]);
+    ctx.save(); bodyTransform(cur.poses[t]);
+    ctx.globalAlpha = 0.1; ctx.fill(path); ctx.globalAlpha = 0.75; ctx.setLineDash([px(2), px(3)]); ctx.stroke(path); ctx.restore();
+  }
+  ctx.restore();
+}
+/** Her outline moved out by r metres all round, in her own axes. */
+function wider(r: number) {
+  const path = new Path2D(), n = HULL.length, dir = Math.sign(HULL.reduce((a, [x, y], i) => { const [u, v] = HULL[(i + 1) % n]; return a + x * v - u * y; }, 0));
+  const side = (i: number) => { const [x, y] = HULL[i % n], [u, v] = HULL[(i + 1) % n]; return Math.atan2(-(u - x) * dir, (v - y) * dir); };        // the way out from this side
+  for (let i = 0; i < n; i++) { const [x, y] = HULL[i], a = side(i + n - 1), b = side(i); path.arc(x, y, r, a, b, dir < 0); }
+  path.closePath(); return path;
 }
 /** Where the prediction ends against something: contact, the bottom, or her berth. */
 /** The water she covers along a track: her outline at one pose after another, close enough together to leave no gaps, in one

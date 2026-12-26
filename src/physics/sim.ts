@@ -556,6 +556,7 @@ export function mismatched(spec: ShipSpec): ShipSpec {
 }
 
 /** Gust model: Ornstein–Uhlenbeck on speed factor and direction. */
+export const GUST = { tauF: 12, sF: 0.17, tauD: 25, sD: 7 * DEG };
 export class Gust {
   f = 0; d = 0;
   private seed = 12345;
@@ -563,7 +564,7 @@ export class Gust {
   private gauss() { const a = this.rand() || 1e-9, b = this.rand(); return Math.sqrt(-2 * Math.log(a)) * Math.cos(2 * Math.PI * b); }
   step(dt: number, on: boolean) {
     if (!on) { this.f *= 0.9; this.d *= 0.9; return; }
-    const tauF = 12, sF = 0.17, tauD = 25, sD = 7 * DEG;
+    const { tauF, sF, tauD, sD } = GUST;
     this.f += -this.f / tauF * dt + sF * Math.sqrt(2 * dt / tauF) * this.gauss();
     this.d += -this.d / tauD * dt + sD * Math.sqrt(2 * dt / tauD) * this.gauss();
   }

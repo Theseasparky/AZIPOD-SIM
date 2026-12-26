@@ -181,7 +181,7 @@ export function stepEngine(e: EngineSpec, es: EngineState, rpm: number, demand: 
   const Qm = qMcr(e), n = rpm, ord = Math.sign(demand) as -1 | 0 | 1;
   es.t += dt;
   if (e.air) es.air = Math.min(e.air.pMax, es.air + e.air.refill / 60 * dt);
-  let qEng = 0;
+  let qEng = 0, governed = 0;                                  // governed: how hard the governor holds the shaft, per unit of rpm fraction
   const direct = e.type === 'direct2s';
   // a non-reversing engine (CPP, geared clutch, electric, turbine) follows its setpoint directly
   if (!direct) {
@@ -196,9 +196,11 @@ export function stepEngine(e: EngineSpec, es: EngineState, rpm: number, demand: 
     const easing = Math.abs(goal) < Math.abs(es.target) && goal * es.target >= 0;
     es.target += Math.max(-rate / (easing ? 1.5 : 1), Math.min(rate / (easing ? 1.5 : 1), goal - es.target));
     const err = es.target - n;
-    qEng = Math.max(-torqueCap(e, Math.abs(n)), Math.min(torqueCap(e, Math.abs(n)), (Qh / Qm) + 8 * err));
+    const want = (Qh / Qm) + 8 * err;
+    qEng = Math.max(-torqueCap(e, Math.abs(n)), Math.min(torqueCap(e, Math.abs(n)), want));
     // a diesel cannot brake; with a reversing gearbox (clutch) the astern clutch takes the windmilling shaft
     if (e.type !== 'electric' && n * qEng < 0 && Math.abs(n) > 0.02) qEng = e.clutch && es.target * n < 0 ? Math.sign(qEng) * 0.6 * torqueCap(e, Math.abs(n)) : 0;
+    if (qEng === want) governed = 8;
     es.msg = limit < 0.999 && Math.abs(demand) > limit ? 'POWER LIMITED' : '';
   } else {
     const air = e.air!;
@@ -264,5 +266,8 @@ export function stepEngine(e: EngineSpec, es: EngineState, rpm: number, demand: 
   const fr = 0.015 * Qm * Math.tanh(n / 0.01);
   const f = (qEng * Qm - Qh - fr) / I2;
   const k = Math.max(0, dQdn) * e.n / I2;
-  return n + dt * f / (1 + dt * k);
+  // A small boat's light shaft answers her governor in less than a step: taken as it stands the speed would jump to and
+  // fro over the one ordered, step after step. There the governor is taken at the end of the step as well.
+  const g = governed * Qm / I2;
+  return n + dt * f / (1 + dt * (g * dt > 1 ? k + g : k));
 }

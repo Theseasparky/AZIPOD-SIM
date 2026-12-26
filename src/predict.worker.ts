@@ -1,6 +1,6 @@
 import { SHIP, setShip } from './physics/ship';
 import { setHull, buildHull, type Fender, type Pt } from './physics/contact';
-import { PredictJob, runPrediction } from './physics/predict';
+import { PredictJob, margin, runPrediction } from './physics/predict';
 import { SCENARIOS, installArea, scenarioWorld } from './scenarios';
 import { parsePack } from './scenes/pack';
 import type { BerthSpec } from './physics/berths';
@@ -23,7 +23,8 @@ self.onmessage = (e: MessageEvent<Msg>) => {
   const job = m;
   try {
     if (job.shipId !== SHIP.id) { setShip(job.shipId); setHull(buildHull(SHIP.L, SHIP.B, SHIP.xg, SHIP.LOA)); }
-    const tracks = runPrediction(SHIP, job, scenarioWorld(job.scenarioId, job.water));
+    const world = scenarioWorld(job.scenarioId, job.water), tracks = runPrediction(SHIP, job, world), now = job.unsure && tracks.find(t => t.alt === 'current');
+    if (now) now.margin = margin(SHIP, job, world, now);
     (self as unknown as Worker).postMessage({ id: job.id, tracks });
   } catch (err) {
     // always answer, so the main thread never waits for a reply that will not come

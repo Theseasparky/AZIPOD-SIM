@@ -3,7 +3,10 @@
 // fed from sensor estimates. Produces the "current" track plus what-if alternatives.
 import type { Anchor } from './anchor';
 import { DEG, ShipSpec } from './ship';
-import { Command, Env, Model, ShipState, World, cloneState, mismatched, rk4, updateActuators, Wrench } from './sim';
+import { Command, Env, Model, ShipState, World, cloneState, GUST, mismatched, rk4, thrusterEff, updateActuators, Wrench } from './sim';
+import type { DPState } from './allocation';
+import { DpSystem, type DpSnap } from './dp';
+import { type JoyMem, joyOrders, type Stick } from './joystick';
 import { ContactInfo, contactForces, Fender, Obstacle, Pt, type ShipFender } from './contact';
 import type { MooringLine } from './mooring';
 import { squat, type DepthField } from './harbour';
@@ -41,11 +44,21 @@ export interface PredictJob {
   boats?: Obstacle[];
   /** Fenders she carries over her side: the first touch is on them, not her plating. */
   shipFenders?: ShipFender[];
+  /** On the joystick: the stick as it stands, and its holds, which go on working all along the track. Where they are
+   *  to keep her is given in the same place and heading as `state`. */
+  joy?: { stick: Stick; dp: DPState; mem: JoyMem; noisy: boolean };
+  /** Her DP system, if it is what gives the orders. */
+  dps?: DpSnap;
+  /** Given: work out the margin of the track as well (margin()). What there is to be unsure of: gusts, and how the
+   *  sensors read. */
+  unsure?: { gusts: boolean; sensors: 'none' | 'real' | 'ais' };
 }
 export interface Pose { t: number; n: number; e: number; psi: number; u: number; v: number; r: number }
 export interface Track { alt: Alt; poses: Pose[]; stopT: number | null; stopDist: number; dist: number; contactT: number | null; groundT: number | null;
   /** What she touches first there (none: a fender), and how fast she closes it [m/s]. */
-  hit?: { with?: string; vn: number } }
+  hit?: { with?: string; vn: number };
+  /** How far from here she may be, second by second [m] (margin()). */
+  margin?: number[] }
 
 export interface ScenarioWorld { obstacles: Obstacle[]; fenders: Fender[]; bollards: Pt[]; depthAt: DepthField; current: (kn: number, set: number) => (n: number, e: number) => [number, number]; index?: HarbourIndex }
 
@@ -90,6 +103,13 @@ export function runPrediction(spec: ShipSpec, job: PredictJob, sw: ScenarioWorld
       if (alt === 'port' || alt === 'stbd') cmd.pods.forEach(p => { p.alpha = (alt === 'port' ? 35 : -35) * DEG; p.rpm = rpm0; });
       if (alt === 'coast') cmd.pods.forEach(p => (p.rpm = 0));
     }
+    const joy = alt === 'current' && job.joy ? structuredClone(job.joy) : null, dps = alt === 'current' && job.dps ? DpSystem.from(spec, job.dps) : null;
+    /** Who steers her while nobody touches anything: the joystick's holds, or her DP system. */
+    const hold = (dt: number) => {
+      const cur = field(st.n, st.e), eff = thrusterEff(st.u - (Math.cos(st.psi) * cur[0] + Math.sin(st.psi) * cur[1]), sp);
+      if (joy) joyOrders(sp, { m: model.h.M[0], Iz: model.h.M[8] }, st, st, joy.stick, joy.dp, joy.mem, joy.noisy, eff, cmd, dt);
+      if (dps) { dps.update(st, st, job.wind, cmd, eff, dt); dps.spinDown(st, dt); }
+    };
     const poses: Pose[] = [];
     let stopT: number | null = null, contactT: number | null = null, groundT: number | null = null, dist = 0, stopDist = 0, hit: Track['hit'];
     let lastN = st.n, lastE = st.e, nextRec = 0;
@@ -112,7 +132,7 @@ export function runPrediction(spec: ShipSpec, job: PredictJob, sw: ScenarioWorld
           cmd.pods[i].rpm = Math.abs(p.alpha) > 150 * DEG ? 1 : 0.3;
         });
       }
-      for (let k = 0; k < fine; k++) updateActuators(sp, st, cmd, dt / fine);
+      for (let k = 0; k < fine; k++) { if (joy || dps) hold(dt / fine); updateActuators(sp, st, cmd, dt / fine); }
       rk4(model, st, env, job.wind, world, dt);
       dist += Math.hypot(st.n - lastN, st.e - lastE); lastN = st.n; lastE = st.e;
       if (stopT === null && (alt === 'crash' || alt === 'coast') && st.u <= 0.05) {
@@ -124,4 +144,45 @@ export function runPrediction(spec: ShipSpec, job: PredictJob, sw: ScenarioWorld
     void t0;
     return { alt, poses, stopT, stopDist, dist, contactT, groundT, ...(hit ? { hit } : {}) };
   });
+}
+
+/** Typical errors (one standard deviation) of what the forecast starts from: position and speed from the receiver, rate of
+ *  turn from the gyro, wind from the anemometer. They are the errors src/physics/sensors.ts puts on them. */
+const READ = { pos: 0.6, speed: 0.035, rot: 0.0002, wind: 0.04, windDir: 2 * DEG };
+/** The forecast's own steps, ten times those of the simulation: metres, and a share of the way she makes. */
+const STEPS = { m: 0.5, way: 0.004 };
+/** The pilot plug's smoothing and delay: its position is this much behind her [s]. */
+const AIS_LATE = 9;
+
+/**
+ * How far off the forecast she may be, second by second [m], bow or stern, whichever is further: within it about 19 times
+ * out of 20 (scripts/forecast.test.ts counts). Each thing nobody can know when the forecast is made is changed by its
+ * typical error and the track worked out again; how far that moves her is added up, as independent errors are. The one
+ * error that is always there, what the on-board model has wrong about the ship, counts in full.
+ */
+export function margin(spec: ShipSpec, job: PredictJob, sw: ScenarioWorld, base: Track): number[] {
+  const { gusts, sensors } = job.unsure!, read = sensors !== 'none', one: PredictJob = { ...job, alts: ['current'], unsure: undefined }, st = job.state;
+  const ends = (p: Pose) => [0.5, -0.5].map(k => { const x = k * spec.L - spec.xg; return [p.n + x * Math.cos(p.psi), p.e + x * Math.sin(p.psi)]; });
+  const off = (j: PredictJob) => {
+    const p = runPrediction(spec, j, sw)[0].poses; let last = 0;
+    return base.poses.map((b, i) => { if (p[i]) { const a = ends(b), q = ends(p[i]); last = Math.max(...a.map((x, k) => Math.hypot(x[0] - q[k][0], x[1] - q[k][1]))); } return last; });
+  };
+  /** A gust comes and goes: over t seconds this share of it is left on the mean. An early push has longer to carry her
+   *  than a late one, so three quarters of the time count. A ship held in her place is not carried off: she feels each. */
+  const kept = !!job.dps || !!job.joy?.dp.posHold;
+  const mean = (s: number, tau: number) => { const t = 0.75 * s; return kept || t < 1e-3 ? 1 : Math.sqrt(2 * tau / t - 2 * (tau / t) ** 2 * (1 - Math.exp(-t / tau))); };
+  const parts: { d: number[]; k: (t: number) => number }[] = [];
+  if (job.wind.V > 0.1 && (gusts || read)) {
+    // the anemometer reads the wind of the moment, gust and all, and the forecast takes it to last
+    const gf = gusts ? GUST.sF : 0, gd = gusts ? GUST.sD : 0, size = (s: number, r: number, tau: number, unit: number) => (t: number) => Math.hypot(s * mean(t, tau), read ? s : 0, read ? r : 0) / unit;
+    parts.push({ d: off({ ...one, wind: { V: job.wind.V * 1.1, from: job.wind.from } }), k: size(gf, READ.wind, GUST.tauF, 0.1) });
+    parts.push({ d: off({ ...one, wind: { V: job.wind.V, from: job.wind.from + 5 * DEG } }), k: size(gd, READ.windDir, GUST.tauD, 5 * DEG) });
+  }
+  if (read) {
+    parts.push({ d: off({ ...one, state: { ...st, u: st.u + READ.speed } }), k: () => 1 }, { d: off({ ...one, state: { ...st, v: st.v + READ.speed } }), k: () => 1 }, { d: off({ ...one, state: { ...st, r: st.r + READ.rot } }), k: () => 1 });
+  }
+  const model = job.onboard ? off({ ...one, onboard: false }) : null, late = sensors === 'ais' ? AIS_LATE * Math.hypot(st.u, st.v) : 0;
+  // in a turn a steady push takes her there and back; gusts do not, so what was once in doubt stays so
+  let most = 0, way = 0;
+  return base.poses.map((p, i) => (way += Math.hypot(p.u, p.v), most = Math.max(most, (model?.[i] ?? 0) + late + 2 * Math.hypot(read ? READ.pos : 0, STEPS.m + STEPS.way * way, ...parts.map(q => q.d[i] * q.k(p.t))))));
 }

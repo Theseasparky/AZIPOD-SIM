@@ -110,15 +110,15 @@ Deep, calm water, from full speed. Turning at hard over (35°; 45° for the Voit
 | Icebreaker 110 m · 3 Azipods | 96 | 16.7 kn | 2.32 L | 2.42 L | 4.1° | 1.77 L | 0.17 L |
 | Push convoy · 4 barges, 193 m | 190 | 7.0 kn | 2.07 L | 1.49 L | 2.8° | 1.35 L | 0.36 L |
 | Frigate · DTMB 5415 hull | 142 | 28.8 kn | 1.97 L | 2.20 L | 6.0° | 2.28 L | 0.33 L |
-| Superyacht 90 m · twin screw | 80 | 20.4 kn | 2.57 L | 2.60 L | 4.7° | 4.29 L | 0.17 L |
+| Superyacht 90 m · twin screw | 80 | 20.4 kn | 2.57 L | 2.60 L | 4.7° | 4.31 L | 0.17 L |
 | Bulk carrier · 4 rotor sails | 222 | 15.7 kn | 4.01 L | 4.47 L | 3.5° | 11.64 L | 0.14 L |
 | Expedition yacht 53.5 m · twin pods | 47 | 12.6 kn | 2.40 L | 2.72 L | 3.1° | 2.41 L | 0.18 L |
 | Tanker 38 000 dwt · CPP | 177.43 | 13.5 kn | 3.63 L | 3.80 L | 3.4° | 8.84 L | 0.11 L |
 | Tanker 38 000 dwt · CPP, ballast | 177.43 | 13.9 kn | 3.51 L | 3.49 L | 3.2° | 5.72 L | 0.08 L |
-| Motor yacht 40 ft · twin shaft | 10.6 | 20.8 kn | 3.71 L | 2.25 L | 24.6° | 6.30 L | 0.14 L |
-| Motor yacht 50 ft · twin shaft | 13.2 | 22.7 kn | 3.53 L | 2.18 L | 21.8° | 6.36 L | 0.15 L |
-| Motor yacht 90 ft · twin shaft | 23.5 | 29.2 kn | 3.32 L | 2.41 L | 17.2° | 6.90 L | 0.18 L |
-| Trawler 42 ft · twin shaft | 11.6 | 18.7 kn | 3.79 L | 2.08 L | 28.9° | 7.25 L | 0.13 L |
+| Motor yacht 40 ft · twin shaft | 10.6 | 20.3 kn | 3.69 L | 2.21 L | 25.6° | 6.31 L | 0.14 L |
+| Motor yacht 50 ft · twin shaft | 13.2 | 22.2 kn | 3.49 L | 2.15 L | 20.8° | 6.36 L | 0.15 L |
+| Motor yacht 90 ft · twin shaft | 23.5 | 29.2 kn | 3.32 L | 2.41 L | 17.2° | 6.95 L | 0.18 L |
+| Trawler 42 ft · twin shaft | 11.6 | 18.7 kn | 3.79 L | 2.08 L | 28.9° | 7.30 L | 0.13 L |
 <!-- /fleet -->
 
 IMO MSC.137(76) limits, where they apply: advance < 4.5 L, tactical diameter < 5 L, 10/10 first overshoot 10–20° depending on L/V, crash stop < 15 L.

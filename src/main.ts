@@ -1,5 +1,5 @@
 import './style.css';
-import { afterWelcome, answer, answered, forget, forgetAll, initApp, persist, placeToast, toast } from './app';
+import { afterWelcome, answer, answered, forget, forgetAll, initApp, notLoaded, persist, placeToast, toast } from './app';
 import { tabRow } from './ui/tabs';
 addEventListener('azb-model-failed', e => toast(`Couldn't download the 3D model of ${(e as CustomEvent<string>).detail}, so it is drawn in plain shapes. Check the connection${location.hostname === 'volartech.github.io' ? ', and open SHIPSHAPE from its new address' : ''}.`,
   location.hostname === 'volartech.github.io' ? { label: 'Open', run: () => location.assign('https://shipshape.skipjack.app/') } : undefined, 9000));
@@ -28,12 +28,12 @@ import { EditMode, editAt, loadBerth, resetBerth } from './ui/berthedit';
 import { initBerthPicker, renderBerthPicker, targetFor } from './ui/berthpicker';
 import { addShipFenderAt, clearShipFenders, cycleShipFenderSize, loadShipFenders, removeShipFenderNear, shipFenderCount } from './ui/shipfenders';
 import { SPEEDS_KN, pick as startPick, saveStart, savedStart } from './ui/startpick';
-import { initLockPanel, updateLockPanel } from './ui/lockpanel';
+import { initLockPanel, lockLine, updateLockPanel } from './ui/lockpanel';
 import { initBridgePanel, updateBridgePanel } from './ui/bridgepanel';
 import { exerciseMarks, exerciseOn, initGuide, resetGuide, updateGuide } from './ui/guide';
 import type { Exercise } from './guide/types';
 import { small, takesTugs } from './guide/families';
-import { displacement, type BerthSpec } from './physics/berths';
+import { berthFits, berthPose, displacement, type BerthSpec } from './physics/berths';
 import { IceState } from './physics/ice';
 import { HeelGauge, buildDpStation, buildJetStation, buildStation, buildTugStation, Station, POD_ROWS, thrusterSaid } from './ui/stations';
 import { HULL, buildHull, setHull } from './physics/contact';
@@ -150,7 +150,7 @@ function loadScenario(sc: Scenario, at?: { n: number; e: number; psi: number; kn
   applyEnv();
   S.view.follow = true; S.view.at = [0, 0]; S.view.cN = st.n; S.view.cE = st.e;
   S.view.scale = (Math.min(innerWidth, Math.max(300, innerHeight - 380)) / 520) * sc.zoom;
-  S.pred.tracks = [];
+  S.pred.tracks = []; S.pred.margin = []; marginAt = -Infinity;
   S.quay.forEach(q => { q.d = Infinity; q.rate = 0; });
   $('b-lines').hidden = !S.rt.lines.length; $('b-tugs').hidden = !S.rt.tugs.length;     // a tug as own ship does not call tugs
   openPanel(null);
@@ -333,13 +333,22 @@ function gfxQuality(backend: string): 'low' | 'high' {
   if (S.disp.gfx !== 'auto') return S.disp.gfx;
   return matchMedia('(pointer: coarse)').matches || !backend ? 'low' : 'high';
 }
+/** Some browsers remember that a script did not come and fail it again without asking: from the second try on it is then
+ *  asked for at an address of its own. */
+let tries3d = 0;
+async function load3d() {
+  try { return await import('./view3d/view'); } catch (err) {
+    const url = tries3d++ ? /https?:\S+/.exec((err as Error).message)?.[0] : null; if (!url) throw err;
+    return await import(/* @vite-ignore */ `${url}?try=${tries3d}`) as typeof import('./view3d/view');
+  }
+}
 /** `reset`: made anew after the driver took it away; false when it would not start. */
 async function ensure3d(reset = false): Promise<boolean> {
   if (v3 || v3Loading) return !!v3;
   v3Loading = true; const wait = (on: boolean) => { $('v3d-wait').hidden = !on; }; wait(true);
   let got = false;
   try {
-    const m = await import('./view3d/view'); got = true;
+    const m = await load3d(); got = true;
     const v = await m.createView($<HTMLCanvasElement>('c3d'));
     v.cam = S.disp.cam;
     v.setQuality(gfxQuality(v.backend));
@@ -351,13 +360,13 @@ async function ensure3d(reset = false): Promise<boolean> {
   } catch (err) {
     console.error(err);
     if (reset) return false;
-    leave3d(got ? `3D view could not start on this device (${(err as Error).message || err}). Staying on the chart.`
-      : !navigator.onLine ? '3D needs a connection the first time. Try again when online.' : '3D could not be loaded. Try again; if it still fails, reload the page.');
+    if (got) leave3d(`3D view could not start on this device (${(err as Error).message || err}). Staying on the chart.`);
+    else { leave3d(); void notLoaded(!navigator.onLine ? '3D needs a connection the first time. Try again when online.' : '3D could not be loaded. Try again; if it still fails, reload the page.'); }
     return false;
   } finally { v3Loading = false; }
 }
 /** Back to the chart, and why. */
-function leave3d(why: string) { S.disp.view = '2d'; layout3d(); syncButtons(); $('v3d-wait').hidden = true; toast(why); }
+function leave3d(why?: string) { S.disp.view = '2d'; layout3d(); syncButtons(); $('v3d-wait').hidden = true; if (why) toast(why); }
 let lostAt = -Infinity;
 /** The driver has taken the 3D view away. A new one takes its place on a new canvas (the old one may never be given back);
  *  where that will not start, or is taken away again within a minute, the chart does. */
@@ -407,11 +416,13 @@ function set3d(mode: typeof S.disp.view) {
 const predictor = new Helper<object, { id: number; tracks: Track[]; error?: string }>(predictWorker, a => {
   S.pred.pending = false;
   if (a.error) console.warn('prediction failed:', a.error);
-  if (a.id === S.pred.jobId) S.pred.tracks = a.tracks;
+  if (a.id === S.pred.jobId) { S.pred.tracks = a.tracks; const m = a.tracks.find(t => t.margin)?.margin; if (m) S.pred.margin = m; }
 }, why => { S.pred.pending = false; console.warn('prediction worker error', why); },
-n => { S.pred.pending = false; if (n === 1) toast('The predictor could not be loaded. Trying again.'); });
+n => { S.pred.pending = false; if (n === 1) void notLoaded('The predictor could not be loaded. Trying again.'); });
 /** Tell the worker the berth's fenders and bollards (after the berth editor, or a saved layout, changed them). */
 function postHarbour() { predictor.tell(`harbour ${S.sc.id}`, { kind: 'harbour', id: S.sc.id, fenders: S.sc.fenders, bollards: S.sc.bollards }); }
+/** The margin takes six tracks more to work out: once a second is enough. */
+let marginAt = -Infinity;
 function requestPrediction(now: number) {
   // a reply that never came (worker busy for seconds, or lost): send again rather than wait forever
   if (S.pred.pending && now - S.pred.lastSend > 2000) S.pred.pending = false;
@@ -420,7 +431,8 @@ function requestPrediction(now: number) {
   S.pred.interval = ghostInterval(r.sog / KN);
   S.pred.horizon = ghostTimes().at(-1)!;
   const onboard = S.pred.source === 'onboard';
-  const job = forecastJob(rt, S.sc, { id: ++S.pred.jobId, onboard, horizon: S.pred.horizon, alts: ['current', ...(S.pred.mode === 2 ? S.pred.alts : [])], curKn: S.env.curKn, curSet: S.env.curSet, water: S.water?.snap() });
+  const job = forecastJob(rt, S.sc, { id: ++S.pred.jobId, onboard, horizon: S.pred.horizon, alts: ['current', ...(S.pred.mode === 2 ? S.pred.alts : [])], curKn: S.env.curKn, curSet: S.env.curSet, water: S.water?.snap(), margin: S.layers.margin && now - marginAt > 900 });
+  if (job.unsure) marginAt = now;
   S.pred.pending = true; S.pred.lastSend = now;
   predictor.ask(job);
 }
@@ -512,6 +524,8 @@ function updateLegend() {
 // ---------------------------------------------------------------- tray: levers / joystick
 /** One lever works both pods. */
 const linked = () => (S.rt.lever === 'twin' ? ', linked' : '');
+/** The joystick and its twist stay where they are let go of (STICK STAYS). */
+let stays = false;
 class Dial {
   c: HTMLCanvasElement; g: CanvasRenderingContext2D; size = 120;
   dragging = false;
@@ -523,7 +537,7 @@ class Dial {
     // the joystick: on the left pad, for as long as it is held
     this.c.addEventListener('pointerdown', e => { if (joy() && this.i === 0) { this.c.setPointerCapture(e.pointerId); this.dragging = true; this.joyFrom(e); } });
     this.c.addEventListener('pointermove', e => { if (joy() && this.dragging && this.c.hasPointerCapture(e.pointerId)) this.joyFrom(e); });
-    const let_go = () => { this.dragging = false; if (joy() && this.i === 0) { S.rt.joy.x = 0; S.rt.joy.y = 0; } };
+    const let_go = () => { this.dragging = false; if (!joy() || this.i) return; if (stays) this.dragging = !!(S.rt.joy.x || S.rt.joy.y); else { S.rt.joy.x = 0; S.rt.joy.y = 0; } };
     this.c.addEventListener('pointerup', let_go); this.c.addEventListener('pointercancel', let_go);
     // the azimuth handle
     let from = 0;
@@ -547,7 +561,7 @@ class Dial {
       step: (a, dir, size) => { const j = S.rt.joy; if (!stick()) this.write(turned(c().alpha, dir, size)); else { if (a === 'x') j.x = along(j.x, dir, size); else j.y = along(j.y, dir, size); push(); } },
       home: () => { if (!stick()) this.write(0); }, end: () => { if (!stick()) this.write(Math.PI); },
       zero: () => { if (stick()) { S.rt.joy.x = S.rt.joy.y = 0; push(); } else this.write(0); },
-      left: () => { if (stick()) this.dragging = false; },
+      left: () => { if (stick() && !stays) this.dragging = false; },
     });
   }
   resize() { this.size = this.c.clientWidth; this.c.width = this.c.height = Math.round(this.size * D.DPR); }
@@ -844,7 +858,10 @@ const btIn = $('bt') as HTMLInputElement;
 // bow thruster (or yaw, on the joystick): zero deadband and stop; the yaw twist springs back to centre
 detentSlider(btIn, v => { if (S.rt.lever === 'joy') S.rt.joy.r = v; else S.cmd.bt = v; }, () => (S.rt.lever === 'joy' ? S.rt.joy.r : S.cmd.bt));
 nudgeSlider(btIn, 'Bow thruster', v => { if (S.rt.lever !== 'joy') S.cmd.bt = v; }, () => S.cmd.bt);
-const btRelease = () => { if (S.rt.lever === 'joy') { btIn.value = '0'; S.rt.joy.r = 0; } };
+const btRelease = () => { if (S.rt.lever === 'joy' && !stays) { btIn.value = '0'; S.rt.joy.r = 0; } };
+// both hands free for something else: the stick stays where it was let go of, until ZERO or the button puts it back
+$('b-stay').onclick = () => { stays = !stays; $('b-stay').setAttribute('aria-pressed', String(stays)); if (!stays) centreStick(); };
+function centreStick() { S.rt.joy = { x: 0, y: 0, r: 0 }; dials[0].dragging = false; btIn.value = '0'; refreshSliders(); }
 btIn.addEventListener('pointerup', btRelease); btIn.addEventListener('pointercancel', btRelease); btIn.addEventListener('change', btRelease); btIn.addEventListener('blur', btRelease);
 sayValue(btIn, () => (S.rt.lever === 'joy' ? `turning ${across(S.rt.joy.r, '%', 'nowhere')}`.replace('turning nowhere', 'centred') : thrusterSaid(S.cmd.bt, S.rt.state.bt)));
 // ---------------------------------------------------------------- panels: lines & tugs
@@ -889,6 +906,7 @@ function buildLines() {
 }
 function updateLinesPanel() {
   if ($('p-lines').hidden) return;
+  const lk = lockLine(), row = $('lines-lock'); row.hidden = !lk; if (lk && row.textContent !== lk.text) row.textContent = lk.text; row.classList.toggle('hi', !!lk?.hi);
   const sig = S.rt.lines.map(l => l.state + l.mode + l.name).join();
   if (sig !== linesSig) buildLines();
   S.rt.lines.forEach((l, i) => {
@@ -958,16 +976,20 @@ function placePanels() {
     // and may go over that end of the chips; MENU and PAUSE are at the other. The guide's panel, which only grows as
     // far as its content, may cover the readouts too rather than hide its buttons.
     const side = innerHeight <= 520 && innerWidth > innerHeight && innerWidth >= 480, coach = id === 'p-coach', room = D.LAY.trayTop - 8 - gap;
-    el.style.maxHeight = `${Math.max(side && !coach ? Math.min(140, room - D.LAY.hudBottom) : 140, room - (coach && innerHeight <= 520 ? 0 : D.LAY.chipsBottom + strip))}px`;
+    let most = Math.max(side && !coach ? Math.min(140, room - D.LAY.hudBottom) : 140, room - (coach && innerHeight <= 520 ? 0 : D.LAY.chipsBottom + strip));
+    // across the width of a phone, those she is worked from leave her the upper half of the chart
+    if (innerWidth <= 600 && !side && ['p-lines', 'p-tugs', 'p-lock', 'p-bridge', 'p-anchor', 'p-layers'].includes(id)) most = Math.max(170, Math.min(most, (room - D.LAY.chipsBottom) * 0.55));
+    el.style.maxHeight = `${most}px`;
   }
   beside();
 }
-initPanels({ place: placePanels, leaving: next => { if (next !== 'p-replay') cancelReplay(); } });
-$('b-lines').onclick = () => { openPanel('p-lines'); buildLines(); };
+initPanels({ place: placePanels, leaving: next => { if (next !== 'p-replay') cancelReplay(); }, covers: (top, left) => { D.LAY.panelTop = top; D.LAY.panelLeft = left; } });
+$('b-lines').onclick = () => { openPanel('p-lines'); buildLines(); updateLinesPanel(); };
 $('b-layers').onclick = () => { openPanel('p-layers'); };
 initLayers(() => { S.pred.mode = 1; syncButtons(); });
 $('b-bridge').onclick = () => { openPanel('p-bridge'); updateBridgePanel(true); };
 $('b-lock').onclick = () => { openPanel('p-lock'); updateLockPanel(true); };
+$('lock-joyon').onclick = () => { setLever('joy'); updateLockPanel(true); toast('The joystick has her, and HDG HOLD keeps her heading.'); };
 // ---------------------------------------------------------------- random traffic and the AIS card
 /** (Re)draw the random traffic for this scenario round own ship; scripted scenario traffic stays. */
 function setRandomTraffic(rebuild3d = true) {
@@ -1035,7 +1057,7 @@ function openStartPick() {
   const st = S.rt.state;
   startPick.on = true;
   startPick.pose = { n: st.n, e: st.e, psi: Math.round(((st.psi / DEG) % 360 + 360) % 360), kn: 0 };
-  $('start-bar').hidden = false; $('st-clear').hidden = !savedStart(S.sc);
+  $('start-bar').hidden = false; $('st-clear').hidden = !savedStart(S.sc); listPlaces();
   if (S.disp.view === '3d') set3d('split');               // the chart, to tap on
   pause.add('place'); S.view.follow = false; syncButtons();
   openPanel(null);
@@ -1045,6 +1067,23 @@ function closeStartPick() {
   startPick.on = false; startPick.pose = null; $('start-bar').hidden = true;
   pause.drop('place'); syncButtons();
 }
+/** Where on this chart she may want to be: off its berths, where its other places start, at its bridges. */
+function listPlaces() {
+  const sc = S.sc, sel = $('st-to') as HTMLSelectElement, group = (name: string, of: [string, string][]) => (of.length ? `<optgroup label="${name}">${of.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</optgroup>` : '');
+  const others = sc.area ? SCENARIOS.filter(s => s !== sc && s.area === sc.area) : [], tg = S.berth.target;
+  sel.innerHTML = `<option value="">Go to…</option>${tg ? `<option value="target">Off ${tg.name}, her berth</option>` : ''}`
+    + group('Where these start', others.map(s => [`s:${s.id}`, s.name])) + group('Bridges', S.rt.bridges.flatMap((b, i): [string, string][] => (b.def.side ? [] : [[`r:${i}`, b.def.name]])))
+    + group('Berths', (sc.berths ?? []).filter(b => !/face \d+$/.test(b.name) && !berthFits(b, SHIP)).map(b => [`b:${b.id}`, b.name]));     // those of a chart's quays with a name of their own
+  sel.value = ''; sel.hidden = sel.options.length < 2;
+}
+($('st-to') as HTMLSelectElement).onchange = e => {
+  const v = (e.target as HTMLSelectElement).value, p = startPick.pose; if (!v || !p) return;
+  const id = v.slice(2), berth = v === 'target' ? S.berth.target : v.startsWith('b:') ? berthPose(S.sc.berths!.find(b => b.id === id)!, S.sc.mooringSide ?? -1, SHIP) : null;
+  if (berth) Object.assign(p, offBerth({ ...berth, side: v === 'target' ? S.berth.target!.side : S.sc.mooringSide }), { kn: 0 });
+  else if (v.startsWith('s:')) { const s = SCENARIOS.find(s => s.id === id)!.start; Object.assign(p, { n: s.n, e: s.e, psi: Math.round(s.psi) }); }
+  else { const [a, b] = S.rt.bridges[+id].def.poly; lookAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); return; }      // she is not put under it: the chart goes there
+  p.psi = ((p.psi % 360) + 360) % 360; lookAt(p.n, p.e); startHint();
+};
 const turnStart = (d: number) => { const p = startPick.pose; if (!p) return; p.psi = ((p.psi + d) % 360 + 360) % 360; startHint(); };
 $('start-bar').querySelectorAll<HTMLButtonElement>('[data-turn]').forEach(b => (b.onclick = () => turnStart(+b.dataset.turn!)));
 $('st-speed').onclick = () => { const p = startPick.pose; if (!p) return; p.kn = SPEEDS_KN[(SPEEDS_KN.indexOf(p.kn) + 1) % SPEEDS_KN.length]; startHint(); };
@@ -1097,13 +1136,16 @@ function pickBerth(id: string | null, side: -1 | 1) {
   $('b-lines').hidden = !S.rt.lines.length;
   buildLines(); buildTugs();
 }
+/** Parallel to a berth, a beam and a half off it. */
+function offBerth(tg: { n: number; e: number; psi: number; side?: -1 | 1 }) {
+  const p = tg.psi * DEG, d = 1.5 * SHIP.B, k = -(tg.side ?? -1);        // away from the quay: to starboard when port side to
+  return { n: tg.n - Math.sin(p) * d * k, e: tg.e + Math.cos(p) * d * k, psi: tg.psi };
+}
 initBerthPicker({
   pick: pickBerth,
   startOff() {
     const tg = S.berth.target; if (!tg) return;
-    // parallel to the berth, a beam and a half off it, stopped
-    const p = tg.psi * DEG, d = 1.5 * SHIP.B, k = -(tg.side ?? -1);      // away from the quay: to starboard when port side to
-    loadScenario(S.sc, { n: tg.n - Math.sin(p) * d * k, e: tg.e + Math.cos(p) * d * k, psi: tg.psi, kn: 0 });
+    loadScenario(S.sc, { ...offBerth(tg), kn: 0 });
     closeSheet();
     toast(`Lying off ${tg.name}, stopped. Put her alongside.`);
   },
@@ -1225,7 +1267,12 @@ $('b-zin').onclick = () => zoomTo(S.view.scale * 1.4);
 $('b-zout').onclick = () => zoomTo(S.view.scale / 1.4);
 const togglePause = () => { if (pause.has('place') || pause.has('replay')) return; if (pause.has('user')) pause.drop('user'); else pause.add('user'); syncButtons(); };
 $('b-pause').onclick = togglePause;
-const restart = () => { void openScenario(S.sc, { pick: false }); };
+/** Start this place again, with the levers worked the way they were. */
+const restart = () => { void (async () => {
+  const { lever, dp } = S.rt, hold = dp.hdgHold;
+  if (!await openScenario(S.sc, { pick: false }) || station || lever === 'twin') return;
+  setLever(lever); if (S.rt.lever === 'joy') { S.rt.setHdgHold(hold); syncButtons(); }
+})(); };
 $('b-restart').onclick = restart;
 $('b-rewind').onclick = () => openReplay();
 initHelp({ rows: () => station?.rows ?? POD_ROWS, changed: () => syncButtons() });
@@ -1256,8 +1303,8 @@ $('b-crash').onclick = () => {
 };
 function zeroAll() {
   if (station) { station.zero(); return; }
-  S.cmd.pods.forEach(p => (p.rpm = 0)); S.cmd.bt = 0; btIn.value = '0';
-  S.rt.joy = { x: 0, y: 0, r: 0 };
+  S.cmd.pods.forEach(p => (p.rpm = 0)); S.cmd.bt = 0;
+  centreStick();
 }
 initChips();
 initFold(relayout);
@@ -1291,7 +1338,7 @@ function closeSheet(byHand = false) {
 const dismissSheet = () => { cancelLoad(); closeSheet(true); };
 $('b-close').onclick = dismissSheet;
 sheet.oncancel = e => { if (e.target === sheet) { e.preventDefault(); dismissSheet(); } };      // Back on a phone
-sheet.onclose = e => { if (e.target === sheet) dismissSheet(); };                               // the browser shut it
+sheet.onclose = e => { if (e.target === sheet && !sheet.open) dismissSheet(); };                // the browser shut it (told a little later: it can be open again by then)
 
 const keys = new Set<string>();
 /** What the focused element does with keys itself. A click leaves the focus on a button, so letters must still work there. */
@@ -1532,11 +1579,11 @@ $('b-link').onclick = async () => {
   catch { answer(`Copy this link: ${url}`, 0); }
 };
 // where the tide is now: it moves the tide (and its stream) on to that point at once
-($('s-tide') as HTMLSelectElement).onchange = e => {
+for (const id of ['s-tide', 'br-tidenow']) ($(id) as HTMLSelectElement).onchange = e => {
   const id = (e.target as HTMLSelectElement).value as TideStage, st = TIDE_STAGES.find(x => x.id === id);
   if (!st || !S.sc.levels) return;
   S.env.tide = id; S.sc.levels.tideT0 = st.t0 - S.rt.state.t;
-  applyEnv(); answer(`Tide: ${st.name.toLowerCase()}.`);
+  applyEnv(); updateBridgePanel(); answer(`Tide: ${st.name.toLowerCase()}.`);
 };
 ($('s-gu') as HTMLInputElement).onchange = e => { S.env.gusts = (e.target as HTMLInputElement).checked; applyEnv(); };
 ($('s-static') as HTMLInputElement).onchange = e => { S.pred.staticArc = (e.target as HTMLInputElement).checked; };
@@ -1603,7 +1650,7 @@ function syncEnvUI() {
   $('l-cd').textContent = tidal ? 'The ebb sets to' : 'Current sets to';
   document.querySelectorAll<HTMLElement>('.tide-row').forEach(el => (el.hidden = !tidal));
   if (tidal && S.rt) {
-    ($('s-tide') as HTMLSelectElement).value = S.env.tide;
+    for (const id of ['s-tide', 'br-tidenow']) ($(id) as HTMLSelectElement).value = S.env.tide;
     const c = currentNow(S.sc, S.env.curKn, S.env.curSet, S.rt.state.t), h = S.water?.level('outer') ?? S.sc.tide ?? 0;
     $('o-tide').textContent = `+${h.toFixed(2)} m · ${c.kn < 0.05 ? 'slack' : `${c.f > 0 ? 'ebb' : 'flood'} ${c.kn.toFixed(1)} kn to ${fmtDeg(c.set)}`}`;
   }

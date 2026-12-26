@@ -19,7 +19,7 @@ const CHIPS: Record<string, [does: string, key?: string]> = {
   'b-pause': ['stops the clock and starts it again', 'Space'],
   'b-speed': ['how fast time runs: 1, 2, 4 or 8 times. Hold or right-click to go back a step', '[ ]'],
   'b-pred': ['shows where she will be. Cycles off, track, what-if', 'P'],
-  'b-layers': ['ghost hulls, swept path, pivot point, forces and closing speed, each on or off'],
+  'b-layers': ['ghost hulls, margin, swept path, pivot point, forces and closing speed, each on or off'],
   'b-view': ['turns the chart: north up, or her heading up', 'H'],
   'b-3d': ['chart, split screen or 3D view', 'V'],
   'b-cam': ['3D camera: bridge, port wing, starboard wing, chase, pods', 'C'],
@@ -46,6 +46,7 @@ const CONSOLE: Record<string, [does: string, key?: string]> = {
   'b-crash': ['lifts the azimuth limit, so that the pods may be turned right round at speed'],
   'b-hdg': ['the joystick keeps her heading'],
   'b-pos': ['the joystick keeps her in place'],
+  'b-stay': ['the joystick stays where you let go of it'],
 };
 /** What a chip is lit for, where its word does not say it. */
 const LIT: Record<string, () => string> = { 'b-anchor': () => (S.rt?.anchors.some(a => a.state === 'down') ? 'An anchor is down' : '') };
@@ -170,7 +171,7 @@ export function tickHints(busy: boolean) {
 export function initHelp(h: { rows(): readonly KeyRow[]; changed(): void }) {
   rows = h.rows; hinted = Number(store.get(HINTS)) || 0;
   $('b-help').onclick = openHelp; $('help-x').onclick = () => sheet().close();
-  sheet().onclose = () => { pause.drop('help'); h.changed(); };
+  sheet().onclose = () => { if (sheet().open) return; pause.drop('help'); h.changed(); };      // told a little later: it can be open again by then
   sheet().onclick = e => { if (e.target === sheet()) sheet().close(); };                  // beside it
   initGloss();
 }
