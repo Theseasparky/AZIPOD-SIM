@@ -33,7 +33,7 @@ const DISP: { [K in keyof Disp]: Check<Disp[K]> } = {
   detail: oneOf('clean', 'full'), view: oneOf('2d', 'split', '3d'), sound: bool, vol: num(0, 1), haptics: bool,
   gfx: oneOf('auto', 'low', 'high'), cam: oneOf(...CAM_IDS), damage: oneOf('on', 'off'), latSpd: bool, azLimit: bool, keys: bool, hud: oneOf('trainee', 'standard', 'pro'), hudOpen: bool,
 };
-const LAYERS: { [K in keyof typeof S.layers]: Check<boolean> } = { ghosts: bool, swept: bool, pivot: bool, forces: bool, closing: bool };
+const LAYERS: { [K in keyof typeof S.layers]: Check<boolean> } = { ghosts: bool, margin: bool, swept: bool, pivot: bool, forces: bool, closing: bool };
 const PRED = {
   mode: int(0, 2) as Check<0 | 1 | 2>, steps: oneOf('fixed', 'even'), count: int(1, 5), intervalIdx: int(0, 12), source: oneOf('ideal', 'onboard'), staticArc: bool,
 };

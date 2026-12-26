@@ -138,6 +138,7 @@
     <span class="tag">Place her</span>
     <button class="cb" data-turn="-10" aria-label="10° to port"><svg class="i" aria-hidden="true"><use href="#i-ccw"/></svg> 10°</button><button class="cb" data-turn="-1" aria-label="1° to port"><svg class="i" aria-hidden="true"><use href="#i-ccw"/></svg> 1°</button><button class="cb" data-turn="1" aria-label="1° to starboard">1° <svg class="i" aria-hidden="true"><use href="#i-cw"/></svg></button><button class="cb" data-turn="10" aria-label="10° to starboard">10° <svg class="i" aria-hidden="true"><use href="#i-cw"/></svg></button>
     <button class="cb" id="st-speed">0 kn</button>
+    <select id="st-to" class="pick" aria-label="Go to a place on this chart"></select>
     <button class="cb" id="st-now">Move her now</button><button class="cb" id="st-go">Always start here</button><button class="cb" id="st-clear">Back to normal start</button><button class="cb" id="st-cancel">Cancel</button>
     <span class="hint" id="st-hint">Tap the chart where she should be.</span>
   </div>
@@ -155,6 +156,7 @@
   </section>
   <section class="panel" id="p-lines" hidden aria-label="Mooring lines">
     <div class="panel-head"><span class="tag">Mooring lines and winches</span><button class="x" data-close="p-lines" aria-label="Close">×</button></div>
+    <div class="lk-stat" id="lines-lock" hidden></div>
     <div id="lines"></div>
     <p class="hint" id="lines-hint"></p>
   </section>
@@ -166,6 +168,7 @@
   </section>
   <section class="panel" id="p-bridge" hidden aria-label="Bridges">
     <div class="panel-head"><span class="tag" id="br-head">Bridges</span><button class="x" data-close="p-bridge" aria-label="Close">×</button></div>
+    <div class="pickrow" id="br-tide" hidden><label for="br-tidenow">Tide now</label><select id="br-tidenow" class="pick"><option value="hw">High water</option><option value="ebb">Ebbing, half-way down</option><option value="lw">Low water</option><option value="flood">Flooding, half-way up</option></select></div>
     <div id="br-list" aria-live="polite"></div>
     <p class="hint">Clearance is under the span with it down, at the tide now: the charted height above mean high water plus however far the water stands below it. Taller than that, she must have it open. Call early: a tender needs time, some open only on the hour and half hour, and the railway bridge stays down while a train is due.</p>
   </section>
@@ -173,12 +176,13 @@
     <div class="panel-head"><span class="tag" id="lock-head">Lock</span><button class="x" data-close="p-lock" aria-label="Close">×</button></div>
     <button class="cb" id="lock-call">Call the lock on VHF</button>
     <div id="lock-state"></div>
+    <div id="lock-joy" hidden><p class="hint">Easier on the joystick: HDG HOLD keeps her straight on the way in, and POS HOLD keeps her in her place while she waits.</p><button class="cb" id="lock-joyon">Take the joystick</button></div>
     <div class="lk-log" id="lock-log" aria-live="polite"></div>
     <p class="hint">Call before you reach the gate. Enter on green at no more than 2 knots, make fast at least two lines, and tend them while the chamber levels. Red and green together: get ready, the gate is opening.</p>
   </section>
   <section class="panel" id="p-layers" hidden aria-label="Layers on the chart">
     <div class="panel-head"><span class="tag">Layers on the chart</span><button class="x" data-close="p-layers" aria-label="Close">×</button></div>
-    <div class="seg" id="layers" role="group" aria-label="Layers"><button data-v="ghosts">Ghost hulls</button><button data-v="swept">Swept path</button><button data-v="pivot">Pivot point</button><button data-v="forces">Forces</button><button data-v="closing">Closing speed</button></div>
+    <div class="seg" id="layers" role="group" aria-label="Layers"><button data-v="ghosts">Ghost hulls</button><button data-v="margin">Margin</button><button data-v="swept">Swept path</button><button data-v="pivot">Pivot point</button><button data-v="forces">Forces</button><button data-v="closing">Closing speed</button></div>
     <p class="hint" id="layer-says" role="status">Press one to put it on the chart or take it off.</p>
   </section>
 
@@ -233,6 +237,7 @@
         <button id="b-crash" class="cb" aria-pressed="false" hidden>CRASH STOP</button>
         <button id="b-hdg" class="cb joyonly" aria-pressed="false" hidden>HDG HOLD</button>
         <button id="b-pos" class="cb joyonly" aria-pressed="false" hidden>POS HOLD</button>
+        <button id="b-stay" class="cb joyonly" aria-pressed="false" hidden>STICK STAYS</button>
       </div>
     </div>
     <div class="pod stbd">

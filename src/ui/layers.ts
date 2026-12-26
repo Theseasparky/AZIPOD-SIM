@@ -7,13 +7,14 @@ type Layer = keyof typeof S.layers;
 /** What each shows, said under the strip once it is pressed. */
 const SAYS: Record<Layer, () => string> = {
   ghosts: () => (S.pred.steps === 'fixed' ? 'Ghost hulls: where she will be in 30, 60, 120 and 180 seconds.' : 'Ghost hulls: where she will be, at the steps set under Settings, Display and sensors.'),
+  margin: () => 'Margin: she will be inside these outlines about 19 times out of 20. They widen with gusts, the sensors’ errors and what the forecast has wrong about the ship.',
   swept: () => 'Swept path: the water she will cover, bow and stern, if the orders stay as they are.',
   pivot: () => 'Pivot point: the point she turns about, as a share of her length from the bow. Shown while she turns.',
   forces: () => 'Forces: propellers, thrusters, wind, current and tugs, all to one scale. A tug is green to 50 % of her pull, amber to 80 %, red above.',
   closing: () => 'Closing speed: bow and stern to the quay. ▾ green under 0.15 kn, ▾▾ amber to 0.30 kn, ▾▾▾ red above.',
 };
 /** These need the prediction. */
-const PREDICTED: Layer[] = ['ghosts', 'swept'];
+const PREDICTED: Layer[] = ['ghosts', 'margin', 'swept'];
 const on = (k: Layer) => S.layers[k] && (!PREDICTED.includes(k) || S.pred.mode > 0);
 
 export function showLayers() {

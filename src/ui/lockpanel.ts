@@ -4,7 +4,7 @@
 import { S } from './state';
 import { fmtPct } from './fmt';
 import { SHIP } from '../physics/ship';
-import { perMil, type Phase, type Signal } from '../physics/lock';
+import { perMil, type LockSim, type Phase, type Signal } from '../physics/lock';
 
 const $ = (id: string) => document.getElementById(id)!;
 const PHASE: Record<Phase, string> = {
@@ -22,17 +22,24 @@ export function initLockPanel() {
   $('lock-head').textContent = `${lock.def.name}, ${lock.def.vhf}`;
   ($('lock-call') as HTMLButtonElement).onclick = () => { S.rt && lock.call(SHIP, S.rt.state); updateLockPanel(true); };
 }
+/** What the hands at the lines have to know of the lock: what it is doing, how long that has to go, and the surge on her. */
+export function lockLine(): { text: string; hi: boolean } | null {
+  const lock = S.water?.lock; if (!lock) return null;
+  const pm = perMil(lock.force.F, SHIP);
+  return { text: `Lock: ${lower(PHASE[lock.phase])}${toGo(lock)} · surge on the ship ${(Math.abs(lock.force.F) / 1e3).toFixed(0)} kN, ${pm.toFixed(2)} ‰ of her weight`, hi: pm > 1 };
+}
+const lower = (s: string) => s[0].toLowerCase() + s.slice(1);
+const toGo = (lock: LockSim) => ((lock.phase === 'levelling' || lock.phase === 'preparing') && lock.Q ? ` · ${Math.max(1, Math.round(lock.levelTime() / 60 - lock.valve * lock.def.valveTime / 120))} min to go` : '');
 let logN = -1;
 /** Refresh the panel (cheap when closed). */
 export function updateLockPanel(force = false) {
   const w = S.water, lock = w?.lock; if (!lock || ($('p-lock').hidden && !force)) return;
   const sg = lock.signals(), outer = w!.level(lock.def.outer), inner = w!.level(lock.def.inner);
   const lo = Math.min(outer, inner, lock.eta) - 0.2, hi = Math.max(outer, inner, lock.eta) + 0.2, y = (z: number) => `${(100 * (hi - z) / (hi - lo)).toFixed(1)}%`;
-  const levelling = lock.phase === 'levelling' || lock.phase === 'preparing';
   const F = lock.force.F, pm = perMil(F, SHIP);
   $('lock-state').innerHTML = `
     <div class="lk-row"><span class="tag">SEA END</span>${lamp(sg.a)}<span class="tag">CANAL END</span>${lamp(sg.b)}</div>
-    <div class="lk-phase">${PHASE[lock.phase]}${levelling && lock.Q ? ` · ${Math.max(1, Math.round(lock.levelTime() / 60 - lock.valve * lock.def.valveTime / 120))} min to go` : ''}</div>
+    <div class="lk-phase">${PHASE[lock.phase]}${toGo(lock)}</div>
     <div class="lk-lv" aria-label="Levels: sea ${outer.toFixed(2)} m, chamber ${lock.eta.toFixed(2)} m, canal ${inner.toFixed(2)} m">
       <div class="lk-col"><div class="lk-w" style="top:${y(outer)}"></div><span>SEA ${outer.toFixed(2)}</span></div>
       <div class="lk-col ch"><div class="lk-w" style="top:${y(lock.eta)}"></div><span>CHAMBER ${lock.eta.toFixed(2)}</span></div>
@@ -40,6 +47,7 @@ export function updateLockPanel(force = false) {
     </div>
     <div class="lk-stat">Gates: sea ${gate(lock.gates.a.pos, lock.gates.a.blocked)} · canal ${gate(lock.gates.b.pos, lock.gates.b.blocked)} · flow ${Math.abs(lock.Q).toFixed(0)} m³/s</div>
     <div class="lk-stat${pm > 1 ? ' hi' : ''}">Surge on the ship ${(Math.abs(F) / 1e3).toFixed(0)} kN · ${pm.toFixed(2)} ‰ of her weight (PIANC ≤ 1 ‰)</div>`;
+  $('lock-joy').hidden = !S.rt.canJoy || S.rt.lever === 'joy' || !!SHIP.station && SHIP.station !== 'azipod';
   ($('lock-call') as HTMLButtonElement).disabled = lock.phase !== 'idle' && lock.phase !== 'done';
   if (lock.said !== logN || force) {
     logN = lock.said;                       // the latest first; a call and its answer, said at once, in that order

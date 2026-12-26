@@ -18,11 +18,15 @@ export function beside() {
 }
 let up: HTMLElement | null = null;
 
-let hooks = { place() {}, leaving(_next: string | null) {} };
+let hooks = { place() {}, leaving(_next: string | null) {}, covers(_top: number, _left: number) {} };
+let top = 0, left = 0;
 
 /** The chips say which panel is up, however it came or went. Ten times a second, and after a press. */
 export function syncPanels() {
   if (shown() !== up) { up = shown(); beside(); }
+  // a panel across the whole width: she is to be seen above it (a line more or less in it does not move the chart)
+  const r = up?.getBoundingClientRect(), t = r && r.width > innerWidth * 0.8 ? r.top : 0, l = r && !t && r.left > innerWidth * 0.4 ? r.left : 0;
+  if (Math.abs(t - top) > 20 || !t !== !top || l !== left) hooks.covers(top = t, left = l);
   for (const [p, c] of [...Object.entries(CHIP), ['ais', 'b-ais']]) { const on = String(!$(p).hidden), b = $(c); if (b.getAttribute('aria-expanded') !== on) b.setAttribute('aria-expanded', on); }
 }
 /** Shows this panel, or shuts it if it is the one that is up; null shuts whatever is. */

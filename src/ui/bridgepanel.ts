@@ -3,7 +3,7 @@
 // and a button to call for an opening.
 import { S } from './state';
 import { fmtPct } from './fmt';
-import { clock, type BridgeSim } from '../physics/bridges';
+import type { BridgeSim } from '../physics/bridges';
 
 const $ = (id: string) => document.getElementById(id)!;
 const KIND = { fixed: 'Fixed', bascule: 'Bascule', swing: 'Swing' } as const;
@@ -26,7 +26,7 @@ export function updateBridgePanel(force = false) {
   const near = rt.bridges.map((b, i) => ({ b, i, d: b.distance(st.n, st.e, half) })).sort((x, y) => off(x) - off(y) || x.d - y.d).slice(0, 5);
   const rows = near.map(({ b, i, d }) => {
     const c = b.clearance(level), cc = b.closedClearance(level), fits = air <= cc, movable = b.def.kind !== 'fixed';
-    const state = movable ? STATE[b.state] + (b.state === 'opening' || b.state === 'closing' ? ` ${fmtPct(b.p)}` : b.due >= 0 ? `, OPENS AT ${clock(b.due)}` : '') : 'FIXED';
+    const state = movable ? STATE[b.state] + (b.state === 'opening' || b.state === 'closing' ? ` ${fmtPct(b.p)}` : b.due >= 0 ? `, OPENS IN ${Math.max(1, Math.round((b.due - st.t) / 60))} MIN` : '') : 'FIXED';
     const verdict = fits ? 'she fits under it' : movable ? (isFinite(c) ? 'she needs it open' : 'open: she can pass') : 'too low: she cannot pass';
     return `<div class="br-row${!fits && isFinite(c) ? ' hi' : ''}">
       <div class="br-name">${b.def.name} <span class="tag">${KIND[b.def.kind]} · ${d < 1 ? 'here' : d < 1000 ? `${Math.round(d)} m` : `${(d / 1000).toFixed(1)} km`}</span></div>
@@ -39,6 +39,6 @@ export function updateBridgePanel(force = false) {
   if (s === sig && !force) return;
   sig = s;
   $('br-head').textContent = `Bridges · her air draft ${air.toFixed(1)} m · tide ${level >= 0 ? '+' : ''}${level.toFixed(2)} m`;
-  $('br-list').innerHTML = rows;
+  $('br-list').innerHTML = rows; $('br-tide').hidden = !S.sc.tidalStream;
   $('br-list').querySelectorAll<HTMLButtonElement>('button[data-br]').forEach(btn => (btn.onclick = () => { S.rt.callBridge(+btn.dataset.br!); updateBridgePanel(true); }));
 }

@@ -234,6 +234,8 @@ input[type=range] { width: 100%; touch-action: pan-y; }
   width: 26px; height: 26px; border-radius: var(--radius-ctl); background: var(--color-paper-3); border: 2px solid var(--color-accent);
 }
 .ctl { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }          /* ZERO well clear of the lever mode */
+.tray[data-lever="joy"] .ctl2 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.tray[data-lever="joy"] .ctl2 .cb { padding: 0 2px; }
 .cb.holding { background: linear-gradient(90deg, color-mix(in srgb, var(--color-warn) 35%, transparent) 50%, transparent 50%) 100% 0 / 200% 100%; animation: holding 0.4s linear forwards; }
 @keyframes holding { to { background-position: 0 0; } }
 .cb { height: 40px; font-size: var(--text-sm); }
@@ -294,6 +296,9 @@ input[type=range] { width: 100%; touch-action: pan-y; }
 .lk-col span { position: absolute; left: 5px; top: 3px; font-size: var(--text-2xs); font-weight: 400; color: var(--color-ink); white-space: nowrap; }
 .lk-stat { font-size: var(--text-xs); color: var(--color-muted); }
 .lk-stat.hi { color: var(--color-warn); }
+.pickrow { display: flex; align-items: center; gap: var(--space-sm); font-size: var(--text-xs); color: var(--color-muted); flex: none; }
+.pickrow label { white-space: nowrap; }
+#lock-joy { display: flex; flex-direction: column; gap: var(--space-xs); flex: none; }
 .lk-log { display: flex; flex-direction: column; gap: 3px; font-size: 0.8125rem; line-height: 1.35; }
 .lk-msg .t { color: var(--color-muted); font-size: var(--text-2xs); }
 .lk-msg.me { color: var(--color-muted); }
@@ -827,6 +832,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
 }
 .edit-bar .tag { font-size: var(--text-sm); margin-right: var(--space-2xs); }
 .edit-bar .cb { height: 34px; padding: 0 10px; font-size: var(--text-xs); }
+.edit-bar .pick { width: auto; max-width: 180px; flex: 1 1 130px; height: 34px; font-size: var(--text-xs); }
 .edit-bar .hint { flex-basis: 100%; font-size: var(--text-xs); color: var(--color-muted); }
 
 /* ---------- training guide ---------- */
@@ -900,7 +906,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 5px; border-radius: 3
   .rev::after { inset: -7px -1px; }
   .ais-rng, .ais-fold { height: 32px; min-width: 44px; }
   .ais-rng::after, .ais-fold::after { inset: -7px -1px; }
-  #menu-q, select.pick { height: 44px; }
+  #menu-q, select.pick, .edit-bar .pick { height: 44px; }
   .st-gen .nb::after { inset: -8px; }
   .st-gen .nudge-col { gap: 14px; }
   .st-gen .btwrap input[type=range] { height: 44px; margin: -2px 0; }

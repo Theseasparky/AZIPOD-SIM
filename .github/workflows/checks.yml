@@ -1,0 +1,45 @@
+name: Checks
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Physics regression tests
+        run: npm test
+      - name: Golden physics records (bit for bit)
+        run: npm run golden
+
+  # the built app in a browser: the probes in parts, and the accessibility checks
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        run: ['PART=1/3 npm run probes', 'PART=2/3 npm run probes', 'PART=3/3 npm run probes', 'npm run a11y']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:all
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
+      - run: ${{ matrix.run }}
