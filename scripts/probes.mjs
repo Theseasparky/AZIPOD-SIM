@@ -1,8 +1,6 @@
 // Browser probes of the built app: things that only show with a page, a keyboard and storage around the physics.
 // Serves dist/ (or takes BASE_URL) and drives it with Playwright's Chromium. Run after a build: npm run probes
 //   ONLY=P0-01,P3-04 npm run probes      a few of them, by how their number starts
-//   JOBS=1 npm run probes                one page at a time, on a slow machine (4 otherwise)
-//   PART=1/3 npm run probes              every third of them, from the first: the parts can run on machines of their own
 import { createServer } from 'node:http';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join } from 'node:path';
@@ -1924,9 +1922,9 @@ probe('P9-9', 'PLACE goes to a berth, a start or a bridge from its list; BRIDGES
 });
 
 // ---------------------------------------------------------------- run them, a few pages at a time
-const only = process.env.ONLY?.split(','), [part, parts] = (process.env.PART ?? '1/1').split('/').map(Number), list = probes.filter(p => !only || only.some(o => p.id.startsWith(o))).filter((_, i) => i % parts === part - 1);
+const only = process.env.ONLY?.split(','), list = probes.filter(p => !only || only.some(o => p.id.startsWith(o)));
 let failed = 0; const lines = [];
-for (const alone of [false, true]) { const todo = [...list.keys()].filter(i => list[i].alone === alone); await Promise.all(Array.from({ length: alone ? 1 : +(process.env.JOBS ?? 4) }, async () => {
+for (const alone of [false, true]) { const todo = [...list.keys()].filter(i => list[i].alone === alone); await Promise.all(Array.from({ length: alone ? 1 : 4 }, async () => {
   while (todo.length) {
     const i = todo.shift(), p = list[i];
     const mine = []; let err = null, timer;
